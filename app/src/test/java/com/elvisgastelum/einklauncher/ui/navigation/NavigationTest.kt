@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -232,7 +233,8 @@ class NavigationTest {
         show()
         swipeRightOn(HOME_SCREEN_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(navigator.focusSearch.value)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+        assertFalse(navigator.focusSearch.value)
     }
 
     @Test
@@ -262,6 +264,40 @@ class NavigationTest {
         assertEquals(1, flashes)
         swipeLeftOn(SETTINGS_SCREEN_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsScreenLeftToRightOpensListWithSearch() {
+        show()
+        navigator.openSettings()
+        settle()
+        swipeRightOn(SETTINGS_SCREEN_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+    }
+
+    private fun openPermissionPage() {
+        show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen) }
+        settle()
+        doubleTapOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun permissionPageLeftToRightRunsSearchBinding() {
+        openPermissionPage()
+        swipeRightOn(PERMISSION_EXPLANATION_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun permissionPageRightToLeftRunsAppListBinding() {
+        openPermissionPage()
+        swipeLeftOn(PERMISSION_EXPLANATION_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(navigator.focusSearch.value)
     }
 
     @Test

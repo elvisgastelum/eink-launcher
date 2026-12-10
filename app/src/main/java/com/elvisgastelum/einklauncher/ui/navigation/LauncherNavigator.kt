@@ -61,6 +61,11 @@ class LauncherNavigator(
         navigate(Destination.LIST)
     }
 
+    /** Clears the focus request once the list has focused its search field, so it fires only once. */
+    fun consumeFocusSearch() {
+        _focusSearch.value = false
+    }
+
     /** Opens the permission page that explains [service]. */
     fun openPermission(service: OptInService) {
         _permissionService.value = service
