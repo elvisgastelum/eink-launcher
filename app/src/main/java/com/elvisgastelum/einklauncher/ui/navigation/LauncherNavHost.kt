@@ -116,6 +116,7 @@ fun LauncherNavHost(
                             onOpenSettings = navigator::openSettings,
                             onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
                             focusSearch = focusSearch,
+                            onSearchFocused = navigator::consumeFocusSearch,
                             onClose = { navigator.back() },
                         )
                         Destination.SETTINGS -> SettingsNavigation(

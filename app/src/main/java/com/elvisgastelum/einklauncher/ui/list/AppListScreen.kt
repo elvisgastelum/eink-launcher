@@ -70,7 +70,8 @@ private const val INDICATOR_SLOT = "indicator"
  * launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears the
  * query and returns to the unfiltered first page. Back and Home are handled by navigation.
  *
- * [focusSearch] focuses the search field when the list opens from the Search action. [onClose] closes the
+ * [focusSearch] focuses the search field when the list opens from the Search action; [onSearchFocused] runs
+ * right after, so the request is consumed and fires once. [onClose] closes the
  * list; a later ticket uses it.
  */
 @Composable
@@ -83,6 +84,7 @@ fun AppListScreen(
     onPageFlip: () -> Unit,
     modifier: Modifier = Modifier,
     focusSearch: Boolean = false,
+    onSearchFocused: () -> Unit = {},
     onClose: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -97,7 +99,10 @@ fun AppListScreen(
 
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(focusSearch) {
-        if (focusSearch) searchFocus.requestFocus()
+        if (focusSearch) {
+            searchFocus.requestFocus()
+            onSearchFocused()
+        }
     }
 
     LaunchedEffect(measuredRows, shown.size) {

@@ -93,6 +93,16 @@ class LauncherNavigatorTest {
     }
 
     @Test
+    fun consumedFocusRequestFiresAgainOnNextSearch() {
+        navigator.openSearch()
+        navigator.consumeFocusSearch()
+        assertFalse(navigator.focusSearch.value)
+        navigator.openSearch()
+        assertEquals(Destination.LIST, navigator.destination.value)
+        assertTrue(navigator.focusSearch.value)
+    }
+
+    @Test
     fun stackAndPermissionServiceRestore() {
         navigator.openList()
         navigator.openPermission(OptInService.NOTIFICATION_LISTENER)
