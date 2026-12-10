@@ -83,8 +83,8 @@ class PermissionExplanationScreenTest {
             "Why it is needed",
             "What it reads",
             "What it never reads",
-            "Allow restricted settings",
-            "Turn the service on",
+            "Restricted settings",
+            "Allow it and turn it on",
         )
     }
 
