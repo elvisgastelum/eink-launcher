@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">E-Ink Launcher</string>
+    <string name="notification_listener_label">E-ink Launcher notification counts</string>
+    <string name="accessibility_service_label">E-ink Launcher system actions</string>
+    <string name="accessibility_service_description">Lets the launcher open recent apps, lock the screen and open the notifications panel from your gestures. It ignores every event and cannot read what is on screen.</string>
+    <string name="permission_title_notification">Notification access</string>
+    <string name="permission_title_accessibility">Accessibility service</string>
+    <string name="permission_section_why">Why it is needed</string>
+    <string name="permission_section_reads">What it reads</string>
+    <string name="permission_section_never">What it never reads</string>
+    <string name="permission_section_restricted">Allow restricted settings</string>
+    <string name="permission_notification_why">The launcher shows how many notifications you have and marks favorites that have notifications.</string>
+    <string name="permission_notification_reads">Only which app posted a notification, whether it is from your work or personal profile, and whether it is ongoing or a group summary.</string>
+    <string name="permission_notification_never">Titles, text, senders, images or any other content. Nothing leaves the phone: the app has no internet access.</string>
+    <string name="permission_accessibility_why">It lets your gestures open recent apps, lock the screen and open the notifications panel.</string>
+    <string name="permission_accessibility_reads">Nothing. It only performs those three system actions when you ask for them.</string>
+    <string name="permission_accessibility_never">What is on screen, what you type, or any app events. Nothing leaves the phone: the app has no internet access.</string>
+    <string name="permission_restricted_steps">Android blocks this setting for apps installed outside the Play Store. To allow it: 1. Open Settings > Apps > E-ink Launcher. 2. Open the menu (three dots) and tap \"Allow restricted settings\". 3. Confirm. 4. Come back and turn the service on.</string>
+    <string name="permission_open_notification">Open notification access settings</string>
+    <string name="permission_open_accessibility">Open accessibility settings</string>
+    <string name="permission_settings_unavailable">This device has no settings screen for this. Open Settings and search for it.</string>
+    <string name="permission_previous">Previous</string>
+    <string name="permission_next">Next</string>
+    <string name="permission_back">Back</string>
 </resources>

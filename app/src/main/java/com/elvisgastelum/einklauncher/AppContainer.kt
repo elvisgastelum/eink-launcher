@@ -1,6 +1,8 @@
 package com.elvisgastelum.einklauncher
 
 import android.content.Context
+import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
+import com.elvisgastelum.einklauncher.accessibility.SystemActions
 import com.elvisgastelum.einklauncher.data.DataModule
 import com.elvisgastelum.einklauncher.data.apps.AppCatalog
 import com.elvisgastelum.einklauncher.data.apps.AppLauncher
@@ -8,6 +10,8 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.DomainModule
 import com.elvisgastelum.einklauncher.eink.EinkModule
 import com.elvisgastelum.einklauncher.eink.RefreshController
+import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
+import com.elvisgastelum.einklauncher.notifications.NotificationStatusSource
 
 /**
  * Manual dependency wiring; no DI framework. [EinkLauncherApplication] creates exactly one
@@ -29,4 +33,12 @@ class AppContainer(val context: Context) {
 
     /** The single refresh controller; MainActivity feeds it the saved settings. */
     val refreshController: RefreshController get() = einkModule.refreshController
+
+    /** Notification counts for the home screen; a stub until the listener is wired (MVP-47). */
+    val notificationStatusSource: NotificationStatusSource by lazy {
+        NotificationListenerSource(settingsRepository.hiddenApps)
+    }
+
+    /** Global actions through the accessibility service; a stub until it is wired (MVP-48). */
+    val systemActions: SystemActions by lazy { AccessibilitySystemActions() }
 }

@@ -1,9 +1,12 @@
 package com.elvisgastelum.einklauncher
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import com.elvisgastelum.einklauncher.accessibility.LauncherAccessibilityService
+import com.elvisgastelum.einklauncher.notifications.LauncherNotificationListener
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -12,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -54,6 +58,36 @@ class ManifestPermissionsTest {
         val main = matches.firstOrNull { it.activityInfo.name == MainActivity::class.java.name }
         assertTrue("MainActivity must resolve as HOME", main != null)
         assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, main!!.activityInfo.launchMode)
+    }
+
+    private fun serviceInfo(cls: Class<*>) = context.packageManager.getServiceInfo(
+        ComponentName(context, cls),
+        PackageManager.GET_META_DATA,
+    )
+
+    @Test
+    fun notificationListenerIsBoundByPermissionAndNotExported() {
+        val info = serviceInfo(LauncherNotificationListener::class.java)
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", info.permission)
+        assertFalse(info.exported)
+    }
+
+    @Test
+    fun accessibilityServiceIsBoundByPermissionAndNotExported() {
+        val info = serviceInfo(LauncherAccessibilityService::class.java)
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", info.permission)
+        assertFalse(info.exported)
+    }
+
+    @Test
+    fun accessibilityConfigSubscribesToNoEventsAndReadsNoWindowContent() {
+        val parser = context.resources.getXml(R.xml.accessibility_service_config)
+        while (parser.eventType != XmlPullParser.START_TAG) parser.next()
+        assertEquals("accessibility-service", parser.name)
+        val ns = "http://schemas.android.com/apk/res/android"
+        val eventTypes = parser.getAttributeValue(ns, "accessibilityEventTypes")
+        assertTrue("No event types may be subscribed", eventTypes == null || eventTypes == "0")
+        assertEquals("false", parser.getAttributeValue(ns, "canRetrieveWindowContent"))
     }
 
     private companion object {
