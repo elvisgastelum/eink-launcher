@@ -2,7 +2,6 @@ package com.elvisgastelum.einklauncher.ui.settings.favorites
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
@@ -28,6 +26,7 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.SettingsDisabledRow
+import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -58,7 +57,8 @@ fun FavoritesOrderScreen(
     var follow by remember { mutableStateOf<Pair<AppKey, List<AppKey>?>?>(null) }
 
     val rowHeightPx = settingsRowHeightPx()
-    val itemHeightPx = 2 * rowHeightPx
+    // The app's name, then Move up, Move down and Remove each on a full-width line of its own.
+    val itemHeightPx = 4 * rowHeightPx
     val itemsPerPage = Paging.rowsPerPage(areaHeightPx, itemHeightPx)
     val list = favorites.orEmpty()
     // An area shorter than one item (also the first, unmeasured frame) shows nothing and no paging.
@@ -84,21 +84,7 @@ fun FavoritesOrderScreen(
             .padding(EInkTheme.spacing.M),
     ) {
         SettingsTitle("Favorites order")
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (pageCount > 1) {
-                if (current > 0) {
-                    AppRow(label = "Previous", onClick = { page = current - 1 }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Previous", Modifier.weight(1f))
-                }
-                if (current < pageCount - 1) {
-                    AppRow(label = "Next", onClick = { page = current + 1 }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Next", Modifier.weight(1f))
-                }
-            }
-            AppRow(label = "Back", onClick = onBack, modifier = Modifier.weight(1f))
-        }
+        SettingsHeader(pageCount, current, onPageChange = { page = it }, exitLabel = "Back", onExit = onBack)
         if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
         if (favorites != null && list.isEmpty()) {
             SettingsStatus("No favorites yet. Long-press an app in the list to add one.")
@@ -114,7 +100,7 @@ fun FavoritesOrderScreen(
             Column {
                 visible.forEach { (index, key) ->
                     SettingsDisabledRow(settingsEntryLabel(key, apps))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxWidth()) {
                         if (index > 0) {
                             AppRow(
                                 label = "Move up",
@@ -122,10 +108,9 @@ fun FavoritesOrderScreen(
                                     follow = key to favorites
                                     scope.launch { repository.moveFavoriteUp(key) }
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                         } else {
-                            SettingsDisabledRow("Move up", Modifier.weight(1f))
+                            SettingsDisabledRow("Move up", Modifier.fillMaxWidth())
                         }
                         if (index < list.size - 1) {
                             AppRow(
@@ -134,10 +119,9 @@ fun FavoritesOrderScreen(
                                     follow = key to favorites
                                     scope.launch { repository.moveFavoriteDown(key) }
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                         } else {
-                            SettingsDisabledRow("Move down", Modifier.weight(1f))
+                            SettingsDisabledRow("Move down", Modifier.fillMaxWidth())
                         }
                         AppRow(
                             label = "Remove",
@@ -145,7 +129,6 @@ fun FavoritesOrderScreen(
                                 follow = null
                                 scope.launch { repository.removeFavorite(key) }
                             },
-                            modifier = Modifier.weight(1f),
                         )
                     }
                 }

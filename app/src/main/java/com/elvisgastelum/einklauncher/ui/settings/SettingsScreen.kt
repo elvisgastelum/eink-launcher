@@ -16,9 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.elvisgastelum.einklauncher.data.settings.ClockFormat
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings.Companion.FLASH_EVERY_N_FLIPS_RANGE
@@ -28,11 +27,11 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.ceil
 
 /** Test tag of the settings root. */
 const val SETTINGS_SCREEN_TAG = "settings_screen"
@@ -67,19 +66,10 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var areaHeightPx by remember { mutableIntStateOf(0) }
-
-    val titleStyle = EInkTheme.typography.title
-    val density = LocalDensity.current
-    val lineHeightPx = with(density) {
-        if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight.toPx() else titleStyle.fontSize.toPx() * 1.25f
-    }
-    // Same height AppRow lays out: at least the touch target, else one text line plus vertical padding.
-    val rowHeightPx = with(density) {
-        maxOf(
-            EInkTheme.sizes.MinTouchTarget.roundToPx(),
-            ceil(lineHeightPx).toInt() + 2 * EInkTheme.spacing.S.roundToPx(),
-        )
-    }
+    var areaWidthPx by remember { mutableIntStateOf(0) }
+    val measurer = rememberTextMeasurer()
+    // One single-line row (AppRow height), for the stepper's "-" and "+" line.
+    val rowHeightPx = settingsRowHeightPx()
 
     val flashN = settings.flashEveryNFlips
     val rowModels = listOf<SettingRow>(
@@ -114,8 +104,14 @@ fun SettingsScreen(
         SettingRow.Item("About & licences", onOpenAbout),
     )
 
-    val rows = Paging.rowsPerPage(areaHeightPx, rowHeightPx)
-    val pages = rowModels.chunked(rows)
+    // Each row wraps its label over as many lines as the width needs; the stepper adds its "-" "+" line.
+    val heights = rowModels.map { row ->
+        when (row) {
+            is SettingRow.Item -> settingsWrappedRowHeightPx(measurer, row.label, areaWidthPx)
+            is SettingRow.Stepper -> settingsWrappedRowHeightPx(measurer, row.label, areaWidthPx) + rowHeightPx
+        }
+    }
+    val pages = settingsPages(heights, areaHeightPx).map { page -> page.map { rowModels[it] } }
     // An area shorter than one row (also the first, unmeasured frame) shows no rows and no paging,
     // rather than overflowing onto the controls or offering pages of nothing.
     val fitsRow = areaHeightPx >= rowHeightPx
@@ -132,21 +128,7 @@ fun SettingsScreen(
     ) {
         SettingsTitle("Settings")
         // Exits first, so a squeezed Column never takes their height.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (pageCount > 1) {
-                if (current > 0) {
-                    AppRow(label = "Previous", onClick = { onPageChange(current - 1) }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Previous", Modifier.weight(1f))
-                }
-                if (current < pageCount - 1) {
-                    AppRow(label = "Next", onClick = { onPageChange(current + 1) }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Next", Modifier.weight(1f))
-                }
-            }
-            AppRow(label = "Close", onClick = onClose, modifier = Modifier.weight(1f))
-        }
+        SettingsHeader(pageCount, current, onPageChange = onPageChange, exitLabel = "Close", onExit = onClose)
         if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
 
         Box(
@@ -154,16 +136,21 @@ fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
-                .onSizeChanged { areaHeightPx = it.height },
+                .onSizeChanged {
+                    areaHeightPx = it.height
+                    areaWidthPx = it.width
+                },
         ) {
             Column {
                 visible.forEach { row ->
                     when (row) {
-                        is SettingRow.Item -> AppRow(label = row.label, onClick = row.onClick)
-                        is SettingRow.Stepper -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            SettingsDisabledRow(row.label, Modifier.weight(2f))
-                            AppRow(label = "-", onClick = row.onMinus, modifier = Modifier.weight(0.5f))
-                            AppRow(label = "+", onClick = row.onPlus, modifier = Modifier.weight(0.5f))
+                        is SettingRow.Item -> SettingsWrappedRow(label = row.label, onClick = row.onClick)
+                        is SettingRow.Stepper -> {
+                            SettingsWrappedRow(label = row.label, onClick = null)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                AppRow(label = "-", onClick = row.onMinus, modifier = Modifier.weight(1f))
+                                AppRow(label = "+", onClick = row.onPlus, modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
