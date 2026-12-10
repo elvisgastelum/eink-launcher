@@ -48,7 +48,7 @@ fun HomeClock(
     Column(modifier) {
         Text(
             text = formatClockTime(reading.time, use24Hour(clockFormat, reading.systemIs24Hour), locale),
-            style = EInkTheme.typography.title,
+            style = EInkTheme.typography.clock,
             color = EInkTheme.colors.content,
             modifier = Modifier.testTag(HOME_CLOCK_TIME_TAG),
         )
