@@ -13,11 +13,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
@@ -32,6 +34,8 @@ import com.elvisgastelum.einklauncher.eink.RefreshFlashOverlay
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavHost
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.navigation.isHomeIntent
+import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
+import com.elvisgastelum.einklauncher.ui.permissions.OptInServices
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Longest the first frame is held waiting for the saved settings before it is released anyway. */
@@ -104,19 +108,22 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             if (settings != null) SideEffect { settingsLoaded = true }
+            val optInServices = remember { OptInServices(container.notificationStatusSource, container.systemActions) }
             SavedEInkTheme(settings) {
-                Box(Modifier.fillMaxSize()) {
-                    LauncherNavHost(
-                        navigator = navigator,
-                        settings = settings,
-                        apps = apps,
-                        favorites = favorites,
-                        repository = repository,
-                        // A failed launch leaves the launcher as it is; launch never throws.
-                        onLaunch = { launcher.launch(this@MainActivity, it) },
-                        onRefreshEvent = { refresh.onScreenChange(it) },
-                    )
-                    RefreshFlashOverlay(flashRequest = flashRequest, background = EInkTheme.colors.background)
+                CompositionLocalProvider(LocalOptInServices provides optInServices) {
+                    Box(Modifier.fillMaxSize()) {
+                        LauncherNavHost(
+                            navigator = navigator,
+                            settings = settings,
+                            apps = apps,
+                            favorites = favorites,
+                            repository = repository,
+                            // A failed launch leaves the launcher as it is; launch never throws.
+                            onLaunch = { launcher.launch(this@MainActivity, it) },
+                            onRefreshEvent = { refresh.onScreenChange(it) },
+                        )
+                        RefreshFlashOverlay(flashRequest = flashRequest, background = EInkTheme.colors.background)
+                    }
                 }
             }
         }

@@ -7,11 +7,15 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserManager
+import com.elvisgastelum.einklauncher.accessibility.GlobalAction
+import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +53,26 @@ class AppContainerTest {
     fun refreshControllerIsASingleInstance() {
         val container = AppContainer(context)
         assertSame(container.refreshController, container.refreshController)
+    }
+
+    @Test
+    fun notificationStatusSourceIsASingleInstance() {
+        val container = AppContainer(context)
+        assertSame(container.notificationStatusSource, container.notificationStatusSource)
+    }
+
+    @Test
+    fun systemActionsIsASingleInstance() {
+        val container = AppContainer(context)
+        assertSame(container.systemActions, container.systemActions)
+    }
+
+    @Test
+    fun optInServiceStubsReportUnavailable() {
+        val container = AppContainer(context)
+        assertEquals(NotificationStatus.Unavailable, container.notificationStatusSource.status.value)
+        assertFalse(container.systemActions.isEnabled.value)
+        GlobalAction.entries.forEach { assertFalse(container.systemActions.perform(it)) }
     }
 
     @Test
