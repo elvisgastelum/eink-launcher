@@ -1,0 +1,65 @@
+package com.elvisgastelum.einklauncher
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class ManifestPermissionsTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun requestedPermissions(): Set<String> {
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS,
+        )
+        return info.requestedPermissions?.toSet().orEmpty()
+    }
+
+    @Test
+    fun requestsDeletePackages() {
+        assertTrue(requestedPermissions().contains("android.permission.REQUEST_DELETE_PACKAGES"))
+    }
+
+    @Test
+    fun doesNotRequestInternetOrQueryAllPackages() {
+        val requested = requestedPermissions()
+        assertFalse(requested.contains("android.permission.INTERNET"))
+        assertFalse(requested.contains("android.permission.QUERY_ALL_PACKAGES"))
+    }
+
+    @Test
+    fun requestsOnlyAllowlistedPermissions() {
+        val unexpected = requestedPermissions() - ALLOWLIST
+        assertTrue("Unexpected permissions: $unexpected", unexpected.isEmpty())
+    }
+
+    @Test
+    fun mainActivityIsHomeAndSingleTask() {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .setPackage(context.packageName)
+        val matches = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        val main = matches.firstOrNull { it.activityInfo.name == MainActivity::class.java.name }
+        assertTrue("MainActivity must resolve as HOME", main != null)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, main!!.activityInfo.launchMode)
+    }
+
+    private companion object {
+        val ALLOWLIST = setOf(
+            "android.permission.REQUEST_DELETE_PACKAGES",
+            "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        )
+    }
+}
