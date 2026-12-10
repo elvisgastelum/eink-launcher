@@ -4,14 +4,21 @@ import android.app.Application
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,9 +76,19 @@ class PermissionExplanationScreenTest {
         settle()
     }
 
+    private companion object {
+        val HEADINGS = listOf(
+            "Why it is needed",
+            "What it reads",
+            "What it never reads",
+            "Allow restricted settings",
+            "Turn the service on",
+        )
+    }
+
     private fun assertAllSections(title: String, bodies: List<String>, open: String) {
         compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-        val headings = listOf("Why it is needed", "What it reads", "What it never reads", "Allow restricted settings")
+        val headings = HEADINGS
         headings.forEachIndexed { index, heading ->
             compose.onNode(hasText(title)).assertIsDisplayed()
             compose.onNode(hasText(heading) and !hasClickAction()).assertIsDisplayed()
@@ -91,6 +108,7 @@ class PermissionExplanationScreenTest {
                 "Only which app posted a notification",
                 "Titles, text, senders, images",
                 "Open the menu (three dots)",
+                "Come back and turn the service on.",
             ),
             "Open notification access settings",
         )
@@ -106,10 +124,51 @@ class PermissionExplanationScreenTest {
                 "Nothing. It only performs",
                 "What is on screen, what you type",
                 "Open the menu (three dots)",
+                "Come back and turn the service on.",
             ),
             "Open accessibility settings",
         )
     }
+
+    /** Pages to every section at the largest text size on a small screen; the body's last line must not be clipped. */
+    private fun assertEverySectionFits(service: OptInService) {
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                PermissionExplanationScreen(service = service, onBack = { }, openSettings = { true })
+            }
+        }
+        settle()
+        val failures = mutableListOf<String>()
+        HEADINGS.forEachIndexed { index, heading ->
+            val container = compose.onNodeWithTag(PERMISSION_SECTION_TAG).fetchSemanticsNode()
+            val root = compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).fetchSemanticsNode()
+            val body = compose.onNode(
+                hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+                    !hasText(heading),
+            ).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            body.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.first()
+            // positionInRoot is not clipped by ancestors, so this is where the last line really ends.
+            val lastLineBottom = body.positionInRoot.y + layout.getLineBottom(layout.lineCount - 1)
+            val limit = minOf(container.boundsInRoot.bottom, root.boundsInRoot.bottom)
+            if (lastLineBottom > limit + 0.5f) {
+                failures += "CLIPPED \"$heading\" ($service): last line bottom $lastLineBottom > $limit"
+            }
+            if (layout.size.height < layout.multiParagraph.height) failures += "SHORT \"$heading\" ($service)"
+            if (index < HEADINGS.lastIndex) click("Next")
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun notificationSectionsFitAtLargestTextSize() = assertEverySectionFits(OptInService.NOTIFICATION_LISTENER)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun accessibilitySectionsFitAtLargestTextSize() = assertEverySectionFits(OptInService.ACCESSIBILITY)
 
     @Test
     fun openRowPassesTheMatchingService() {
