@@ -40,6 +40,18 @@ class AppContainerTest {
     }
 
     @Test
+    fun appLauncherIsASingleInstance() {
+        val container = AppContainer(context)
+        assertSame(container.appLauncher, container.appLauncher)
+    }
+
+    @Test
+    fun refreshControllerIsASingleInstance() {
+        val container = AppContainer(context)
+        assertSame(container.refreshController, container.refreshController)
+    }
+
+    @Test
     fun applicationOwnsTheContainer() {
         val container = (context as EinkLauncherApplication).container
         assertSame(container.settingsRepository, container.settingsRepository)

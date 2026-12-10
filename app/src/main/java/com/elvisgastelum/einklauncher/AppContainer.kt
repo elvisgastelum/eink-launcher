@@ -3,9 +3,11 @@ package com.elvisgastelum.einklauncher
 import android.content.Context
 import com.elvisgastelum.einklauncher.data.DataModule
 import com.elvisgastelum.einklauncher.data.apps.AppCatalog
+import com.elvisgastelum.einklauncher.data.apps.AppLauncher
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.DomainModule
 import com.elvisgastelum.einklauncher.eink.EinkModule
+import com.elvisgastelum.einklauncher.eink.RefreshController
 
 /**
  * Manual dependency wiring; no DI framework. [EinkLauncherApplication] creates exactly one
@@ -21,4 +23,10 @@ class AppContainer(val context: Context) {
 
     /** The single app catalog, backed by the launcher apps source. */
     val appCatalog: AppCatalog get() = dataModule.appCatalog
+
+    /** Opens apps without a window animation, through the same LauncherApps source as the catalog. */
+    val appLauncher: AppLauncher get() = dataModule.appLauncher
+
+    /** The single refresh controller; MainActivity feeds it the saved settings. */
+    val refreshController: RefreshController get() = einkModule.refreshController
 }
