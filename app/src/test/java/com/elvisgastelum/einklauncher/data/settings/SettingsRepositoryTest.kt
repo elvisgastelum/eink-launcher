@@ -303,52 +303,75 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun removeFavoritesForPackageRemovesEveryMatchAndKeepsOrderOfOthers() = test {
+    fun removeAppDataForPackageDropsFavoritesHiddenAndLabelsOfThatProfileOnly() = test {
         val repo = newRepo()
         val otherActivity = AppKey.of(ComponentName("com.example.app2", "com.example.app2.Other"), 0L)
-        repo.addAll(key(1), key(2), key(3), key(2, serial = 10L), otherActivity, key(20))
-        repo.removeFavoritesForPackage("com.example.app2")
+        repo.addAll(key(1), key(2), key(3), key(2, serial = 10L), key(20))
+        repo.setHidden(otherActivity, true)
+        repo.setHidden(key(2, serial = 10L), true)
+        repo.setHidden(key(4), true)
+        repo.setCustomLabel(key(2), "Two")
+        repo.setCustomLabel(otherActivity, "Other")
+        repo.setCustomLabel(key(2, serial = 10L), "Work two")
+        repo.setCustomLabel(key(1), "One")
+
+        repo.removeAppDataForPackage("com.example.app2", userSerial = 0L)
+
         assertEquals(listOf(key(1), key(3), key(20)), repo.favorites.first())
+        assertEquals(setOf(key(2, serial = 10L), key(4)), repo.hiddenApps.first())
+        assertEquals(mapOf(key(2, serial = 10L) to "Work two", key(1) to "One"), repo.customLabels.first())
     }
 
     @Test
-    fun removeFavoritesForPackageWithNoFavoritesKeepsList() = test {
+    fun removeAppDataForPackageInWorkProfileKeepsPersonalProfileData() = test {
         val repo = newRepo()
-        repo.addAll(key(1), key(2))
-        repo.removeFavoritesForPackage("com.example.missing")
-        assertEquals(listOf(key(1), key(2)), repo.favorites.first())
+        repo.addAll(key(2), key(2, serial = 10L))
+        repo.setCustomLabel(key(2), "Mine")
+        repo.setCustomLabel(key(2, serial = 10L), "Work")
+        repo.setHidden(key(3), true)
+        repo.setHidden(key(3, serial = 10L), true)
+
+        repo.removeAppDataForPackage("com.example.app2", userSerial = 10L)
+        repo.removeAppDataForPackage("com.example.app3", userSerial = 10L)
+
+        assertEquals(listOf(key(2)), repo.favorites.first())
+        assertEquals(mapOf(key(2) to "Mine"), repo.customLabels.first())
+        assertEquals(setOf(key(3)), repo.hiddenApps.first())
     }
 
     @Test
-    fun removeFavoritesForPackageOnEmptyFavoritesIsNoOp() = test {
-        val repo = newRepo()
-        repo.removeFavoritesForPackage("com.example.app1")
-        assertTrue(repo.favorites.first().isEmpty())
-    }
-
-    @Test
-    fun removeFavoritesForPackageKeepsHiddenAndLabels() = test {
+    fun removeAppDataForPackageWithNoMatchKeepsEverything() = test {
         val repo = newRepo()
         repo.addAll(key(1), key(2))
         repo.setHidden(key(3), true)
-        repo.setCustomLabel(key(2), "Two")
-        repo.removeFavoritesForPackage("com.example.app2")
-        repo.removeFavoritesForPackage("com.example.app3")
-        assertEquals(listOf(key(1)), repo.favorites.first())
+        repo.setCustomLabel(key(1), "One")
+        repo.removeAppDataForPackage("com.example.missing", userSerial = 0L)
+        assertEquals(listOf(key(1), key(2)), repo.favorites.first())
         assertEquals(setOf(key(3)), repo.hiddenApps.first())
-        assertEquals(mapOf(key(2) to "Two"), repo.customLabels.first())
+        assertEquals(mapOf(key(1) to "One"), repo.customLabels.first())
     }
 
     @Test
-    fun removeFavoritesForPackagePersistsAcrossReopen() = test {
+    fun removeAppDataForPackageOnEmptySettingsIsNoOp() = test {
+        val repo = newRepo()
+        repo.removeAppDataForPackage("com.example.app1", userSerial = 0L)
+        assertTrue(repo.favorites.first().isEmpty())
+        assertTrue(repo.hiddenApps.first().isEmpty())
+        assertTrue(repo.customLabels.first().isEmpty())
+    }
+
+    @Test
+    fun removeAppDataForPackagePersistsAcrossReopen() = test {
         val file = File(tmp.root, "remove-package.preferences_pb")
         val first = open(file)
         first.repo.addAll(key(1), key(2))
-        first.repo.removeFavoritesForPackage("com.example.app1")
+        first.repo.setCustomLabel(key(1), "One")
+        first.repo.removeAppDataForPackage("com.example.app1", userSerial = 0L)
         first.job.cancelAndJoin()
 
         val second = newRepo(file)
         assertEquals(listOf(key(2)), second.favorites.first())
+        assertTrue(second.customLabels.first().isEmpty())
     }
 
     @Test
