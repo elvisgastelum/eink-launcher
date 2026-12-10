@@ -8,6 +8,7 @@ import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserManager
 import com.elvisgastelum.einklauncher.accessibility.GlobalAction
+import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -117,6 +119,16 @@ class AppContainerTest {
             }
         } finally {
             catalog.close()
+        }
+    }
+
+    @Test
+    fun notificationStatusSourceIsListenerBacked() {
+        val source = AppContainer(context).notificationStatusSource
+        assertTrue(source is NotificationListenerSource)
+        (source as NotificationListenerSource).onConnected(emptyList())
+        runBlocking {
+            withTimeout(5_000) { source.status.first { it == NotificationStatus.Available(0, emptySet()) } }
         }
     }
 }
