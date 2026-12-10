@@ -37,7 +37,7 @@ sealed interface LauncherAction {
         override val storageId: String = "lock_screen"
     }
 
-    data object Nothing : LauncherAction {
+    data object DoNothing : LauncherAction {
         override val storageId: String = "nothing"
     }
 
@@ -57,7 +57,7 @@ sealed interface LauncherAction {
             RecentApps,
             NotificationsPanel,
             LockScreen,
-            Nothing,
+            DoNothing,
         )
 
         /** Inverse of [storageId]; null, unknown or malformed values decode to [default]. */
