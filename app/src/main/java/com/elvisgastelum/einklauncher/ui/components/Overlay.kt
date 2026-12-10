@@ -12,19 +12,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.elvisgastelum.einklauncher.ui.nomotion.imeFinalInsetPadding
+import androidx.compose.ui.input.pointer.pointerInput
+import com.elvisgastelum.einklauncher.ui.nomotion.imeFinalAndNavigationBarsPadding
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
  * In-layout replacement for platform dialogs and sheets. Place it as the last child of a screen Box.
  * It appears and disappears in a single frame: no scrim fade and no slide.
+ *
+ * Callers should pass a localized [dismissLabel] for the scrim's accessibility click action, and hide
+ * the screen content beneath the overlay from accessibility (for example with
+ * `Modifier.clearAndSetSemantics {}` on it) while the overlay is visible.
  */
 @Composable
 fun Overlay(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    dismissLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!visible) return
@@ -35,16 +41,15 @@ fun Overlay(
             Modifier
                 .fillMaxSize()
                 .background(colors.background)
-                .noMotionClickable(onClick = onDismissRequest),
+                .noMotionClickable(onClickLabel = dismissLabel, onClick = onDismissRequest),
         )
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(colors.background)
-                .noMotionClickable(onClick = {})
-                .padding(EInkTheme.spacing.M)
-                .imeFinalInsetPadding(),
+                .pointerInput(Unit) {}
+                .imeFinalAndNavigationBarsPadding(),
         ) {
             Box(
                 Modifier
@@ -52,7 +57,9 @@ fun Overlay(
                     .height(EInkTheme.sizes.Hairline)
                     .background(colors.content),
             )
-            content()
+            Column(Modifier.fillMaxWidth().padding(EInkTheme.spacing.M)) {
+                content()
+            }
         }
     }
 }
