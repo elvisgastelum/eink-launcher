@@ -1,12 +1,14 @@
 package com.elvisgastelum.einklauncher.data.apps
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
@@ -14,10 +16,10 @@ import android.os.UserManager
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * [LauncherAppsSource] over the platform LauncherApps. Package visibility comes from the
- * MAIN/LAUNCHER `<queries>` entry in the manifest, not QUERY_ALL_PACKAGES.
+ * [LauncherAppsSource] and [MainActivityStarter] over the platform LauncherApps. Package visibility
+ * comes from the MAIN/LAUNCHER `<queries>` entry in the manifest, not QUERY_ALL_PACKAGES.
  */
-class AndroidLauncherAppsSource(context: Context) : LauncherAppsSource {
+class AndroidLauncherAppsSource(context: Context) : LauncherAppsSource, MainActivityStarter {
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
     private val userManager = appContext.getSystemService(UserManager::class.java)
@@ -43,6 +45,12 @@ class AndroidLauncherAppsSource(context: Context) : LauncherAppsSource {
     override fun hasActivities(packageName: String, userSerial: Long): Boolean {
         val user = userManager.getUserForSerialNumber(userSerial) ?: return true
         return launcherApps.getActivityList(packageName, user).isNotEmpty()
+    }
+
+    override fun startMainActivity(component: ComponentName, userSerial: Long, options: Bundle?): Boolean {
+        val user = userManager.getUserForSerialNumber(userSerial) ?: return false
+        launcherApps.startMainActivity(component, user, null, options)
+        return true
     }
 
     override fun register(listener: LauncherAppsSource.Listener) {
