@@ -34,7 +34,7 @@ class AppContainer(val context: Context) {
     /** The single refresh controller; MainActivity feeds it the saved settings. */
     val refreshController: RefreshController get() = einkModule.refreshController
 
-    /** Notification counts for the home screen; a stub until the listener is wired (MVP-47). */
+    /** Notification counts for the home screen, backed by [LauncherNotificationListener]. */
     val notificationStatusSource: NotificationStatusSource by lazy {
         NotificationListenerSource(settingsRepository.hiddenApps)
     }

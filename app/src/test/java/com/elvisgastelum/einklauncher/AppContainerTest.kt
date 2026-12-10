@@ -11,6 +11,7 @@ import android.accessibilityservice.AccessibilityService
 import com.elvisgastelum.einklauncher.accessibility.AccessibilityConnection
 import com.elvisgastelum.einklauncher.accessibility.GlobalAction
 import com.elvisgastelum.einklauncher.accessibility.GlobalActionPerformer
+import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -136,6 +137,16 @@ class AppContainerTest {
             }
         } finally {
             catalog.close()
+        }
+    }
+
+    @Test
+    fun notificationStatusSourceIsListenerBacked() {
+        val source = AppContainer(context).notificationStatusSource
+        assertTrue(source is NotificationListenerSource)
+        (source as NotificationListenerSource).onConnected(emptyList())
+        runBlocking {
+            withTimeout(5_000) { source.status.first { it == NotificationStatus.Available(0, emptySet()) } }
         }
     }
 }
