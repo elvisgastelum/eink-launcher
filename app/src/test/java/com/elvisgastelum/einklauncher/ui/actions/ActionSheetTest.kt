@@ -65,9 +65,14 @@ private class GatedDataStore(
 ) : DataStore<Preferences> {
     override val data: Flow<Preferences> = delegate.data
 
+    /** True once a held write has finished, so the caller resumes in the same step. */
+    @Volatile
+    var written = false
+        private set
+
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         gate.await()
-        return delegate.updateData(transform)
+        return delegate.updateData(transform).also { written = true }
     }
 }
 
@@ -275,12 +280,11 @@ class ActionSheetTest {
     @Test
     fun staleWriteOutcomeDoesNotCloseAnotherAppsSheet() {
         val gate = CompletableDeferred<Unit>()
-        val gatedRepository = SettingsRepository(
-            GatedDataStore(
-                SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "gated.preferences_pb")),
-                gate,
-            ),
+        val store = GatedDataStore(
+            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "gated.preferences_pb")),
+            gate,
         )
+        val gatedRepository = SettingsRepository(store)
         val appB = AppEntry(AppKey("com.example.b/.Main", 10), label = "App B", isSystemApp = false, isHidden = false)
         var current by mutableStateOf<AppEntry?>(target())
         compose.setContent {
@@ -294,7 +298,8 @@ class ActionSheetTest {
         settle()
         assertTrue(exists("App B"))
         gate.complete(Unit)
-        awaitValue { userKey in runBlocking { gatedRepository.hiddenApps.first() } }
+        awaitValue { store.written }
+        assertTrue(userKey in runBlocking { gatedRepository.hiddenApps.first() })
         assertEquals(0, dismissed)
         assertTrue(exists("App B"))
         assertTrue(exists("Hide"))
@@ -314,6 +319,7 @@ class ActionSheetTest {
     fun renameFieldHasAccessibleName() {
         show()
         click("Rename")
-        assertTrue(compose.onAllNodes(hasContentDescription("New name")).fetchSemanticsNodes().isNotEmpty())
+        val namedField = hasContentDescription("New name") and hasSetTextAction()
+        assertTrue(compose.onAllNodes(namedField).fetchSemanticsNodes().isNotEmpty())
     }
 }
