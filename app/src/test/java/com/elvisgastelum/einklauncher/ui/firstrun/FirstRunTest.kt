@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -137,10 +138,24 @@ class FirstRunTest {
 
     private fun favorites() = runBlocking { repository.favorites.first() }
 
+    /** Advances frames while polling: tap coroutines resume on the UI dispatcher, which only runs on frames. */
     private fun awaitFavorites(count: Int) {
         val deadline = System.currentTimeMillis() + 5000
-        while (favorites().size != count && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        while (favorites().size != count && System.currentTimeMillis() < deadline) {
+            settle()
+            Thread.sleep(20)
+        }
         settle()
+        settle()
+    }
+
+    /** Waits for an asynchronous UI result that changes no stored value (for example the limit message), which awaitFavorites cannot detect. */
+    private fun awaitText(text: String) {
+        val deadline = System.currentTimeMillis() + 5000
+        while (compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() && System.currentTimeMillis() < deadline) {
+            settle()
+            Thread.sleep(20)
+        }
         settle()
     }
 
@@ -241,10 +256,36 @@ class FirstRunTest {
             awaitFavorites(i + 1)
         }
         click("App i")
-        awaitFavorites(8)
+        awaitText("You can pick up to 8 favorites.")
         assertEquals(('a'..'h').map { key(it.toString()) }, favorites())
         compose.onNodeWithText("You can pick up to 8 favorites.").assertExists()
         compose.onNodeWithText("App i").assertExists()
+    }
+
+    @Test
+    fun quickSecondTapOnAnAppTogglesItBackOff() {
+        show()
+        click("Skip")
+        // Two taps before the first write recomposes the row: the second must act on the saved state.
+        compose.onNodeWithText("App a").performClick()
+        compose.onNodeWithText("App a").performClick()
+        val deadline = System.currentTimeMillis() + 5000
+        var seenAdd = false
+        while (System.currentTimeMillis() < deadline) {
+            settle()
+            val now = favorites()
+            if (now.isNotEmpty()) seenAdd = true
+            if (seenAdd && now.isEmpty()) break
+            Thread.sleep(20)
+        }
+        settle()
+        assertEquals(emptyList<AppKey>(), favorites())
+        compose.onNodeWithText("App a").assertExists()
+        // Toggling still works after the race (lock released, row recomposed).
+        click("App a")
+        awaitFavorites(1)
+        assertEquals(listOf(key("a")), favorites())
+        compose.onNodeWithText("\u2713 App a").assertExists()
     }
 
     @Test
