@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.font.FontFamily
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -34,8 +37,8 @@ class EInkThemeTest {
             }
         }
         compose.waitForIdle()
-        assertEquals(einkColors(ThemeMode.Light), colors)
-        assertEquals(einkTypography(AppTypeface.Inter, TextSize.M), typography)
+        assertEquals(einkColors(ThemeMode.LIGHT), colors)
+        assertEquals(einkTypography(LauncherTypeface.INTER, TextSize.M), typography)
     }
 
     @Test
@@ -44,24 +47,26 @@ class EInkThemeTest {
         var typography: EInkTypography? = null
         var materialBackground: Color? = null
         compose.setContent {
-            EInkTheme(theme = ThemeMode.Dark, typeface = AppTypeface.AtkinsonHyperlegible, textSize = TextSize.XL) {
+            EInkTheme(theme = ThemeMode.DARK, typeface = LauncherTypeface.ATKINSON_HYPERLEGIBLE, textSize = TextSize.XL) {
                 colors = EInkTheme.colors
                 typography = EInkTheme.typography
                 materialBackground = MaterialTheme.colorScheme.background
             }
         }
         compose.waitForIdle()
-        assertEquals(einkColors(ThemeMode.Dark), colors)
-        assertEquals(einkTypography(AppTypeface.AtkinsonHyperlegible, TextSize.XL), typography)
+        assertEquals(einkColors(ThemeMode.DARK), colors)
+        assertEquals(einkTypography(LauncherTypeface.ATKINSON_HYPERLEGIBLE, TextSize.XL), typography)
         assertEquals(Color.Black, materialBackground)
     }
 
     @Test
-    fun systemTypefaceMapsToDeviceFont() {
-        assertEquals(FontFamily.Default, AppTypeface.System.fontFamily)
-        AppTypeface.entries.filter { it != AppTypeface.System }.forEach {
+    fun everyTypefaceMapsToItsFontFamily() {
+        assertEquals(FontFamily.Default, LauncherTypeface.SYSTEM.fontFamily)
+        val bundled = LauncherTypeface.entries.filter { it != LauncherTypeface.SYSTEM }
+        bundled.forEach {
             assertNotEquals(FontFamily.Default, it.fontFamily)
         }
+        assertEquals(bundled.size, bundled.map { it.fontFamily }.toSet().size)
     }
 
     @Test

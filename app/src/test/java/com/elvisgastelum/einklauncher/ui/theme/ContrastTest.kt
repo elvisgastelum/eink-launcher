@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,14 +22,14 @@ class ContrastTest {
 
     @Test
     fun lightSchemeIsBlackOnWhite() {
-        val colors = einkColors(ThemeMode.Light)
+        val colors = einkColors(ThemeMode.LIGHT)
         assertEquals(Color.White, colors.background)
         assertEquals(Color.Black, colors.content)
     }
 
     @Test
     fun darkSchemeIsWhiteOnBlack() {
-        val colors = einkColors(ThemeMode.Dark)
+        val colors = einkColors(ThemeMode.DARK)
         assertEquals(Color.Black, colors.background)
         assertEquals(Color.White, colors.content)
     }
