@@ -1,5 +1,8 @@
 package com.elvisgastelum.einklauncher.data.settings
 
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
+
 /**
  * Persisted setting enums. Each value carries an explicit [storageId] so renaming a Kotlin
  * constant never changes what is on disk. Unknown or missing ids decode to the default.
@@ -51,6 +54,19 @@ enum class ClockFormat(val storageId: String) {
     }
 }
 
+enum class AppRowLayout(val storageId: String) {
+    /** Left aligned with letter circles. */
+    LEFT_WITH_CIRCLES("left_circles"),
+
+    /** Centered without circles. */
+    CENTERED("centered");
+
+    companion object {
+        val DEFAULT = LEFT_WITH_CIRCLES
+        fun fromStorageId(id: String?): AppRowLayout = entries.firstOrNull { it.storageId == id } ?: DEFAULT
+    }
+}
+
 /** Global launcher settings. Per-app data (favorites, labels, hidden) lives in its own flows. */
 data class LauncherSettings(
     val textSize: TextSize = TextSize.DEFAULT,
@@ -63,7 +79,15 @@ data class LauncherSettings(
     /** Explicit user choice; null means "use the default for the current [theme]". */
     val flashEveryNFlipsOverride: Int? = null,
     val firstRunDone: Boolean = false,
+    val appRowLayout: AppRowLayout = AppRowLayout.DEFAULT,
+    /** Always a single line (see [singleLineFooter]); empty means no footer. */
+    val footerNote: String = "",
+    val showNotificationCount: Boolean = true,
+    val showNotificationBadges: Boolean = true,
+    val actionBindings: Map<ActionBinding, LauncherAction> = DEFAULT_ACTION_BINDINGS,
 ) {
+    fun action(binding: ActionBinding): LauncherAction = actionBindings[binding] ?: binding.default
+
     /** Full refresh every N page flips; dark theme ghosts more, so its default is lower. */
     val flashEveryNFlips: Int
         get() = flashEveryNFlipsOverride ?: defaultFlashEveryNFlips(theme)
@@ -72,6 +96,13 @@ data class LauncherSettings(
         const val DEFAULT_FLASH_EVERY_N_FLIPS_LIGHT = 10
         const val DEFAULT_FLASH_EVERY_N_FLIPS_DARK = 5
         val FLASH_EVERY_N_FLIPS_RANGE = 1..100
+        val DEFAULT_ACTION_BINDINGS: Map<ActionBinding, LauncherAction> =
+            ActionBinding.entries.associateWith { it.default }
+
+        private val LINE_BREAKS = Regex("\r\n|[\r\n\u2028\u2029\u0085]")
+
+        /** Replaces every line break with one space. Does not trim: callers run per keystroke. */
+        fun singleLineFooter(text: String): String = text.replace(LINE_BREAKS, " ")
 
         fun defaultFlashEveryNFlips(theme: ThemeMode): Int = when (theme) {
             ThemeMode.LIGHT -> DEFAULT_FLASH_EVERY_N_FLIPS_LIGHT
