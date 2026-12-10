@@ -59,7 +59,8 @@ private const val INDICATOR_SLOT = "indicator"
 
 /**
  * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
- * paging options (`invertTapZones`). Only the rows that fit the screen are composed, followed by a
+ * paging options: the top half of the list goes to the previous page and the bottom half to the next.
+ * Only the rows that fit the screen are composed, followed by a
  * "Settings" row that always ends the last page. Pages turn instantly by a swipe (up or left for next,
  * down or right for previous) or by the right-edge tap zones; [onPageFlip] is called once per real
  * page change (the refresh controller counts it), never when nothing changed. Nothing scrolls or
@@ -189,14 +190,14 @@ fun AppListScreen(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .testTag(APP_LIST_TAP_ZONE_TOP_TAG)
-                                .noMotionClickable(onClick = if (settings.invertTapZones) next else previous),
+                                .noMotionClickable(onClick = previous),
                         )
                         Box(
                             Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .testTag(APP_LIST_TAP_ZONE_BOTTOM_TAG)
-                                .noMotionClickable(onClick = if (settings.invertTapZones) previous else next),
+                                .noMotionClickable(onClick = next),
                         )
                     }
                 }

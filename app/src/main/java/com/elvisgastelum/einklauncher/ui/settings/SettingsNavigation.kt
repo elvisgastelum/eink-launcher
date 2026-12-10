@@ -11,17 +11,17 @@ import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
-import com.elvisgastelum.einklauncher.ui.settings.about.AboutScreen
-import com.elvisgastelum.einklauncher.ui.settings.favorites.FavoritesOrderScreen
-import com.elvisgastelum.einklauncher.ui.settings.hidden.HiddenAppsScreen
-
-/** Where the settings flow currently is: the main list or one of its sub-screens. */
-enum class SettingsRoute { MAIN, FAVORITES_ORDER, HIDDEN_APPS, ABOUT }
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSubPageScope
+import com.elvisgastelum.einklauncher.ui.settings.sections.defaultSettingsSections
+import com.elvisgastelum.einklauncher.ui.settings.sections.parseSettingsRoute
+import com.elvisgastelum.einklauncher.ui.settings.sections.settingsRoute
 
 /**
- * Routes the settings rows to their screens. The route survives rotation; Back (system or the
- * screen's own row) on a sub-screen returns to [SettingsRoute.MAIN], and on MAIN leaves
- * the back handling to the caller, which closes settings through [onClose].
+ * Routes the settings rows to their sub-pages. The route ("sectionId/page", null for the main list)
+ * survives rotation; Back (system or the sub-page's own row) returns to the main list, and on the main
+ * list leaves the back handling to the caller, which closes settings through [onClose]. A route that
+ * matches no section or sub-page shows the main list. Rows and sub-pages come from [sections].
  */
 @Composable
 fun SettingsNavigation(
@@ -29,27 +29,34 @@ fun SettingsNavigation(
     settings: LauncherSettings,
     apps: List<AppEntry>,
     onClose: () -> Unit,
+    sections: List<SettingsSection> = defaultSettingsSections,
     modifier: Modifier = Modifier,
 ) {
-    var route by rememberSaveable { mutableStateOf(SettingsRoute.MAIN) }
-    // Hoisted here so the main list's page survives opening a sub-screen and coming back.
+    var route by rememberSaveable { mutableStateOf<String?>(null) }
+    // Hoisted here so the main list's page survives opening a sub-page and coming back.
     var page by rememberSaveable { mutableIntStateOf(0) }
-    BackHandler(enabled = route != SettingsRoute.MAIN) { route = SettingsRoute.MAIN }
-    val back = { route = SettingsRoute.MAIN }
-    when (route) {
-        SettingsRoute.MAIN -> SettingsScreen(
+    val subPage = route?.let(::parseSettingsRoute)?.let { (sectionId, key) ->
+        sections.firstOrNull { it.id == sectionId }?.subPages?.get(key)
+    }
+    BackHandler(enabled = subPage != null) { route = null }
+    if (subPage == null) {
+        SettingsScreen(
             repository = repository,
             settings = settings,
             page = page,
             onPageChange = { page = it },
             onClose = onClose,
-            onOpenFavoritesOrder = { route = SettingsRoute.FAVORITES_ORDER },
-            onOpenHiddenApps = { route = SettingsRoute.HIDDEN_APPS },
-            onOpenAbout = { route = SettingsRoute.ABOUT },
+            sections = sections,
+            onOpenSubPage = { sectionId, key -> route = settingsRoute(sectionId, key) },
             modifier = modifier,
         )
-        SettingsRoute.FAVORITES_ORDER -> FavoritesOrderScreen(repository, apps, onBack = back, modifier = modifier)
-        SettingsRoute.HIDDEN_APPS -> HiddenAppsScreen(repository, apps, onBack = back, modifier = modifier)
-        SettingsRoute.ABOUT -> AboutScreen(onBack = back, modifier = modifier)
+    } else {
+        SettingsSubPageScope(
+            repository = repository,
+            settings = settings,
+            apps = apps,
+            onBack = { route = null },
+            modifier = modifier,
+        ).subPage()
     }
 }

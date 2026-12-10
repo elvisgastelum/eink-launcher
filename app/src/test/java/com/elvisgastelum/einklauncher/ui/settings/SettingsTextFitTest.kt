@@ -174,7 +174,6 @@ class SettingsTextFitTest {
             "Typeface: Atkinson Hyperlegible",
             "Clock: Automatic",
             "Date: On",
-            "Invert tap zones: Off",
             "Refresh flash: Off",
             "Flash every N: 10 (default)",
             "Favorites order",

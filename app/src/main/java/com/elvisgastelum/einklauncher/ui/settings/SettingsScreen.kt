@@ -18,38 +18,26 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
-import com.elvisgastelum.einklauncher.data.settings.ClockFormat
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings.Companion.FLASH_EVERY_N_FLIPS_RANGE
-import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
-import com.elvisgastelum.einklauncher.data.settings.TextSize
-import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSectionScope
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /** Test tag of the settings root. */
 const val SETTINGS_SCREEN_TAG = "settings_screen"
-
-/** One line of the settings list. */
-private sealed interface SettingRow {
-    /** A line whose tap does [onClick]; the label already carries the current value. */
-    data class Item(val label: String, val onClick: () -> Unit) : SettingRow
-
-    /** The flash-interval line: a label with "-" and "+" text buttons. */
-    data class Stepper(val label: String, val onMinus: () -> Unit, val onPlus: () -> Unit) : SettingRow
-}
 
 /**
  * Every launcher setting, written through [repository]. [settings] is the current value (for labels);
  * tapping a row cycles the latest stored value to the next one, applies it immediately and persists it.
  * [page] and [onPageChange] hold the current page, owned by the caller so it survives sub-screens. [onClose] goes back
- * to the list; the three open callbacks navigate to the sub-screens. Paged, no scrolling and no
+ * to the list. The rows come from [sections], in order; a row opening a sub-page calls [onOpenSubPage] with its
+ * section id and page key. Paged, no scrolling and no
  * animations.
  */
 @Composable
@@ -59,9 +47,8 @@ fun SettingsScreen(
     page: Int,
     onPageChange: (Int) -> Unit,
     onClose: () -> Unit,
-    onOpenFavoritesOrder: () -> Unit,
-    onOpenHiddenApps: () -> Unit,
-    onOpenAbout: () -> Unit,
+    sections: List<SettingsSection>,
+    onOpenSubPage: (sectionId: String, page: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -71,38 +58,15 @@ fun SettingsScreen(
     // One single-line row (AppRow height), for the stepper's "-" and "+" line.
     val rowHeightPx = settingsRowHeightPx()
 
-    val flashN = settings.flashEveryNFlips
-    val rowModels = listOf<SettingRow>(
-        SettingRow.Item("Text size: ${settings.textSize.display()}") {
-            scope.launch { repository.setTextSize(repository.settings.first().textSize.next()) }
-        },
-        SettingRow.Item("Theme: ${settings.theme.display()}") {
-            scope.launch { repository.setTheme(repository.settings.first().theme.next()) }
-        },
-        SettingRow.Item("Typeface: ${settings.typeface.display()}") {
-            scope.launch { repository.setTypeface(repository.settings.first().typeface.next()) }
-        },
-        SettingRow.Item("Clock: ${settings.clockFormat.display()}") {
-            scope.launch { repository.setClockFormat(repository.settings.first().clockFormat.next()) }
-        },
-        SettingRow.Item("Date: ${onOff(settings.showDate)}") {
-            scope.launch { repository.setShowDate(!repository.settings.first().showDate) }
-        },
-        SettingRow.Item("Invert tap zones: ${onOff(settings.invertTapZones)}") {
-            scope.launch { repository.setInvertTapZones(!repository.settings.first().invertTapZones) }
-        },
-        SettingRow.Item("Refresh flash: ${onOff(settings.refreshFlash)}") {
-            scope.launch { repository.setRefreshFlash(!repository.settings.first().refreshFlash) }
-        },
-        SettingRow.Stepper(
-            label = "Flash every N: $flashN" + if (settings.flashEveryNFlipsOverride == null) " (default)" else "",
-            onMinus = { scope.launch { repository.setFlashEveryNFlips((repository.settings.first().flashEveryNFlips - 1).coerceIn(FLASH_EVERY_N_FLIPS_RANGE)) } },
-            onPlus = { scope.launch { repository.setFlashEveryNFlips((repository.settings.first().flashEveryNFlips + 1).coerceIn(FLASH_EVERY_N_FLIPS_RANGE)) } },
-        ),
-        SettingRow.Item("Favorites order", onOpenFavoritesOrder),
-        SettingRow.Item("Hidden apps", onOpenHiddenApps),
-        SettingRow.Item("About & licences", onOpenAbout),
-    )
+    val rowModels = sections.flatMap { section ->
+        val sectionScope = SettingsSectionScope(
+            repository = repository,
+            settings = settings,
+            scope = scope,
+            openSubPage = { onOpenSubPage(section.id, it) },
+        )
+        section.rows(sectionScope)
+    }
 
     // Each row wraps its label over as many lines as the width needs; the stepper adds its "-" "+" line.
     val heights = rowModels.map { row ->
@@ -158,28 +122,3 @@ fun SettingsScreen(
         }
     }
 }
-
-private fun onOff(value: Boolean) = if (value) "On" else "Off"
-
-private fun TextSize.display() = name
-
-private fun ThemeMode.display() = when (this) {
-    ThemeMode.LIGHT -> "Light"
-    ThemeMode.DARK -> "Dark"
-}
-
-private fun LauncherTypeface.display() = when (this) {
-    LauncherTypeface.INTER -> "Inter"
-    LauncherTypeface.PUBLIC_SANS -> "Public Sans"
-    LauncherTypeface.ATKINSON_HYPERLEGIBLE -> "Atkinson Hyperlegible"
-    LauncherTypeface.SYSTEM -> "System"
-}
-
-private fun ClockFormat.display() = when (this) {
-    ClockFormat.AUTOMATIC -> "Automatic"
-    ClockFormat.H12 -> "12 h"
-    ClockFormat.H24 -> "24 h"
-}
-
-/** The next value in declaration order, wrapping from the last back to the first. */
-private inline fun <reified E : Enum<E>> E.next(): E = enumValues<E>().let { it[(ordinal + 1) % it.size] }

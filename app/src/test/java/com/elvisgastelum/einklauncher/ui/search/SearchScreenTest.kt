@@ -277,16 +277,6 @@ class SearchScreenTest {
     }
 
     @Test
-    fun invertedTapZonesStillWorkWithQuery() {
-        show(numbered(), LauncherSettings(invertTapZones = true))
-        type("App")
-        val total = pageCount()
-        tapTop()
-        assertEquals("2 / $total", indicator())
-        assertEquals(1, flips)
-    }
-
-    @Test
     fun blankQueryRestoresList() {
         show(numbered())
         val total = pageCount()

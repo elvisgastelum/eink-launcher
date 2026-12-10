@@ -129,8 +129,8 @@ class NavigationTest {
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
 
     @Test
-    fun homeShowsFavoritesInOrderCappedAtEight() {
-        val names = ('a'..'i').map { it.toString() }
+    fun homeShowsFavoritesInOrderCappedAtTwentyFour() {
+        val names = ('a'..'y').map { it.toString() }
         val apps = names.map(::app)
         // Favorites in reverse catalog order to prove favorites order wins.
         show(apps = apps, favorites = names.reversed().map(::key))
@@ -139,7 +139,7 @@ class NavigationTest {
         val shown = compose.onAllNodes(hasText("App ", substring = true))
             .fetchSemanticsNodes()
             .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
-        assertEquals(names.reversed().take(8).map { "App $it" }, shown)
+        assertEquals(names.reversed().take(24).map { "App $it" }, shown)
         assertFalse(tagText("App a"))
     }
 
