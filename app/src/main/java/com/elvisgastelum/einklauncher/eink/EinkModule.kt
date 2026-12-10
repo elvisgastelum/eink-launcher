@@ -1,4 +1,4 @@
 package com.elvisgastelum.einklauncher.eink
 
-/** E-ink layer placeholder: display refresh and device-specific behavior. */
+/** Groups the e-ink layer: [RefreshController], [EpdHook] and [RefreshFlashOverlay]. */
 class EinkModule
