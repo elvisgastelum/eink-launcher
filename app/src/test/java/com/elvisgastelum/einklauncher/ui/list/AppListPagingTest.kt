@@ -240,7 +240,7 @@ class AppListPagingTest {
     }
 
     @Test
-    fun pageClampsWhenHeightShrinks() {
+    fun pageClampsWhenRowCountChanges() {
         var height by mutableStateOf(300.dp)
         compose.setContent {
             EInkTheme { Box(Modifier.height(height)) { list(apps(), LauncherSettings()) } }
