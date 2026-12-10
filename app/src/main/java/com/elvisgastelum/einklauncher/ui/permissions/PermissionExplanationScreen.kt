@@ -32,6 +32,9 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 /** Test tag of the permission explanation root. */
 const val PERMISSION_EXPLANATION_TAG = "permission_explanation"
 
+/** Test tag of the box holding the current section's heading and body. */
+const val PERMISSION_SECTION_TAG = "permission_section"
+
 private class Section(@StringRes val heading: Int, @StringRes val body: Int)
 
 private fun sections(service: OptInService): List<Section> = when (service) {
@@ -40,12 +43,14 @@ private fun sections(service: OptInService): List<Section> = when (service) {
         Section(R.string.permission_section_reads, R.string.permission_notification_reads),
         Section(R.string.permission_section_never, R.string.permission_notification_never),
         Section(R.string.permission_section_restricted, R.string.permission_restricted_steps),
+        Section(R.string.permission_section_service_on, R.string.permission_service_on_steps),
     )
     OptInService.ACCESSIBILITY -> listOf(
         Section(R.string.permission_section_why, R.string.permission_accessibility_why),
         Section(R.string.permission_section_reads, R.string.permission_accessibility_reads),
         Section(R.string.permission_section_never, R.string.permission_accessibility_never),
         Section(R.string.permission_section_restricted, R.string.permission_restricted_steps),
+        Section(R.string.permission_section_service_on, R.string.permission_service_on_steps),
     )
 }
 
@@ -105,6 +110,7 @@ fun PermissionExplanationScreen(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .testTag(PERMISSION_SECTION_TAG)
                 .clipToBounds(),
         ) {
             Column {
