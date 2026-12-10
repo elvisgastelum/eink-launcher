@@ -24,7 +24,7 @@ To open Settings: swipe up on home to the all-apps list, go to its last page, an
 
 1. Text size: tap the row until it reads "Text size: S".
 2. Theme: tap the row until it reads "Theme: Dark". Do this before Flash every N. The default N is 10 in Light and 5 in Dark.
-3. Typeface: tap the row until it reads "Typeface: Atkinson Hyperlegible". The row may be cut off after "Typeface: Atkinson"; that is enough.
+3. Typeface: tap the row until it reads "Typeface: Atkinson Hyperlegible". The whole value must show; at large text sizes it wraps onto a second line, which is fine.
 4. Clock: pick the format opposite to the phone's system setting. Use "Clock: 12 h" if the phone uses 24-hour, or "Clock: 24 h" if it uses 12-hour. This makes a reset to Automatic visible.
 5. Date: tap the row until it reads "Date: Off".
 6. Set "Invert tap zones: On".
@@ -54,7 +54,7 @@ Then fill in the "After reboot" column in the results table.
 |---|---|---|---|---|---|---|
 | Text size | S | Settings row | "Text size: S" | ☐ Pass ☐ Fail | "Text size: S" | ☐ Pass ☐ Fail |
 | Theme | Dark | Settings row, all screens | "Theme: Dark"; all screens are dark | ☐ Pass ☐ Fail | "Theme: Dark"; all screens are dark | ☐ Pass ☐ Fail |
-| Typeface | Atkinson Hyperlegible | Settings row | The row starts "Typeface: Atkinson" (the rest may be cut off) | ☐ Pass ☐ Fail | The row starts "Typeface: Atkinson" (the rest may be cut off) | ☐ Pass ☐ Fail |
+| Typeface | Atkinson Hyperlegible | Settings row | The row reads "Typeface: Atkinson Hyperlegible" in full, with no "…" (it may wrap onto a second line) | ☐ Pass ☐ Fail | The row reads "Typeface: Atkinson Hyperlegible" in full, with no "…" (it may wrap onto a second line) | ☐ Pass ☐ Fail |
 | Clock | The opposite format chosen in step 1 | Settings row and home clock | The row shows the format chosen in step 1 (12 h or 24 h), and the home clock uses it, not the phone's format | ☐ Pass ☐ Fail | The row shows the format chosen in step 1 (12 h or 24 h), and the home clock uses it, not the phone's format | ☐ Pass ☐ Fail |
 | Date | Off | Settings row and home | "Date: Off"; no date line on home | ☐ Pass ☐ Fail | "Date: Off"; no date line on home | ☐ Pass ☐ Fail |
 | Tap zones | On | Settings row; all-apps list | "Invert tap zones: On"; in the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the next page | ☐ Pass ☐ Fail | "Invert tap zones: On"; in the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the next page | ☐ Pass ☐ Fail |
@@ -66,5 +66,5 @@ Then fill in the "After reboot" column in the results table.
 ### Notes
 
 - If the first-run screen appears after a restart or reboot, the saved settings were lost. Mark every row Fail.
-- Judge text size and typeface by the Settings row text, not by eye. A typeface row cut off after "Typeface: Atkinson" still counts as the right value.
+- Judge text size and typeface by the Settings row text, not by eye. A long row may wrap onto a second line, but it must never be cut off with "…": a cut-off row is a Fail.
 - Count flashes in the all-apps list, not on home, because each clock minute change on home also counts toward the next flash. The count restarts at zero after every restart, so start counting from the first flash you see.

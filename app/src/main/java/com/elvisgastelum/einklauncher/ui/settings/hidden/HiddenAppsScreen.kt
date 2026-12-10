@@ -25,6 +25,7 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.SettingsDisabledRow
+import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsEntryLabel
@@ -74,21 +75,7 @@ fun HiddenAppsScreen(
             .padding(EInkTheme.spacing.M),
     ) {
         SettingsTitle("Hidden apps")
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (pageCount > 1) {
-                if (current > 0) {
-                    AppRow(label = "Previous", onClick = { page = current - 1 }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Previous", Modifier.weight(1f))
-                }
-                if (current < pageCount - 1) {
-                    AppRow(label = "Next", onClick = { page = current + 1 }, modifier = Modifier.weight(1f))
-                } else {
-                    SettingsDisabledRow("Next", Modifier.weight(1f))
-                }
-            }
-            AppRow(label = "Back", onClick = onBack, modifier = Modifier.weight(1f))
-        }
+        SettingsHeader(pageCount, current, onPageChange = { page = it }, exitLabel = "Back", onExit = onBack)
         if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
         if (hidden != null && items.isEmpty()) SettingsStatus("No hidden apps.")
 

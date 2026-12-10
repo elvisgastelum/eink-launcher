@@ -26,8 +26,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
+// Tall enough that three favorites (a name and three button lines each) share one page.
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w360dp-h1000dp")
 class FavoritesReorderTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -136,7 +137,7 @@ class FavoritesReorderTest {
     @Test
     fun pagingNextShowsLaterItemsAndMoveDownFollowsTheItem() {
         showFavorites(*names.toTypedArray())
-        // Eight two-line items cannot fit one screen: paging controls and an indicator appear.
+        // Eight four-line items cannot fit one screen: paging controls and an indicator appear.
         assertTrue(host.existsClickable("Next"))
         assertTrue(host.exists("1 / "))
         val firstPage = host.appLabels()
