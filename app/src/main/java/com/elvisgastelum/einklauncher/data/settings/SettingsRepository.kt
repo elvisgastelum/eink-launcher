@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,8 @@ import java.io.IOException
  * - favorites are one string of [AppKey.serialized] values joined by '\n', in display order;
  * - hidden apps are a string set of [AppKey.serialized];
  * - each custom label is its own string key `label:<AppKey.serialized>`.
+ * - each action binding is its own string key `action:<binding storageId>` holding the action's
+ *   `storageId`; unknown values decode to that binding's default.
  * Unknown or malformed stored values decode to defaults and are dropped on the next write.
  */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -59,6 +63,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setFirstRunDone(value: Boolean) = edit { it[Keys.FIRST_RUN_DONE] = value }
+    suspend fun setAppRowLayout(value: AppRowLayout) = edit { it[Keys.APP_ROW_LAYOUT] = value.storageId }
+    suspend fun setShowNotificationCount(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_COUNT] = value }
+    suspend fun setShowNotificationBadges(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_BADGES] = value }
+
+    /** Stored as a single line; an empty result removes the key. Not trimmed (called per keystroke). */
+    suspend fun setFooterNote(value: String) = edit {
+        val line = LauncherSettings.singleLineFooter(value)
+        if (line.isEmpty()) it.remove(Keys.FOOTER_NOTE) else it[Keys.FOOTER_NOTE] = line
+    }
+
+    suspend fun setAction(binding: ActionBinding, action: LauncherAction) =
+        edit { it[Keys.action(binding)] = action.storageId }
 
     suspend fun addFavorite(key: AppKey): AddFavoriteResult {
         var result = AddFavoriteResult.ADDED
@@ -82,7 +98,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     /**
      * Forgets an uninstalled package in one profile: drops every favorite, hidden flag and custom
      * label whose component belongs to [packageName] and whose profile is [userSerial], in one
-     * atomic edit. The same package in other profiles keeps its data. Call it only for a real
+     * atomic edit. The same package in other profiles keeps its data. Action bindings are left
+     * alone, so an `OpenApp` binding to the removed app is kept. Call it only for a real
      * package-removed event, never for an app that is merely missing, unavailable or suspended.
      */
     suspend fun removeAppDataForPackage(packageName: String, userSerial: Long) = edit { prefs ->
@@ -155,6 +172,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         flashEveryNFlipsOverride = prefs[Keys.FLASH_EVERY_N_FLIPS]
             ?.takeIf { it in LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE },
         firstRunDone = prefs[Keys.FIRST_RUN_DONE] ?: false,
+        appRowLayout = AppRowLayout.fromStorageId(prefs[Keys.APP_ROW_LAYOUT]),
+        footerNote = LauncherSettings.singleLineFooter(prefs[Keys.FOOTER_NOTE] ?: ""),
+        showNotificationCount = prefs[Keys.SHOW_NOTIFICATION_COUNT] ?: true,
+        showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
+        actionBindings = ActionBinding.entries.associateWith { it.decode(prefs[Keys.action(it)]) },
     )
 
     private fun readFavorites(prefs: Preferences): List<AppKey> =
@@ -196,6 +218,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val FIRST_RUN_DONE = booleanPreferencesKey("first_run_done")
         val FAVORITES = stringPreferencesKey("favorites")
         val HIDDEN = stringSetPreferencesKey("hidden_apps")
+        val APP_ROW_LAYOUT = stringPreferencesKey("app_row_layout")
+        val FOOTER_NOTE = stringPreferencesKey("footer_note")
+        val SHOW_NOTIFICATION_COUNT = booleanPreferencesKey("show_notification_count")
+        val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
+
+        fun action(binding: ActionBinding) = stringPreferencesKey("action:" + binding.storageId)
     }
 
     companion object {
