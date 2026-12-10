@@ -23,6 +23,7 @@ internal fun formatClockDate(time: ZonedDateTime, locale: Locale): String =
 /** ICU formats any locale's best pattern, including letters java.time may not accept. */
 private fun format(time: ZonedDateTime, skeleton: String, locale: Locale): String {
     val formatter = DateFormat.getInstanceForSkeleton(skeleton, locale)
-    formatter.timeZone = TimeZone.getTimeZone(time.zone.id)
+    // ICU maps offset ids such as "+05:30" to GMT; java.util normalizes them to "GMT+05:30".
+    formatter.timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(time.zone).id)
     return formatter.format(Date.from(time.toInstant()))
 }

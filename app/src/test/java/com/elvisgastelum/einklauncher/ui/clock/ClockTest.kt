@@ -2,12 +2,15 @@ package com.elvisgastelum.einklauncher.ui.clock
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.ClockFormat
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -152,6 +156,52 @@ class ClockTest {
         current = current.withMinute(42)
         move(Lifecycle.State.RESUMED)
         timeText().assertTextEquals("13:42")
+        assertEquals(1, minutes)
+    }
+
+    @Test
+    fun returningToStartedSameMinuteDoesNotReport() {
+        show()
+        move(Lifecycle.State.CREATED)
+        move(Lifecycle.State.RESUMED)
+        timeText().assertTextEquals("13:05")
+        assertEquals(0, minutes)
+    }
+
+    @Test
+    fun manualTimeChangeUpdatesAndReports() {
+        show()
+        current = current.withMinute(42)
+        broadcast(Intent.ACTION_TIME_CHANGED)
+        timeText().assertTextEquals("13:42")
+        assertEquals(1, minutes)
+    }
+
+    @Test
+    fun localeChangeReformats() {
+        var locale by mutableStateOf(Locale.US)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                EInkTheme {
+                    HomeClock(ClockFormat.AUTOMATIC, true, onMinuteChange = { minutes++ }, now = { current })
+                }
+            }
+        }
+        compose.waitForIdle()
+        locale = Locale.GERMANY
+        broadcast(Intent.ACTION_LOCALE_CHANGED)
+        val text = compose.onNodeWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString("")
+        assertTrue(text, text.contains("Dezember"))
+        assertEquals(0, minutes)
+    }
+
+    @Test
+    fun formatsOffsetZoneAsLocalWallTime() {
+        val time = ZonedDateTime.of(2026, 12, 10, 13, 5, 0, 0, ZoneOffset.UTC)
+            .withZoneSameInstant(ZoneOffset.ofHoursMinutes(5, 30))
+        assertEquals("18:35", formatClockTime(time, true, Locale.US))
     }
 
     @Test
