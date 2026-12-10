@@ -80,13 +80,32 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     /**
-     * Removes every favorite whose component belongs to [packageName], across all user profiles,
-     * keeping the others in order. Hidden apps and custom labels are left untouched.
+     * Forgets an uninstalled package in one profile: drops every favorite, hidden flag and custom
+     * label whose component belongs to [packageName] and whose profile is [userSerial], in one
+     * atomic edit. The same package in other profiles keeps its data. Call it only for a real
+     * package-removed event, never for an app that is merely missing, unavailable or suspended.
      */
-    suspend fun removeFavoritesForPackage(packageName: String) = edit { prefs ->
-        val current = readFavorites(prefs)
-        val kept = current.filterNot { it.componentName()?.packageName == packageName }
-        if (kept.size != current.size) writeFavorites(prefs, kept)
+    suspend fun removeAppDataForPackage(packageName: String, userSerial: Long) = edit { prefs ->
+        fun matches(key: AppKey) =
+            key.userSerial == userSerial && key.componentName()?.packageName == packageName
+
+        val favorites = readFavorites(prefs)
+        val keptFavorites = favorites.filterNot(::matches)
+        if (keptFavorites.size != favorites.size) writeFavorites(prefs, keptFavorites)
+
+        val hidden = readHidden(prefs)
+        val keptHidden = hidden.filterNot(::matches)
+        if (keptHidden.size != hidden.size) {
+            prefs[Keys.HIDDEN] = keptHidden.mapTo(mutableSetOf()) { it.serialized }
+        }
+
+        // Remove by the stored key name, which may not round-trip through AppKey.serialized.
+        prefs.asMap().keys
+            .filter { pref ->
+                pref.name.startsWith(LABEL_PREFIX) &&
+                    AppKey.parse(pref.name.removePrefix(LABEL_PREFIX))?.let(::matches) == true
+            }
+            .forEach { prefs.remove(it) }
     }
 
     suspend fun moveFavoriteUp(key: AppKey) = moveFavorite(key, -1)
