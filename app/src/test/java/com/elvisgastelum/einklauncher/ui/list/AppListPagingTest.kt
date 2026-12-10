@@ -1,15 +1,19 @@
 package com.elvisgastelum.einklauncher.ui.list
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +22,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -231,6 +236,71 @@ class AppListPagingTest {
         assertTrue(expected < total)
         assertEquals("$expected / $expected", indicator())
         assertTrue(exists("Settings"))
+        assertEquals(total - 1, flips)
+    }
+
+    @Test
+    fun pageClampsWhenHeightShrinks() {
+        var height by mutableStateOf(300.dp)
+        compose.setContent {
+            EInkTheme { Box(Modifier.height(height)) { list(apps(), LauncherSettings()) } }
+        }
+        settle()
+        val total = pageCount()
+        goToLastPage()
+        val flipsBefore = flips
+        height = 600.dp
+        settle()
+        val newTotal = pageCount()
+        assertTrue(newTotal < total)
+        assertEquals("$newTotal / $newTotal", indicator())
+        assertEquals(flipsBefore, flips)
+    }
+
+    @Test
+    fun firstFrameAlreadyShowsFinalIndicator() {
+        compose.setContent { EInkTheme { list(apps(), LauncherSettings()) } }
+        compose.mainClock.advanceTimeByFrame()
+        val firstFrame = indicator()
+        settle()
+        assertEquals(indicator(), firstFrame)
+        assertTrue(firstFrame.startsWith("1 / "))
+        assertTrue(pageCount() >= 2)
+    }
+
+    @Test
+    fun probesAreNotInSemanticsTree() {
+        show()
+        assertEquals(0, compose.onAllNodesWithText("Ag").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun restoredPageSurvivesEmptyAppsWhileLoading() {
+        var current by mutableStateOf(apps())
+        val tester = StateRestorationTester(compose)
+        tester.setContent { EInkTheme { list(current, LauncherSettings()) } }
+        settle()
+        val total = pageCount()
+        tapBottom()
+        assertEquals("2 / $total", indicator())
+        current = emptyList()
+        settle()
+        tester.emulateSavedInstanceStateRestore()
+        settle()
+        current = apps()
+        settle()
+        assertEquals("2 / $total", indicator())
+    }
+
+    @Test
+    fun twoFlipsBeforeRecompositionAreTwoChanges() {
+        show()
+        val total = pageCount()
+        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
+        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
+        settle()
+        assertEquals("3 / $total", indicator())
+        assertEquals(2, flips)
     }
 
     @Test

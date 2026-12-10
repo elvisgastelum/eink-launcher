@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -44,8 +45,10 @@ const val APP_LIST_TAP_ZONE_TOP_TAG = "app_list_tap_zone_top"
 /** Test tag of the bottom half of the right-edge tap zone. */
 const val APP_LIST_TAP_ZONE_BOTTOM_TAG = "app_list_tap_zone_bottom"
 
-private const val PROBE_SLOT = "probe"
-private const val ROWS_SLOT = "rows"
+private const val ROW_PROBE_SLOT = "rowProbe"
+private const val INDICATOR_PROBE_SLOT = "indicatorProbe"
+private const val PAGE_SLOT = "page"
+private const val INDICATOR_SLOT = "indicator"
 
 /**
  * The paged A-Z list: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
@@ -66,18 +69,22 @@ fun AppListScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
-    val rowsState = remember { mutableIntStateOf(1) }
-    val rowsPerPage = rowsState.intValue
-    val pageCount = Paging.pageCount(apps.size, rowsPerPage)
-    val currentPage = Paging.clampPage(page, pageCount)
+    // Last measured rows per page (0 = not measured yet); drives the persisted clamp below.
+    val measuredRowsState = remember { mutableIntStateOf(0) }
+    val measuredRows = measuredRowsState.intValue
+    // Latest measured rows and page count, read by flip() so it never acts on a stale composition.
+    val latest = remember { intArrayOf(0, 1) }
 
-    LaunchedEffect(rowsPerPage, apps.size) {
-        page = Paging.recomputePage(page, rowsPerPage, apps.size)
+    LaunchedEffect(measuredRows, apps.size) {
+        if (measuredRows > 0 && apps.isNotEmpty()) {
+            page = Paging.recomputePage(page, measuredRows, apps.size)
+        }
     }
 
     fun flip(delta: Int) {
-        val target = currentPage + delta
-        if (target in 0 until pageCount) {
+        val current = Paging.clampPage(page, latest[1])
+        val target = current + delta
+        if (target in 0 until latest[1]) {
             page = target
             onPageFlip()
         }
@@ -93,94 +100,113 @@ fun AppListScreen(
             .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {
-        Row(
+        SubcomposeLayout(
             Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .testTag(APP_LIST_PAGE_TAG)
-                .onPageSwipe(onNext = next, onPrevious = previous),
-        ) {
-            PageRows(
-                apps = apps,
-                page = currentPage,
-                onRowsPerPage = { rowsState.intValue = it },
-                onLaunch = onLaunch,
-                onLongPress = onLongPress,
-                onOpenSettings = onOpenSettings,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            Column(
-                Modifier
-                    .width(EInkTheme.sizes.MinTouchTarget)
-                    .fillMaxHeight(),
-            ) {
-                Box(
+                .fillMaxWidth(),
+        ) { constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val rowHeight = subcompose(ROW_PROBE_SLOT) {
+                Box(Modifier.clearAndSetSemantics {}) { AppRow(label = "Ag", onClick = {}) }
+            }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
+            val indicatorHeight = subcompose(INDICATOR_PROBE_SLOT) {
+                Box(Modifier.clearAndSetSemantics {}) { IndicatorText("0 / 0") }
+            }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
+
+            val pageHeight = (height - indicatorHeight).coerceAtLeast(0)
+            val rows = Paging.rowsPerPage(pageHeight, rowHeight)
+            val pageCount = Paging.pageCount(apps.size, rows)
+            val currentPage = Paging.clampPage(page, pageCount)
+            latest[1] = pageCount
+            if (latest[0] != rows) {
+                latest[0] = rows
+                measuredRowsState.intValue = rows
+            }
+
+            val pagePlaceables = subcompose(PAGE_SLOT) {
+                Row(
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag(APP_LIST_TAP_ZONE_TOP_TAG)
-                        .noMotionClickable(onClick = if (settings.invertTapZones) next else previous),
+                        .fillMaxSize()
+                        .testTag(APP_LIST_PAGE_TAG)
+                        .onPageSwipe(onNext = next, onPrevious = previous),
+                ) {
+                    PageRows(
+                        entries = Paging.pageEntries(apps, currentPage, rows),
+                        onLaunch = onLaunch,
+                        onLongPress = onLongPress,
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    Column(
+                        Modifier
+                            .width(EInkTheme.sizes.MinTouchTarget)
+                            .fillMaxHeight(),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag(APP_LIST_TAP_ZONE_TOP_TAG)
+                                .noMotionClickable(onClick = if (settings.invertTapZones) next else previous),
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag(APP_LIST_TAP_ZONE_BOTTOM_TAG)
+                                .noMotionClickable(onClick = if (settings.invertTapZones) previous else next),
+                        )
+                    }
+                }
+            }.map { it.measure(Constraints.fixed(width, pageHeight)) }
+
+            val indicatorPlaceables = subcompose(INDICATOR_SLOT) {
+                IndicatorText(
+                    text = Paging.indicatorText(currentPage, pageCount),
+                    modifier = Modifier.testTag(APP_LIST_PAGE_INDICATOR_TAG),
                 )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag(APP_LIST_TAP_ZONE_BOTTOM_TAG)
-                        .noMotionClickable(onClick = if (settings.invertTapZones) previous else next),
-                )
+            }.map { it.measure(Constraints(maxWidth = width)) }
+
+            layout(width, height) {
+                pagePlaceables.forEach { it.place(0, 0) }
+                indicatorPlaceables.forEach { it.place(0, pageHeight) }
             }
         }
-        Text(
-            text = Paging.indicatorText(currentPage, pageCount),
-            style = EInkTheme.typography.body,
-            color = EInkTheme.colors.content,
-            modifier = Modifier.testTag(APP_LIST_PAGE_INDICATOR_TAG),
-        )
     }
 }
 
-/**
- * Measures one [AppRow] against the available height to get the rows per page (reported through
- * [onRowsPerPage]) and composes only the rows of [page].
- */
+@Composable
+private fun IndicatorText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = EInkTheme.typography.body,
+        color = EInkTheme.colors.content,
+        modifier = modifier,
+    )
+}
+
+/** The rows of one page, top-aligned. */
 @Composable
 private fun PageRows(
-    apps: List<AppEntry>,
-    page: Int,
-    onRowsPerPage: (Int) -> Unit,
+    entries: List<PageEntry<AppEntry>>,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SubcomposeLayout(modifier) { constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val probe = subcompose(PROBE_SLOT) { AppRow(label = "Ag", onClick = {}) }
-            .map { it.measure(Constraints(maxWidth = width)) }
-        val rowHeight = probe.maxOfOrNull { it.height } ?: 0
-        val rows = Paging.rowsPerPage(height, rowHeight)
-        onRowsPerPage(rows)
-
-        val placeables = subcompose(ROWS_SLOT) {
-            Column {
-                Paging.pageEntries(apps, page, rows).forEach { entry ->
-                    when (entry) {
-                        is PageEntry.App -> AppRow(
-                            label = entry.app.label,
-                            onClick = { onLaunch(entry.app) },
-                            onLongClick = { onLongPress(entry.app) },
-                        )
-                        PageEntry.Settings -> AppRow(label = "Settings", onClick = onOpenSettings)
-                    }
-                }
+    Column(modifier) {
+        entries.forEach { entry ->
+            when (entry) {
+                is PageEntry.App -> AppRow(
+                    label = entry.app.label,
+                    onClick = { onLaunch(entry.app) },
+                    onLongClick = { onLongPress(entry.app) },
+                )
+                PageEntry.Settings -> AppRow(label = "Settings", onClick = onOpenSettings)
             }
-        }.map { it.measure(Constraints(maxWidth = width)) }
-
-        layout(width, height) {
-            placeables.forEach { it.place(0, 0) }
         }
     }
 }
