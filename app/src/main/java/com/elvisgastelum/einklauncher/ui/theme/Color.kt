@@ -13,7 +13,7 @@ data class EInkColors(
     val background: Color,
     /** Primary text and icons: at least 4.5:1. */
     val content: Color,
-    /** Secondary text: at least 4.5:1. */
+    /** Secondary text: same solid colour as [content]; e-ink shows no grey text. */
     val secondaryContent: Color,
     /** Dividers and other non-text separators: at least 3:1. */
     val divider: Color,
@@ -24,7 +24,7 @@ data class EInkColors(
 private val LightColors = EInkColors(
     background = Color.White,
     content = Color.Black,
-    secondaryContent = Color(0xFF595959),
+    secondaryContent = Color.Black,
     divider = Color(0xFF767676),
     focus = Color.Black,
 )
@@ -32,7 +32,7 @@ private val LightColors = EInkColors(
 private val DarkColors = EInkColors(
     background = Color.Black,
     content = Color.White,
-    secondaryContent = Color(0xFFA6A6A6),
+    secondaryContent = Color.White,
     divider = Color(0xFF8C8C8C),
     focus = Color.White,
 )

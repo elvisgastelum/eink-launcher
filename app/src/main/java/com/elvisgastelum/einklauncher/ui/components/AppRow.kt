@@ -15,7 +15,7 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
  * One app as a single line of text: tap opens it, long-press opens its actions. No icon, ripple
- * or press highlight. At least [com.elvisgastelum.einklauncher.ui.theme.EInkSizes.MinTouchTarget] tall.
+ * or press highlight. Uses the app-row text role. At least [com.elvisgastelum.einklauncher.ui.theme.EInkSizes.MinTouchTarget] tall.
  */
 @Composable
 fun AppRow(
@@ -39,7 +39,7 @@ fun AppRow(
     ) {
         Text(
             text = label,
-            style = EInkTheme.typography.title,
+            style = EInkTheme.typography.appRow,
             color = EInkTheme.colors.content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
