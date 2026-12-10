@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.flowOf
 /** The opt-in services screens can read from. */
 data class OptInServices(val notificationStatus: NotificationStatusSource, val systemActions: SystemActions)
 
-/** Defaults to stubs so screens without a provider still render. */
+/**
+ * Defaults to the real listener source with no notifications and a disconnected accessibility service,
+ * so screens without a provider still render.
+ */
 val LocalOptInServices = staticCompositionLocalOf {
     OptInServices(NotificationListenerSource(flowOf(emptySet())), AccessibilitySystemActions())
 }

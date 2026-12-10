@@ -5,11 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
@@ -19,8 +21,17 @@ import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ActionSheet
 import com.elvisgastelum.einklauncher.ui.firstrun.FirstRunScreen
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
+import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
+import com.elvisgastelum.einklauncher.ui.launcheractions.NavigatingActionRunner
+import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
+import com.elvisgastelum.einklauncher.ui.launcheractions.launcherGestureActions
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
+import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
+import com.elvisgastelum.einklauncher.ui.permissions.OptInService
+import com.elvisgastelum.einklauncher.ui.permissions.PermissionExplanationScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
@@ -32,6 +43,9 @@ import kotlinx.coroutines.launch
  * [settings] and [apps] are null until they first load; nothing but the background is drawn
  * before [settings] is known, so first run never flickers past. Hidden apps never reach home
  * or the list.
+ *
+ * One [NavigatingActionRunner] serves every screen, and the saved gesture bindings (or the first-run
+ * ones) are provided to all of them. [onFlash] requests one full refresh.
  */
 @Composable
 fun LauncherNavHost(
@@ -43,46 +57,79 @@ fun LauncherNavHost(
     onLaunch: (AppEntry) -> Unit,
     onRefreshEvent: (RefreshEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onFlash: () -> Unit = {},
 ) {
     val destination by navigator.destination.collectAsState()
     val actionTarget by navigator.actionTarget.collectAsState()
     val scope = rememberCoroutineScope()
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
+    val focusSearch by navigator.focusSearch.collectAsState()
+    val permissionService by navigator.permissionService.collectAsState()
+
+    val latestApps by rememberUpdatedState(apps.orEmpty())
+    val latestOnLaunch by rememberUpdatedState(onLaunch)
+    val latestOnFlash by rememberUpdatedState(onFlash)
+    val systemActions = LocalOptInServices.current.systemActions
+    val runner = remember(navigator, systemActions) {
+        NavigatingActionRunner(
+            navigator = navigator,
+            apps = { latestApps },
+            launch = { latestOnLaunch(it) },
+            flash = { latestOnFlash() },
+            systemActions = systemActions,
+        )
+    }
+    val gestureActions = remember(settings, runner) {
+        if (settings?.firstRunDone == true) launcherGestureActions(settings, runner) else firstRunGestureActions(runner)
+    }
 
     // A launcher never finishes on Back; at home the press is swallowed.
     BackHandler { navigator.back() }
 
     Box(modifier.fillMaxSize().background(EInkTheme.colors.background)) {
-        when {
-            settings == null -> Unit
-            !settings.firstRunDone -> FirstRunScreen(
-                repository = repository,
-                apps = visibleApps,
-                onDone = { scope.launch { repository.setFirstRunDone(true) } },
-            )
-            else -> when (destination) {
-                Destination.HOME -> HomeScreen(
-                    favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                    settings = settings,
-                    onLaunch = onLaunch,
-                    onLongPress = { navigator.openActions(it.key) },
-                    onSwipeUp = navigator::openList,
-                    onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
-                )
-                Destination.LIST -> AppListScreen(
-                    apps = visibleApps,
-                    settings = settings,
-                    onLaunch = onLaunch,
-                    onLongPress = { navigator.openActions(it.key) },
-                    onOpenSettings = navigator::openSettings,
-                    onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                )
-                Destination.SETTINGS -> SettingsNavigation(
-                    repository = repository,
-                    settings = settings,
-                    apps = apps.orEmpty(),
-                    onClose = { navigator.back() },
-                )
+        CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
+            ProvideLauncherGestures(gestureActions) {
+                when {
+                    settings == null -> Unit
+                    !settings.firstRunDone -> Box(Modifier.fillMaxSize().launcherGestures()) {
+                        FirstRunScreen(
+                            repository = repository,
+                            apps = visibleApps,
+                            onDone = { scope.launch { repository.setFirstRunDone(true) } },
+                        )
+                    }
+                    else -> when (destination) {
+                        Destination.HOME -> HomeScreen(
+                            favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                            settings = settings,
+                            onLaunch = onLaunch,
+                            onLongPress = { navigator.openActions(it.key) },
+                            onSwipeUp = navigator::openList,
+                            onOpenSettings = navigator::openSettings,
+                            onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                        )
+                        Destination.LIST -> AppListScreen(
+                            apps = visibleApps,
+                            settings = settings,
+                            onLaunch = onLaunch,
+                            onLongPress = { navigator.openActions(it.key) },
+                            onOpenSettings = navigator::openSettings,
+                            onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                            focusSearch = focusSearch,
+                            onClose = { navigator.back() },
+                        )
+                        Destination.SETTINGS -> SettingsNavigation(
+                            repository = repository,
+                            settings = settings,
+                            apps = apps.orEmpty(),
+                            onClose = { navigator.back() },
+                        )
+                        Destination.PERMISSION -> PermissionExplanationScreen(
+                            service = permissionService ?: OptInService.ACCESSIBILITY,
+                            onBack = { navigator.back() },
+                        )
+                    }
+                }
             }
         }
 

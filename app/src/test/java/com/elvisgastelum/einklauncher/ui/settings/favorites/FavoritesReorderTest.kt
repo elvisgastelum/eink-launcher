@@ -107,7 +107,7 @@ class FavoritesReorderTest {
         host.backToHome()
         assertEquals(listOf("App a", "App c"), host.appLabels())
 
-        host.swipeUpOnHome()
+        host.openListFromHome()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         assertTrue(host.exists("App b"))
     }

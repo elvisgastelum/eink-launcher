@@ -22,6 +22,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
@@ -87,6 +88,7 @@ fun SettingsScreen(
         modifier
             .fillMaxSize()
             .testTag(SETTINGS_SCREEN_TAG)
+            .launcherGestures()
             .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {

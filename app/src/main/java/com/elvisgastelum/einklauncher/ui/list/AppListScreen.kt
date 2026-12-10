@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +69,9 @@ private const val INDICATOR_SLOT = "indicator"
  * animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0; Enter
  * launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears the
  * query and returns to the unfiltered first page. Back and Home are handled by navigation.
+ *
+ * [focusSearch] focuses the search field when the list opens from the Search action. [onClose] closes the
+ * list; a later ticket uses it.
  */
 @Composable
 fun AppListScreen(
@@ -77,6 +82,8 @@ fun AppListScreen(
     onOpenSettings: () -> Unit,
     onPageFlip: () -> Unit,
     modifier: Modifier = Modifier,
+    focusSearch: Boolean = false,
+    onClose: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -87,6 +94,11 @@ fun AppListScreen(
     val measuredRows = measuredRowsState.intValue
     // Latest measured rows and page count, read by flip() so it never acts on a stale composition.
     val latest = remember { intArrayOf(0, 1) }
+
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) searchFocus.requestFocus()
+    }
 
     LaunchedEffect(measuredRows, shown.size) {
         if (measuredRows > 0 && shown.isNotEmpty()) {
@@ -123,6 +135,7 @@ fun AppListScreen(
             .padding(EInkTheme.spacing.M),
     ) {
         SearchField(
+            modifier = Modifier.focusRequester(searchFocus),
             query = query,
             onQueryChange = { text ->
                 if (text != query) {

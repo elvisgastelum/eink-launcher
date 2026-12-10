@@ -13,6 +13,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.ui.clock.HomeClock
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -20,7 +21,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 const val HOME_SCREEN_TAG = "home_screen"
 
 /**
- * Home: the clock, then the favorites as text rows. Swiping up anywhere opens the app list.
+ * Home: the clock, then the favorites as text rows. Swiping up anywhere opens the app list, a long press on
+ * empty space calls [onOpenSettings], and double tap and sideways swipes run the saved bindings.
  * [favorites] are already resolved (see [resolveFavorites]).
  */
 @Composable
@@ -30,6 +32,7 @@ fun HomeScreen(
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onSwipeUp: () -> Unit,
+    onOpenSettings: () -> Unit,
     onClockMinute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -38,7 +41,7 @@ fun HomeScreen(
         modifier
             .fillMaxSize()
             .testTag(HOME_SCREEN_TAG)
-            .onSwipeUp(onSwipeUp)
+            .launcherGestures(onNextPage = onSwipeUp, onLongPress = onOpenSettings)
             .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {
