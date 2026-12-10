@@ -44,7 +44,10 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.ceil
 
 /** Test tag of the first-run root. */
@@ -153,6 +156,7 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
 private fun ColumnScope.FavoritesStep(repository: SettingsRepository, apps: List<AppEntry>, onDone: () -> Unit) {
     val selected by repository.favorites.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val toggleLock = remember { Mutex() }
     var limitHit by remember { mutableStateOf(false) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var areaHeightPx by remember { mutableIntStateOf(0) }
@@ -215,11 +219,15 @@ private fun ColumnScope.FavoritesStep(repository: SettingsRepository, apps: List
                         label = if (isSelected) "\u2713 ${app.label}" else app.label,
                         onClick = {
                             scope.launch {
-                                if (isSelected) {
-                                    repository.removeFavorite(app.key)
-                                    limitHit = false
-                                } else {
-                                    limitHit = repository.addFavorite(app.key) == AddFavoriteResult.LIMIT_REACHED
+                                // The row may still show the state before an earlier tap's write, so
+                                // serialize taps and toggle against the latest saved favorites.
+                                toggleLock.withLock {
+                                    if (app.key in repository.favorites.first()) {
+                                        repository.removeFavorite(app.key)
+                                        limitHit = false
+                                    } else {
+                                        limitHit = repository.addFavorite(app.key) == AddFavoriteResult.LIMIT_REACHED
+                                    }
                                 }
                             }
                         },
