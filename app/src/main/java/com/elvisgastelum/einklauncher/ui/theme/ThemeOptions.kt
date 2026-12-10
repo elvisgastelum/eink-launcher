@@ -4,32 +4,31 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.elvisgastelum.einklauncher.R
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 
-/** Colour scheme choice. [Light] (black on white) is the default. */
-enum class ThemeMode { Light, Dark }
+private val InterFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
 
-/** Typeface choice. Bundled faces are SIL OFL 1.1; [System] uses the device font. */
-enum class AppTypeface(val fontFamily: FontFamily) {
-    Inter(
-        FontFamily(
-            Font(R.font.inter_regular, FontWeight.Normal),
-            Font(R.font.inter_bold, FontWeight.Bold),
-        ),
-    ),
-    PublicSans(
-        FontFamily(
-            Font(R.font.public_sans_regular, FontWeight.Normal),
-            Font(R.font.public_sans_bold, FontWeight.Bold),
-        ),
-    ),
-    AtkinsonHyperlegible(
-        FontFamily(
-            Font(R.font.atkinson_hyperlegible_regular, FontWeight.Normal),
-            Font(R.font.atkinson_hyperlegible_bold, FontWeight.Bold),
-        ),
-    ),
-    System(FontFamily.Default),
-}
+private val PublicSansFamily = FontFamily(
+    Font(R.font.public_sans_regular, FontWeight.Normal),
+    Font(R.font.public_sans_bold, FontWeight.Bold),
+)
 
-/** Text size choice on the 4 px type scale, from small to extra large. */
-enum class TextSize { S, M, L, XL }
+private val AtkinsonHyperlegibleFamily = FontFamily(
+    Font(R.font.atkinson_hyperlegible_regular, FontWeight.Normal),
+    Font(R.font.atkinson_hyperlegible_bold, FontWeight.Bold),
+)
+
+/**
+ * Font family for this typeface choice. Bundled faces are SIL OFL 1.1; [LauncherTypeface.SYSTEM]
+ * uses the device font.
+ */
+val LauncherTypeface.fontFamily: FontFamily
+    get() = when (this) {
+        LauncherTypeface.INTER -> InterFamily
+        LauncherTypeface.PUBLIC_SANS -> PublicSansFamily
+        LauncherTypeface.ATKINSON_HYPERLEGIBLE -> AtkinsonHyperlegibleFamily
+        LauncherTypeface.SYSTEM -> FontFamily.Default
+    }

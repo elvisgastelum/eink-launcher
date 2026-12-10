@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -38,8 +39,8 @@ private val DarkColors = EInkColors(
 
 /** Returns the colour roles for [mode]. */
 fun einkColors(mode: ThemeMode): EInkColors = when (mode) {
-    ThemeMode.Light -> LightColors
-    ThemeMode.Dark -> DarkColors
+    ThemeMode.LIGHT -> LightColors
+    ThemeMode.DARK -> DarkColors
 }
 
 /** WCAG 2.2 contrast ratio between two opaque colours, from 1.0 to 21.0. */

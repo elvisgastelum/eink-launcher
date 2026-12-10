@@ -1,6 +1,8 @@
 package com.elvisgastelum.einklauncher.ui.theme
 
 import androidx.compose.ui.unit.dp
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,7 +44,7 @@ class DesignTokensTest {
     @Test
     fun everyTypeTokenIsOnTheFourPxGridForEveryTextSize() {
         TextSize.entries.forEach { size ->
-            einkTypography(AppTypeface.Inter, size).styles().forEach { (role, style) ->
+            einkTypography(LauncherTypeface.INTER, size).styles().forEach { (role, style) ->
                 assertTrue("$size.$role fontSize must be sp", style.fontSize.isSp)
                 assertTrue("$size.$role lineHeight must be sp", style.lineHeight.isSp)
                 assertOnGrid("$size.$role.fontSize", style.fontSize.value)
@@ -54,7 +56,7 @@ class DesignTokensTest {
 
     @Test
     fun textSizesGrowFromSToXl() {
-        val bodies = TextSize.entries.map { einkTypography(AppTypeface.Inter, it).body.fontSize.value }
+        val bodies = TextSize.entries.map { einkTypography(LauncherTypeface.INTER, it).body.fontSize.value }
         assertEquals(listOf(TextSize.S, TextSize.M, TextSize.L, TextSize.XL), TextSize.entries)
         assertEquals(bodies.sorted().distinct(), bodies)
     }
