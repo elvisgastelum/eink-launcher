@@ -13,6 +13,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.elvisgastelum.einklauncher.ui.nomotion.ProvideNoMotion
 
 val LocalEInkColors = staticCompositionLocalOf { einkColors(ThemeMode.Light) }
 val LocalEInkTypography = staticCompositionLocalOf { einkTypography(AppTypeface.Inter, TextSize.M) }
@@ -46,8 +47,9 @@ fun EInkTheme(
             CompositionLocalProvider(
                 LocalContentColor provides colors.content,
                 LocalTextStyle provides typography.body,
-                content = content,
-            )
+            ) {
+                ProvideNoMotion { content() }
+            }
         }
     }
 }

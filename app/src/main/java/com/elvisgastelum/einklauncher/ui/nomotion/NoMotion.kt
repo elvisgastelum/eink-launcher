@@ -1,0 +1,63 @@
+package com.elvisgastelum.einklauncher.ui.nomotion
+
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.semantics.Role
+
+/** Indication that draws nothing: no ripple, highlight or press feedback on e-ink. */
+object NoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+
+    override fun equals(other: Any?): Boolean = other === this
+
+    override fun hashCode(): Int = 0
+}
+
+/**
+ * Turns off every built-in source of motion: indication, overscroll, Material ripples and cursor blink.
+ * Must sit inside MaterialTheme, which provides its own ripple indication.
+ */
+@Composable
+fun ProvideNoMotion(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalIndication provides NoIndication,
+        LocalOverscrollFactory provides null,
+        LocalRippleConfiguration provides null,
+        LocalCursorBlinkEnabled provides false,
+        content = content,
+    )
+}
+
+/** Clickable without indication; shared components use this for every clickable. */
+fun Modifier.noMotionClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier = clickable(
+    interactionSource = null,
+    indication = null,
+    enabled = enabled,
+    onClickLabel = onClickLabel,
+    role = role,
+    onClick = onClick,
+)
+
+/**
+ * Pads by the IME's final inset: the layout jumps once to where the keyboard animation ends
+ * instead of following it frame by frame. Never use `imePadding()` or `WindowInsets.ime`.
+ */
+@Composable
+fun Modifier.imeFinalInsetPadding(): Modifier = this.windowInsetsPadding(WindowInsets.imeAnimationTarget)

@@ -1,0 +1,58 @@
+package com.elvisgastelum.einklauncher.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.elvisgastelum.einklauncher.ui.nomotion.imeFinalInsetPadding
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+/**
+ * In-layout replacement for platform dialogs and sheets. Place it as the last child of a screen Box.
+ * It appears and disappears in a single frame: no scrim fade and no slide.
+ */
+@Composable
+fun Overlay(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!visible) return
+    BackHandler(enabled = visible, onBack = onDismissRequest)
+    val colors = EInkTheme.colors
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .noMotionClickable(onClick = onDismissRequest),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(colors.background)
+                .noMotionClickable(onClick = {})
+                .padding(EInkTheme.spacing.M)
+                .imeFinalInsetPadding(),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(EInkTheme.sizes.Hairline)
+                    .background(colors.content),
+            )
+            content()
+        }
+    }
+}
