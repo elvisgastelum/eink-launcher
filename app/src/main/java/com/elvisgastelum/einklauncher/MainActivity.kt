@@ -34,6 +34,9 @@ import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.navigation.isHomeIntent
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
+/** Longest the first frame is held waiting for the saved settings before it is released anyway. */
+private const val FIRST_FRAME_HOLD_MAX_MS = 1_000L
+
 /**
  * [EInkTheme] driven by the saved [settings]. Until they load (`null`) it uses the defaults, so
  * the first frame is themed and a later change recomposes without restarting the activity.
@@ -118,9 +121,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Holding the first frame keeps the starting window up until the saved theme is known, so a
-        // dark-theme user never sees a light frame on e-ink. Settings always emit (defaults on IO
-        // failure), so the frame is never held forever.
+        // dark-theme user never sees a light frame on e-ink. The hold is capped so a stalled read
+        // can never keep the launcher off screen: after the cap the frame is released with the
+        // default theme.
         val content = findViewById<View>(android.R.id.content)
+        content.postDelayed({ settingsLoaded = true }, FIRST_FRAME_HOLD_MAX_MS)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (!settingsLoaded) return false
