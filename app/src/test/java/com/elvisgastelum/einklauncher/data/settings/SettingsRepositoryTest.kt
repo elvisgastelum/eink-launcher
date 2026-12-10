@@ -303,6 +303,55 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun removeFavoritesForPackageRemovesEveryMatchAndKeepsOrderOfOthers() = test {
+        val repo = newRepo()
+        val otherActivity = AppKey.of(ComponentName("com.example.app2", "com.example.app2.Other"), 0L)
+        repo.addAll(key(1), key(2), key(3), key(2, serial = 10L), otherActivity, key(20))
+        repo.removeFavoritesForPackage("com.example.app2")
+        assertEquals(listOf(key(1), key(3), key(20)), repo.favorites.first())
+    }
+
+    @Test
+    fun removeFavoritesForPackageWithNoFavoritesKeepsList() = test {
+        val repo = newRepo()
+        repo.addAll(key(1), key(2))
+        repo.removeFavoritesForPackage("com.example.missing")
+        assertEquals(listOf(key(1), key(2)), repo.favorites.first())
+    }
+
+    @Test
+    fun removeFavoritesForPackageOnEmptyFavoritesIsNoOp() = test {
+        val repo = newRepo()
+        repo.removeFavoritesForPackage("com.example.app1")
+        assertTrue(repo.favorites.first().isEmpty())
+    }
+
+    @Test
+    fun removeFavoritesForPackageKeepsHiddenAndLabels() = test {
+        val repo = newRepo()
+        repo.addAll(key(1), key(2))
+        repo.setHidden(key(3), true)
+        repo.setCustomLabel(key(2), "Two")
+        repo.removeFavoritesForPackage("com.example.app2")
+        repo.removeFavoritesForPackage("com.example.app3")
+        assertEquals(listOf(key(1)), repo.favorites.first())
+        assertEquals(setOf(key(3)), repo.hiddenApps.first())
+        assertEquals(mapOf(key(2) to "Two"), repo.customLabels.first())
+    }
+
+    @Test
+    fun removeFavoritesForPackagePersistsAcrossReopen() = test {
+        val file = File(tmp.root, "remove-package.preferences_pb")
+        val first = open(file)
+        first.repo.addAll(key(1), key(2))
+        first.repo.removeFavoritesForPackage("com.example.app1")
+        first.job.cancelAndJoin()
+
+        val second = newRepo(file)
+        assertEquals(listOf(key(2)), second.favorites.first())
+    }
+
+    @Test
     fun hidingRemovesFromFavoritesAndMarksHidden() = test {
         val repo = newRepo()
         repo.addAll(key(1), key(2))
