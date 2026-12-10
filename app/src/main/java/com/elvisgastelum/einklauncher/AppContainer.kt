@@ -39,6 +39,6 @@ class AppContainer(val context: Context) {
         NotificationListenerSource(settingsRepository.hiddenApps)
     }
 
-    /** Global actions through the accessibility service; a stub until it is wired (MVP-48). */
+    /** Global actions through the accessibility service; connected while the user keeps the service on. */
     val systemActions: SystemActions by lazy { AccessibilitySystemActions() }
 }

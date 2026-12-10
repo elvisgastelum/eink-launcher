@@ -47,6 +47,14 @@ class FavoritesTest {
     }
 
     @Test
+    fun keepsTwentyFourAndDropsTheTwentyFifth() {
+        val names = (1..25).map { "app$it" }
+        val result = resolveFavorites(names.map(::key), names.map { app(it) })
+        assertEquals(24, result.size)
+        assertEquals(names.take(24), result.map { it.label })
+    }
+
+    @Test
     fun emptyInputsGiveNothing() {
         assertEquals(emptyList<AppEntry>(), resolveFavorites(emptyList(), listOf(app("a"))))
         assertEquals(emptyList<AppEntry>(), resolveFavorites(listOf(key("a")), emptyList()))

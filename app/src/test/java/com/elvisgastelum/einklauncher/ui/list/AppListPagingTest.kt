@@ -189,18 +189,6 @@ class AppListPagingTest {
     }
 
     @Test
-    fun invertedTapZonesSwapHalves() {
-        show(settings = LauncherSettings(invertTapZones = true))
-        val total = pageCount()
-        tapTop()
-        assertEquals("2 / $total", indicator())
-        assertEquals(1, flips)
-        tapBottom()
-        assertEquals("1 / $total", indicator())
-        assertEquals(2, flips)
-    }
-
-    @Test
     fun lastPageEndsWithSettingsRow() {
         var current by mutableStateOf(apps())
         compose.setContent { EInkTheme { list(current, LauncherSettings()) } }

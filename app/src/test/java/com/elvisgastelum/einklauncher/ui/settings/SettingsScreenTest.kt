@@ -2,8 +2,12 @@ package com.elvisgastelum.einklauncher.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +31,10 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.FAVORITES_ORDER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.hidden.HIDDEN_APPS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
+import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSectionScope
+import com.elvisgastelum.einklauncher.ui.settings.sections.defaultSettingsSections
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +91,7 @@ class SettingsScreenTest {
     private fun app(name: String) =
         AppEntry(AppKey("com.example.$name/.Main", 0), label = "App $name", isSystemApp = false, isHidden = false)
 
-    private fun show() {
+    private fun show(sections: List<SettingsSection> = defaultSettingsSections) {
         compose.setContent {
             // Mirrors LauncherNavHost: the host's handler is composed before settings, so it only
             // fires when SettingsNavigation leaves Back alone.
@@ -97,6 +105,7 @@ class SettingsScreenTest {
                     settings = settings,
                     apps = listOf(app("a"), app("b")),
                     onClose = { closed++ },
+                    sections = sections,
                 )
             }
         }
@@ -220,15 +229,16 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun invertTapZonesTogglesAndPersists() {
+    fun invertTapZonesRowIsGone() {
         show()
-        reveal("Invert tap zones: Off")
-        compose.onNodeWithText("Invert tap zones: Off").assertIsDisplayed()
-        tap("Invert tap zones: Off") { it.invertTapZones }
-        assertEquals(true, current().invertTapZones)
-        compose.onNodeWithText("Invert tap zones: On").assertIsDisplayed()
-        tap("Invert tap zones: On") { !it.invertTapZones }
-        assertEquals(false, current().invertTapZones)
+        // Walk every settings page forward from the first one; the row must be absent on each.
+        var page = 0
+        while (true) {
+            assertEquals("Invert tap zones on settings page $page", false, exists("Invert tap zones"))
+            if (!existsClickable("Next") || page++ > 20) break
+            compose.onNode(clickable("Next")).performClick()
+            settle()
+        }
     }
 
     @Test
@@ -355,5 +365,68 @@ class SettingsScreenTest {
         compose.onNode(hasText("-") and hasClickAction()).assertHeightIsAtLeast(48.dp)
         reveal("Hidden apps")
         compose.onNode(clickable("Hidden apps")).assertHeightIsAtLeast(48.dp)
+    }
+
+    private val fakeSection = SettingsSection(
+        id = "fake",
+        rows = { listOf(SettingRow.Item("Fake row") { openSubPage("page") }) },
+        subPages = mapOf(
+            "page" to {
+                Column(modifier) {
+                    Text("Fake sub-page")
+                    Text("Back", Modifier.clickable { onBack() })
+                }
+            },
+        ),
+    )
+
+    @Test
+    fun fakeSectionAddsRowsAndOpensItsOwnSubPage() {
+        show(defaultSettingsSections + fakeSection)
+        reveal("Fake row")
+        compose.onNodeWithText("Fake row").assertIsDisplayed()
+
+        compose.onNode(clickable("Fake row")).performClick()
+        settle()
+        compose.onNodeWithText("Fake sub-page").assertIsDisplayed()
+        assertEquals(false, exists("Settings"))
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertDoesNotExist()
+
+        compose.onNodeWithText("Back").performClick()
+        settle()
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        reveal("Fake row")
+        compose.onNodeWithText("Fake row").assertIsDisplayed()
+
+        compose.onNode(clickable("Fake row")).performClick()
+        settle()
+        compose.onNodeWithText("Fake sub-page").assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(false, closedByHost)
+    }
+
+    @Test
+    fun defaultSectionsKeepRowOrder() {
+        val labels = mutableListOf<String>()
+        compose.setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val sectionScope = SettingsSectionScope(repository, LauncherSettings(), scope) { }
+            defaultSettingsSections.forEach { section ->
+                section.rows(sectionScope).forEach {
+                    labels += when (it) {
+                        is SettingRow.Item -> it.label
+                        is SettingRow.Stepper -> it.label
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val expected = listOf(
+            "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every N",
+            "Favorites order", "Hidden apps", "About & licences",
+        )
+        assertEquals(expected.size, labels.size)
+        expected.zip(labels).forEach { (prefix, label) -> assertEquals(true, label.startsWith(prefix)) }
     }
 }

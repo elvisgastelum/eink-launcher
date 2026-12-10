@@ -84,7 +84,6 @@ class SettingsRepositoryTest {
         assertEquals(LauncherTypeface.INTER, s.typeface)
         assertEquals(ClockFormat.AUTOMATIC, s.clockFormat)
         assertEquals(true, s.showDate)
-        assertEquals(false, s.invertTapZones)
         assertEquals(false, s.refreshFlash)
         assertEquals(10, s.flashEveryNFlips)
         assertEquals(false, s.firstRunDone)
@@ -141,13 +140,6 @@ class SettingsRepositoryTest {
         val repo = newRepo()
         repo.setShowDate(false)
         assertEquals(false, repo.current().showDate)
-    }
-
-    @Test
-    fun setInvertTapZones() = test {
-        val repo = newRepo()
-        repo.setInvertTapZones(true)
-        assertEquals(true, repo.current().invertTapZones)
     }
 
     @Test
@@ -233,11 +225,11 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun ninthFavoriteIsLimitReached() = test {
+    fun twentyFourFavoritesAddedThenTwentyFifthIsLimitReached() = test {
         val repo = newRepo()
-        val keys = (1..8).map { key(it) }
-        keys.forEach { repo.addFavorite(it) }
-        assertEquals(AddFavoriteResult.LIMIT_REACHED, repo.addFavorite(key(9)))
+        val keys = (1..24).map { key(it) }
+        keys.forEach { assertEquals(AddFavoriteResult.ADDED, repo.addFavorite(it)) }
+        assertEquals(AddFavoriteResult.LIMIT_REACHED, repo.addFavorite(key(25)))
         assertEquals(keys, repo.favorites.first())
     }
 
@@ -301,11 +293,11 @@ class SettingsRepositoryTest {
     @Test
     fun removeFromFullListAllowsAddingAgain() = test {
         val repo = newRepo()
-        (1..8).forEach { repo.addFavorite(key(it)) }
+        (1..SettingsRepository.MAX_FAVORITES).forEach { repo.addFavorite(key(it)) }
         repo.removeFavorite(key(4))
-        assertEquals(AddFavoriteResult.ADDED, repo.addFavorite(key(9)))
-        assertEquals(8, repo.favorites.first().size)
-        assertEquals(key(9), repo.favorites.first().last())
+        assertEquals(AddFavoriteResult.ADDED, repo.addFavorite(key(SettingsRepository.MAX_FAVORITES + 1)))
+        assertEquals(SettingsRepository.MAX_FAVORITES, repo.favorites.first().size)
+        assertEquals(key(SettingsRepository.MAX_FAVORITES + 1), repo.favorites.first().last())
     }
 
     @Test
@@ -456,7 +448,6 @@ class SettingsRepositoryTest {
             setTextSize(TextSize.XL)
             setTheme(ThemeMode.DARK)
             setClockFormat(ClockFormat.H24)
-            setInvertTapZones(true)
             setFirstRunDone(true)
             addFavorite(key(3))
             addFavorite(key(1))
@@ -471,7 +462,6 @@ class SettingsRepositoryTest {
         assertEquals(TextSize.XL, second.current().textSize)
         assertEquals(ThemeMode.DARK, second.current().theme)
         assertEquals(ClockFormat.H24, second.current().clockFormat)
-        assertEquals(true, second.current().invertTapZones)
         assertEquals(true, second.current().firstRunDone)
         assertEquals(listOf(key(3), key(1)), second.favorites.first())
         assertEquals(setOf(key(5)), second.hiddenApps.first())
@@ -614,7 +604,6 @@ class SettingsRepositoryTest {
         assertEquals(LauncherTypeface.ATKINSON_HYPERLEGIBLE, s.typeface)
         assertEquals(ClockFormat.H24, s.clockFormat)
         assertEquals(false, s.showDate)
-        assertEquals(true, s.invertTapZones)
         assertEquals(true, s.refreshFlash)
         assertEquals(7, s.flashEveryNFlips)
         assertEquals(true, s.firstRunDone)

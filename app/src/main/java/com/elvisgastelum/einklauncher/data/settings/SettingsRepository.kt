@@ -51,7 +51,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setTypeface(value: LauncherTypeface) = edit { it[Keys.TYPEFACE] = value.storageId }
     suspend fun setClockFormat(value: ClockFormat) = edit { it[Keys.CLOCK_FORMAT] = value.storageId }
     suspend fun setShowDate(value: Boolean) = edit { it[Keys.SHOW_DATE] = value }
-    suspend fun setInvertTapZones(value: Boolean) = edit { it[Keys.INVERT_TAP_ZONES] = value }
     suspend fun setRefreshFlash(value: Boolean) = edit { it[Keys.REFRESH_FLASH] = value }
 
     /** Null clears the override; non-null must be in [LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE]. */
@@ -167,7 +166,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         typeface = LauncherTypeface.fromStorageId(prefs[Keys.TYPEFACE]),
         clockFormat = ClockFormat.fromStorageId(prefs[Keys.CLOCK_FORMAT]),
         showDate = prefs[Keys.SHOW_DATE] ?: true,
-        invertTapZones = prefs[Keys.INVERT_TAP_ZONES] ?: false,
         refreshFlash = prefs[Keys.REFRESH_FLASH] ?: false,
         flashEveryNFlipsOverride = prefs[Keys.FLASH_EVERY_N_FLIPS]
             ?.takeIf { it in LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE },
@@ -212,7 +210,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val TYPEFACE = stringPreferencesKey("typeface")
         val CLOCK_FORMAT = stringPreferencesKey("clock_format")
         val SHOW_DATE = booleanPreferencesKey("show_date")
-        val INVERT_TAP_ZONES = booleanPreferencesKey("invert_tap_zones")
+        // "invert_tap_zones" was retired; old stores may still hold it and it is ignored. Never reuse the name.
         val REFRESH_FLASH = booleanPreferencesKey("refresh_flash")
         val FLASH_EVERY_N_FLIPS = intPreferencesKey("flash_every_n_flips")
         val FIRST_RUN_DONE = booleanPreferencesKey("first_run_done")
@@ -227,7 +225,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     companion object {
-        const val MAX_FAVORITES = 8
+        const val MAX_FAVORITES = 24
         private const val FAVORITES_SEPARATOR = "\n"
         private const val LABEL_PREFIX = "label:"
         private const val READ_RETRY_BASE_MS = 500L
