@@ -21,7 +21,7 @@ import com.elvisgastelum.einklauncher.ui.firstrun.FirstRunScreen
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
-import com.elvisgastelum.einklauncher.ui.settings.SettingsScreen
+import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
 
@@ -77,7 +77,7 @@ fun LauncherNavHost(
                     onOpenSettings = navigator::openSettings,
                     onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
                 )
-                Destination.SETTINGS -> SettingsScreen(
+                Destination.SETTINGS -> SettingsNavigation(
                     repository = repository,
                     settings = settings,
                     apps = apps.orEmpty(),
