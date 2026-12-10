@@ -108,7 +108,8 @@ class MainActivityThemeTestActivity {
                 compose.waitUntil(5_000) { !bars.isAppearanceLightStatusBars }
                 assertEquals(false, bars.isAppearanceLightStatusBars)
                 assertEquals(false, bars.isAppearanceLightNavigationBars)
-                // Settings are loaded, so the held first frame is released (draw not cancelled).
+                // Only proves the frame is released once settings have loaded (draw not cancelled);
+                // it does not prove the hold itself.
                 assertFalse(decor.viewTreeObserver.dispatchOnPreDraw())
 
                 runBlocking { repository.setTheme(ThemeMode.LIGHT) }
