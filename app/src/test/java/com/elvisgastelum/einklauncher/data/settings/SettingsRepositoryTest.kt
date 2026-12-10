@@ -109,6 +109,19 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun everyTypefaceStorageIdRoundTrips() = test {
+        assertEquals(
+            listOf("inter", "public_sans", "atkinson_hyperlegible", "system"),
+            LauncherTypeface.entries.map { it.storageId },
+        )
+        for (face in LauncherTypeface.entries) {
+            val repo = newRepo(File(tmp.root, "${face.storageId}.preferences_pb"))
+            repo.setTypeface(face)
+            assertEquals(face, repo.current().typeface)
+        }
+    }
+
+    @Test
     fun setClockFormat() = test {
         val repo = newRepo()
         repo.setClockFormat(ClockFormat.H12)

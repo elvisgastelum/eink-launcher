@@ -28,6 +28,8 @@ enum class ThemeMode(val storageId: String) {
 
 enum class LauncherTypeface(val storageId: String) {
     INTER("inter"),
+    PUBLIC_SANS("public_sans"),
+    ATKINSON_HYPERLEGIBLE("atkinson_hyperlegible"),
     SYSTEM("system");
 
     companion object {
