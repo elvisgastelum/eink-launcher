@@ -1,0 +1,179 @@
+package com.elvisgastelum.einklauncher.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.elvisgastelum.einklauncher.domain.model.AppKey
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import java.io.IOException
+
+/**
+ * Launcher settings and per-app overrides backed by one Preferences DataStore.
+ *
+ * Storage format (stable; changing a key name or encoding loses user data):
+ * - enums are stored by their `storageId`, booleans and ints natively;
+ * - favorites are one string of [AppKey.serialized] values joined by '\n', in display order;
+ * - hidden apps are a string set of [AppKey.serialized];
+ * - each custom label is its own string key `label:<AppKey.serialized>`.
+ * Unknown or malformed stored values decode to defaults and are dropped on the next write.
+ */
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+    // A read failure must not crash the home screen: show defaults once, then keep retrying with
+    // backoff so long-lived collectors pick up the real values when the file is readable again.
+    private val preferences: Flow<Preferences> = dataStore.data.retryWhen { error, attempt ->
+        if (error !is IOException) return@retryWhen false
+        if (attempt == 0L) emit(emptyPreferences())
+        delay((READ_RETRY_BASE_MS shl attempt.coerceAtMost(5L).toInt()).coerceAtMost(READ_RETRY_MAX_MS))
+        true
+    }
+
+    val settings: Flow<LauncherSettings> = preferences.map(::readSettings).distinctUntilChanged()
+    val favorites: Flow<List<AppKey>> = preferences.map(::readFavorites).distinctUntilChanged()
+    val hiddenApps: Flow<Set<AppKey>> = preferences.map(::readHidden).distinctUntilChanged()
+    val customLabels: Flow<Map<AppKey, String>> = preferences.map(::readLabels).distinctUntilChanged()
+
+    suspend fun setTextSize(value: TextSize) = edit { it[Keys.TEXT_SIZE] = value.storageId }
+    suspend fun setTheme(value: ThemeMode) = edit { it[Keys.THEME] = value.storageId }
+    suspend fun setTypeface(value: LauncherTypeface) = edit { it[Keys.TYPEFACE] = value.storageId }
+    suspend fun setClockFormat(value: ClockFormat) = edit { it[Keys.CLOCK_FORMAT] = value.storageId }
+    suspend fun setShowDate(value: Boolean) = edit { it[Keys.SHOW_DATE] = value }
+    suspend fun setInvertTapZones(value: Boolean) = edit { it[Keys.INVERT_TAP_ZONES] = value }
+    suspend fun setRefreshFlash(value: Boolean) = edit { it[Keys.REFRESH_FLASH] = value }
+
+    /** Null clears the override; non-null must be in [LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE]. */
+    suspend fun setFlashEveryNFlips(value: Int?) {
+        require(value == null || value in LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE) {
+            "flashEveryNFlips must be in ${LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE}, was $value"
+        }
+        edit { if (value == null) it.remove(Keys.FLASH_EVERY_N_FLIPS) else it[Keys.FLASH_EVERY_N_FLIPS] = value }
+    }
+
+    suspend fun setFirstRunDone(value: Boolean) = edit { it[Keys.FIRST_RUN_DONE] = value }
+
+    suspend fun addFavorite(key: AppKey): AddFavoriteResult {
+        var result = AddFavoriteResult.ADDED
+        edit { prefs ->
+            val current = readFavorites(prefs)
+            result = when {
+                key in current -> AddFavoriteResult.ALREADY_FAVORITE
+                key in readHidden(prefs) -> AddFavoriteResult.HIDDEN
+                current.size >= MAX_FAVORITES -> AddFavoriteResult.LIMIT_REACHED
+                else -> AddFavoriteResult.ADDED.also { writeFavorites(prefs, current + key) }
+            }
+        }
+        return result
+    }
+
+    suspend fun removeFavorite(key: AppKey) = edit { prefs ->
+        val current = readFavorites(prefs)
+        if (key in current) writeFavorites(prefs, current - key)
+    }
+
+    suspend fun moveFavoriteUp(key: AppKey) = moveFavorite(key, -1)
+    suspend fun moveFavoriteDown(key: AppKey) = moveFavorite(key, +1)
+
+    /** Hiding also removes [key] from favorites in the same write; unhiding does not restore it. */
+    suspend fun setHidden(key: AppKey, hidden: Boolean) = edit { prefs ->
+        val hiddenSet = readHidden(prefs)
+        if (hidden) {
+            prefs[Keys.HIDDEN] = (hiddenSet + key).mapTo(mutableSetOf()) { it.serialized }
+            val current = readFavorites(prefs)
+            if (key in current) writeFavorites(prefs, current - key)
+        } else {
+            prefs[Keys.HIDDEN] = (hiddenSet - key).mapTo(mutableSetOf()) { it.serialized }
+        }
+    }
+
+    /** Null or blank clears the label. */
+    suspend fun setCustomLabel(key: AppKey, label: String?) = edit { prefs ->
+        val prefKey = labelKey(key)
+        if (label.isNullOrBlank()) prefs.remove(prefKey) else prefs[prefKey] = label
+    }
+
+    private suspend fun moveFavorite(key: AppKey, delta: Int) = edit { prefs ->
+        val current = readFavorites(prefs).toMutableList()
+        val from = current.indexOf(key)
+        val to = from + delta
+        if (from >= 0 && to in current.indices) {
+            current.add(to, current.removeAt(from))
+            writeFavorites(prefs, current)
+        }
+    }
+
+    // Every mutation is one DataStore.edit, which is atomic and serialized across callers.
+    private suspend fun edit(transform: (MutablePreferences) -> Unit) {
+        dataStore.edit { transform(it) }
+    }
+
+    private fun readSettings(prefs: Preferences) = LauncherSettings(
+        textSize = TextSize.fromStorageId(prefs[Keys.TEXT_SIZE]),
+        theme = ThemeMode.fromStorageId(prefs[Keys.THEME]),
+        typeface = LauncherTypeface.fromStorageId(prefs[Keys.TYPEFACE]),
+        clockFormat = ClockFormat.fromStorageId(prefs[Keys.CLOCK_FORMAT]),
+        showDate = prefs[Keys.SHOW_DATE] ?: true,
+        invertTapZones = prefs[Keys.INVERT_TAP_ZONES] ?: false,
+        refreshFlash = prefs[Keys.REFRESH_FLASH] ?: false,
+        flashEveryNFlipsOverride = prefs[Keys.FLASH_EVERY_N_FLIPS]
+            ?.takeIf { it in LauncherSettings.FLASH_EVERY_N_FLIPS_RANGE },
+        firstRunDone = prefs[Keys.FIRST_RUN_DONE] ?: false,
+    )
+
+    private fun readFavorites(prefs: Preferences): List<AppKey> =
+        prefs[Keys.FAVORITES].orEmpty()
+            .split(FAVORITES_SEPARATOR)
+            .mapNotNull(AppKey::parse)
+            .distinct()
+            .take(MAX_FAVORITES)
+
+    private fun writeFavorites(prefs: MutablePreferences, keys: List<AppKey>) {
+        if (keys.isEmpty()) {
+            prefs.remove(Keys.FAVORITES)
+        } else {
+            prefs[Keys.FAVORITES] = keys.joinToString(FAVORITES_SEPARATOR) { it.serialized }
+        }
+    }
+
+    private fun readHidden(prefs: Preferences): Set<AppKey> =
+        prefs[Keys.HIDDEN].orEmpty().mapNotNullTo(mutableSetOf(), AppKey::parse)
+
+    private fun readLabels(prefs: Preferences): Map<AppKey, String> =
+        prefs.asMap().entries.mapNotNull { (prefKey, value) ->
+            val name = prefKey.name
+            if (!name.startsWith(LABEL_PREFIX) || value !is String) return@mapNotNull null
+            AppKey.parse(name.removePrefix(LABEL_PREFIX))?.let { it to value }
+        }.toMap()
+
+    private fun labelKey(key: AppKey) = stringPreferencesKey(LABEL_PREFIX + key.serialized)
+
+    private object Keys {
+        val TEXT_SIZE = stringPreferencesKey("text_size")
+        val THEME = stringPreferencesKey("theme")
+        val TYPEFACE = stringPreferencesKey("typeface")
+        val CLOCK_FORMAT = stringPreferencesKey("clock_format")
+        val SHOW_DATE = booleanPreferencesKey("show_date")
+        val INVERT_TAP_ZONES = booleanPreferencesKey("invert_tap_zones")
+        val REFRESH_FLASH = booleanPreferencesKey("refresh_flash")
+        val FLASH_EVERY_N_FLIPS = intPreferencesKey("flash_every_n_flips")
+        val FIRST_RUN_DONE = booleanPreferencesKey("first_run_done")
+        val FAVORITES = stringPreferencesKey("favorites")
+        val HIDDEN = stringSetPreferencesKey("hidden_apps")
+    }
+
+    companion object {
+        const val MAX_FAVORITES = 8
+        private const val FAVORITES_SEPARATOR = "\n"
+        private const val LABEL_PREFIX = "label:"
+        private const val READ_RETRY_BASE_MS = 500L
+        private const val READ_RETRY_MAX_MS = 15_000L
+    }
+}
