@@ -11,16 +11,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.elvisgastelum.einklauncher.data.settings.AddFavoriteResult
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.Overlay
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
@@ -52,15 +58,20 @@ fun ActionSheet(
     var renaming by remember(target?.key) { mutableStateOf(false) }
     var message by remember(target?.key) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val currentKey by rememberUpdatedState(target?.key)
 
-    // Runs a repository write; an IOException becomes a message instead of a crash.
-    fun write(block: suspend () -> Unit) {
+    // Runs a repository write for [forKey]. [block] returns a message to show, or null to close the
+    // sheet; an IOException becomes a message instead of a crash. The outcome is dropped when the
+    // sheet was closed or moved to another app while the write ran.
+    fun write(forKey: AppKey, block: suspend () -> String?) {
         scope.launch {
-            try {
+            val outcome = try {
                 block()
             } catch (e: IOException) {
-                message = SAVE_ERROR
+                SAVE_ERROR
             }
+            if (currentKey != forKey) return@launch
+            if (outcome == null) onDismiss() else message = outcome
         }
     }
 
@@ -76,9 +87,11 @@ fun ActionSheet(
         message?.let {
             Text(
                 text = it,
+                modifier = Modifier
+                    .padding(vertical = EInkTheme.spacing.S)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                 style = EInkTheme.typography.body,
                 color = EInkTheme.colors.secondaryContent,
-                modifier = Modifier.padding(vertical = EInkTheme.spacing.S),
             )
         }
         if (renaming) {
@@ -88,31 +101,34 @@ fun ActionSheet(
             NoMotionTextField(
                 value = text,
                 onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focus)
+                    .semantics { contentDescription = "New name" },
             )
             ActionRow("Save") {
-                write {
+                write(key) {
                     repository.setCustomLabel(key, text.trim())
-                    onDismiss()
+                    null
                 }
             }
             ActionRow("Cancel") { renaming = false }
         } else {
             if (isFavorite) {
                 ActionRow("Remove from favorites") {
-                    write {
+                    write(key) {
                         repository.removeFavorite(key)
-                        onDismiss()
+                        null
                     }
                 }
             } else {
                 ActionRow("Add to favorites") {
-                    write {
+                    write(key) {
                         when (repository.addFavorite(key)) {
-                            AddFavoriteResult.ADDED, AddFavoriteResult.ALREADY_FAVORITE -> onDismiss()
+                            AddFavoriteResult.ADDED, AddFavoriteResult.ALREADY_FAVORITE -> null
                             AddFavoriteResult.LIMIT_REACHED ->
-                                message = "Favorites are full (${SettingsRepository.MAX_FAVORITES}). Remove one first."
-                            AddFavoriteResult.HIDDEN -> message = "Hidden apps cannot be favorites."
+                                "Favorites are full (${SettingsRepository.MAX_FAVORITES}). Remove one first."
+                            AddFavoriteResult.HIDDEN -> "Hidden apps cannot be favorites."
                         }
                     }
                 }
@@ -122,9 +138,9 @@ fun ActionSheet(
                 renaming = true
             }
             ActionRow("Hide") {
-                write {
+                write(key) {
                     repository.setHidden(key, true)
-                    onDismiss()
+                    null
                 }
             }
             ActionRow("App info") {
