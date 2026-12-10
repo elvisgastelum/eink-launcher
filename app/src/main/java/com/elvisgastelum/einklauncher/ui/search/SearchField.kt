@@ -1,0 +1,41 @@
+package com.elvisgastelum.einklauncher.ui.search
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
+
+/** Test tag of the search field. */
+const val SEARCH_FIELD_TAG = "search_field"
+
+/** Text shown in the list when the query matches no app. */
+const val NO_APPS_MATCH_TEXT = "No apps match"
+
+/** Placeholder of the empty search field. */
+const val SEARCH_PLACEHOLDER = "Search apps"
+
+/** Single-line search field; the keyboard Go action calls [onGo]. Static: no animation. */
+@Composable
+fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onGo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NoMotionTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(SEARCH_FIELD_TAG),
+        singleLine = true,
+        placeholder = SEARCH_PLACEHOLDER,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Text),
+        keyboardActions = KeyboardActions(onGo = { onGo() }),
+    )
+}
