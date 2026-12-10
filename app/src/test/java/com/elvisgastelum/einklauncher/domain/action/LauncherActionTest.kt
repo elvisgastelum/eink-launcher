@@ -7,7 +7,7 @@ import org.junit.Test
 class LauncherActionTest {
 
     private val key = AppKey("com.example/.Main", 0L)
-    private val fallback: LauncherAction = LauncherAction.Nothing
+    private val fallback: LauncherAction = LauncherAction.DoNothing
 
     @Test
     fun everySimpleActionRoundTrips() {

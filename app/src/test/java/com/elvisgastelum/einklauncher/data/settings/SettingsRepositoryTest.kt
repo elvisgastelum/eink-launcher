@@ -538,7 +538,7 @@ class SettingsRepositoryTest {
             setShowNotificationBadges(false)
             setAction(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen)
             setAction(ActionBinding.SWIPE_RIGHT_TO_LEFT, LauncherAction.OpenApp(key(1)))
-            setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Nothing)
+            setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.DoNothing)
             setAction(ActionBinding.HOME_BUTTON, LauncherAction.Settings)
         }
         first.job.cancelAndJoin()
@@ -551,7 +551,7 @@ class SettingsRepositoryTest {
         assertEquals(false, s.showNotificationBadges)
         assertEquals(LauncherAction.LockScreen, s.action(ActionBinding.DOUBLE_TAP))
         assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
-        assertEquals(LauncherAction.Nothing, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
+        assertEquals(LauncherAction.DoNothing, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
         assertEquals(LauncherAction.Settings, s.action(ActionBinding.HOME_BUTTON))
 
         second.repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.RefreshScreen)
