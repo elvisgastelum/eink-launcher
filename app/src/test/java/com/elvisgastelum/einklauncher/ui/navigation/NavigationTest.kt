@@ -143,7 +143,8 @@ class NavigationTest {
     @Test
     fun screenSwapsAndBackNeverEmitRefreshEvents() {
         // Swaps go to onScreenSwap; PAGE_FLIP and CLOCK_MINUTE come only from the screens' own
-        // callbacks, which the stubs never call, so the host must not emit anything by itself.
+        // callbacks. The clock reports CLOCK_MINUTE only when its displayed minute changes, which
+        // never happens during this test, so the host must not emit anything by itself.
         show()
         swipeUpOnHome()
         pressBack()
