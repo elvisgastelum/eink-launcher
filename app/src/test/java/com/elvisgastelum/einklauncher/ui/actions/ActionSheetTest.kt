@@ -1,6 +1,12 @@
 package com.elvisgastelum.einklauncher.ui.actions
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
@@ -15,10 +23,12 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -45,6 +55,19 @@ private class FakeSystemActions(var result: Boolean = true) : AppSystemActions {
     override fun uninstall(key: AppKey): Boolean {
         uninstallCalls += key
         return result
+    }
+}
+
+/** Delegates to [delegate] but holds every write until [gate] completes. */
+private class GatedDataStore(
+    private val delegate: DataStore<Preferences>,
+    private val gate: CompletableDeferred<Unit>,
+) : DataStore<Preferences> {
+    override val data: Flow<Preferences> = delegate.data
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        gate.await()
+        return delegate.updateData(transform)
     }
 }
 
@@ -247,5 +270,50 @@ class ActionSheetTest {
         val key = AppKey("com.example.a/.Main", 999)
         assertFalse(actions.openAppInfo(key))
         assertFalse(actions.uninstall(key))
+    }
+
+    @Test
+    fun staleWriteOutcomeDoesNotCloseAnotherAppsSheet() {
+        val gate = CompletableDeferred<Unit>()
+        val gatedRepository = SettingsRepository(
+            GatedDataStore(
+                SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "gated.preferences_pb")),
+                gate,
+            ),
+        )
+        val appB = AppEntry(AppKey("com.example.b/.Main", 10), label = "App B", isSystemApp = false, isHidden = false)
+        var current by mutableStateOf<AppEntry?>(target())
+        compose.setContent {
+            EInkTheme {
+                ActionSheet(current, false, gatedRepository, onDismiss = { dismissed++ }, systemActions = fake)
+            }
+        }
+        settle()
+        click("Hide")
+        current = appB
+        settle()
+        assertTrue(exists("App B"))
+        gate.complete(Unit)
+        awaitValue { userKey in runBlocking { gatedRepository.hiddenApps.first() } }
+        assertEquals(0, dismissed)
+        assertTrue(exists("App B"))
+        assertTrue(exists("Hide"))
+        assertFalse(exists("Could not save. Try again."))
+    }
+
+    @Test
+    fun messageIsPoliteLiveRegion() {
+        fake.result = false
+        show()
+        click("App info")
+        val node = compose.onNodeWithText("Could not open app info.").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, node.config[SemanticsProperties.LiveRegion])
+    }
+
+    @Test
+    fun renameFieldHasAccessibleName() {
+        show()
+        click("Rename")
+        assertTrue(compose.onAllNodes(hasContentDescription("New name")).fetchSemanticsNodes().isNotEmpty())
     }
 }
