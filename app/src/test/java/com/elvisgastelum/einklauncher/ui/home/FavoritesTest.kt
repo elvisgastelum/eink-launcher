@@ -59,4 +59,28 @@ class FavoritesTest {
         assertEquals(emptyList<AppEntry>(), resolveFavorites(emptyList(), listOf(app("a"))))
         assertEquals(emptyList<AppEntry>(), resolveFavorites(listOf(key("a")), emptyList()))
     }
+
+    @Test
+    fun pageCountIsAtLeastOneAndRoundsUp() {
+        assertEquals(1, favoritePageCount(0, 5))
+        assertEquals(1, favoritePageCount(5, 5))
+        assertEquals(2, favoritePageCount(6, 5))
+        assertEquals(5, favoritePageCount(24, 5))
+    }
+
+    @Test
+    fun favoritesOnPageSlicesAndLastPageIsPartial() {
+        val items = (1..24).toList()
+        assertEquals(listOf(1, 2, 3, 4, 5), favoritesOnPage(items, 0, 5))
+        assertEquals(listOf(6, 7, 8, 9, 10), favoritesOnPage(items, 1, 5))
+        assertEquals(listOf(21, 22, 23, 24), favoritesOnPage(items, 4, 5))
+    }
+
+    @Test
+    fun favoritesOnPageOutOfRangeIsEmpty() {
+        val items = (1..24).toList()
+        assertEquals(emptyList<Int>(), favoritesOnPage(items, 5, 5))
+        assertEquals(emptyList<Int>(), favoritesOnPage(items, -1, 5))
+        assertEquals(emptyList<Int>(), favoritesOnPage(emptyList<Int>(), 0, 5))
+    }
 }
