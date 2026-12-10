@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,9 +29,13 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.PageEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
-import com.elvisgastelum.einklauncher.ui.components.AppRow
-import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
+import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
+import com.elvisgastelum.einklauncher.domain.index.LetterIndex
+import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.index.LetterIndexBar
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
+import com.elvisgastelum.einklauncher.ui.paging.PageDots
 import com.elvisgastelum.einklauncher.ui.search.EnterAction
 import com.elvisgastelum.einklauncher.ui.search.NO_APPS_MATCH_TEXT
 import com.elvisgastelum.einklauncher.ui.search.SearchField
@@ -42,37 +45,32 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 /** Test tag of the app list root. */
 const val APP_LIST_SCREEN_TAG = "app_list_screen"
 
-/** Test tag of the page area (the rows plus the tap zones), the target of page swipes. */
+/** Test tag of the page area (the rows plus the right-edge strip), the target of page gestures. */
 const val APP_LIST_PAGE_TAG = "app_list_page"
 
-/** Test tag of the page indicator text, e.g. "2 / 7". */
-const val APP_LIST_PAGE_INDICATOR_TAG = "app_list_page_indicator"
+/** Test tag of the A-Z letter index at the right edge, shown while the query is blank. */
+const val APP_LIST_LETTER_INDEX_TAG = "app_list_letter_index"
 
-/** Test tag of the top half of the right-edge tap zone. */
-const val APP_LIST_TAP_ZONE_TOP_TAG = "app_list_tap_zone_top"
-
-/** Test tag of the bottom half of the right-edge tap zone. */
-const val APP_LIST_TAP_ZONE_BOTTOM_TAG = "app_list_tap_zone_bottom"
+/** Test tag of the page dots at the right edge, shown while a query is typed. */
+const val APP_LIST_PAGE_DOTS_TAG = "app_list_page_dots"
 
 private const val ROW_PROBE_SLOT = "rowProbe"
-private const val INDICATOR_PROBE_SLOT = "indicatorProbe"
 private const val PAGE_SLOT = "page"
-private const val INDICATOR_SLOT = "indicator"
 
 /**
  * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
- * paging options: the top half of the list goes to the previous page and the bottom half to the next.
- * Only the rows that fit the screen are composed, followed by a
- * "Settings" row that always ends the last page. Pages turn instantly by a swipe (up or left for next,
- * down or right for previous) or by the right-edge tap zones; [onPageFlip] is called once per real
- * page change (the refresh controller counts it), never when nothing changed. Nothing scrolls or
- * animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0; Enter
- * launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears the
- * query and returns to the unfiltered first page. Back and Home are handled by navigation.
+ * row layout. Only the rows that fit the screen are composed, followed by a "Settings" row that always ends the last
+ * page. Pages turn instantly: swipe up is the next page and swipe down the previous one; swipe down on the first page
+ * closes the list through [onClose] and discards a typed query. Sideways swipes and double tap on empty space run the
+ * saved gesture bindings. There are no tap zones and no "n / N" text: with a blank query the right edge shows the A-Z
+ * index (the current letter is marked; tap or slide to jump), and while a query is typed it shows page dots instead.
+ * [onPageFlip] is called once per real page change (the refresh controller counts it), never when nothing changed.
+ * Nothing scrolls or animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0;
+ * Enter launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears
+ * the query and returns to the unfiltered first page. Back and Home are handled by navigation.
  *
  * [focusSearch] focuses the search field when the list opens from the Search action; [onSearchFocused] runs
- * right after, so the request is consumed and fires once. [onClose] closes the
- * list; a later ticket uses it.
+ * right after, so the request is consumed and fires once.
  */
 @Composable
 fun AppListScreen(
@@ -89,6 +87,8 @@ fun AppListScreen(
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Letter last picked on the index; it stays highlighted only while its first app is on the current page.
+    var selectedLetter by remember { mutableStateOf<Char?>(null) }
     val search = remember(query, apps) { searchApps(query, apps) }
     val shown = search.apps
     // Last measured rows per page (0 = not measured yet); drives the persisted clamp below.
@@ -111,17 +111,32 @@ fun AppListScreen(
         }
     }
 
-    fun flip(delta: Int) {
-        val current = Paging.clampPage(page, latest[1])
-        val target = current + delta
-        if (target in 0 until latest[1]) {
-            page = target
+    fun jumpTo(target: Int) {
+        val clamped = target.coerceIn(0, (latest[1] - 1).coerceAtLeast(0))
+        if (clamped != Paging.clampPage(page, latest[1])) {
+            page = clamped
             onPageFlip()
         }
     }
 
+    fun flip(delta: Int) {
+        val current = Paging.clampPage(page, latest[1])
+        val target = current + delta
+        if (target in 0 until latest[1]) jumpTo(target)
+    }
+
     val next = { flip(1) }
-    val previous = { flip(-1) }
+
+    // Swipe down on the first page closes the list and discards a typed query.
+    fun close() {
+        if (query.isNotEmpty()) {
+            query = ""
+            page = 0
+        }
+        onClose()
+    }
+
+    val previous = { if (Paging.clampPage(page, latest[1]) == 0) close() else flip(-1) }
 
     // Launching clears the search so the launcher returns to the unfiltered first page.
     fun launch(app: AppEntry) {
@@ -165,14 +180,9 @@ fun AppListScreen(
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val rowHeight = subcompose(ROW_PROBE_SLOT) {
-                Box(Modifier.clearAndSetSemantics {}) { AppRow(label = "Ag", onClick = {}) }
+                Box(Modifier.clearAndSetSemantics {}) { LauncherAppRow(label = "Ag", layout = settings.appRowLayout, onClick = {}) }
             }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
-            val indicatorHeight = subcompose(INDICATOR_PROBE_SLOT) {
-                Box(Modifier.clearAndSetSemantics {}) { IndicatorText("0 / 0") }
-            }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
-
-            val pageHeight = (height - indicatorHeight).coerceAtLeast(0)
-            val rows = Paging.rowsPerPage(pageHeight, rowHeight)
+            val rows = Paging.rowsPerPage(height, rowHeight)
             val pageCount = Paging.pageCount(shown.size, rows)
             val currentPage = Paging.clampPage(page, pageCount)
             latest[1] = pageCount
@@ -186,11 +196,12 @@ fun AppListScreen(
                     Modifier
                         .fillMaxSize()
                         .testTag(APP_LIST_PAGE_TAG)
-                        .onPageSwipe(onNext = next, onPrevious = previous),
+                        .launcherGestures(onNextPage = next, onPreviousPage = previous),
                 ) {
                     PageRows(
                         entries = Paging.pageEntries(shown, currentPage, rows),
                         showNoMatch = query.isNotBlank() && shown.isEmpty(),
+                        layout = settings.appRowLayout,
                         onLaunch = { launch(it) },
                         onLongPress = onLongPress,
                         onOpenSettings = onOpenSettings,
@@ -198,52 +209,37 @@ fun AppListScreen(
                             .weight(1f)
                             .fillMaxHeight(),
                     )
-                    Column(
-                        Modifier
-                            .width(EInkTheme.sizes.MinTouchTarget)
-                            .fillMaxHeight(),
-                    ) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .testTag(APP_LIST_TAP_ZONE_TOP_TAG)
-                                .noMotionClickable(onClick = previous),
+                    if (query.isBlank()) {
+                        val labels = shown.map { it.label }
+                        LetterIndexBar(
+                            letters = LetterIndex.letters(labels),
+                            currentLetter = selectedLetter
+                                ?.takeIf { LetterIndex.pageForLetter(labels, it, rows) == currentPage }
+                                ?: LetterIndex.currentLetter(labels, currentPage, rows),
+                            onLetterSelected = { letter ->
+                                selectedLetter = letter
+                                LetterIndex.pageForLetter(labels, letter, rows)?.let { jumpTo(it) }
+                            },
+                            modifier = Modifier.testTag(APP_LIST_LETTER_INDEX_TAG),
                         )
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .testTag(APP_LIST_TAP_ZONE_BOTTOM_TAG)
-                                .noMotionClickable(onClick = next),
+                    } else {
+                        PageDots(
+                            currentPage,
+                            pageCount,
+                            onPageSelected = { jumpTo(it) },
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .testTag(APP_LIST_PAGE_DOTS_TAG),
                         )
                     }
                 }
-            }.map { it.measure(Constraints.fixed(width, pageHeight)) }
-
-            val indicatorPlaceables = subcompose(INDICATOR_SLOT) {
-                IndicatorText(
-                    text = Paging.indicatorText(currentPage, pageCount),
-                    modifier = Modifier.testTag(APP_LIST_PAGE_INDICATOR_TAG),
-                )
-            }.map { it.measure(Constraints(maxWidth = width)) }
+            }.map { it.measure(Constraints.fixed(width, height)) }
 
             layout(width, height) {
                 pagePlaceables.forEach { it.place(0, 0) }
-                indicatorPlaceables.forEach { it.place(0, pageHeight) }
             }
         }
     }
-}
-
-@Composable
-private fun IndicatorText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = EInkTheme.typography.body,
-        color = EInkTheme.colors.content,
-        modifier = modifier,
-    )
 }
 
 /** The rows of one page, top-aligned. */
@@ -251,6 +247,7 @@ private fun IndicatorText(text: String, modifier: Modifier = Modifier) {
 private fun PageRows(
     entries: List<PageEntry<AppEntry>>,
     showNoMatch: Boolean,
+    layout: AppRowLayout,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onOpenSettings: () -> Unit,
@@ -266,12 +263,13 @@ private fun PageRows(
         }
         entries.forEach { entry ->
             when (entry) {
-                is PageEntry.App -> AppRow(
+                is PageEntry.App -> LauncherAppRow(
                     label = entry.app.label,
+                    layout = layout,
                     onClick = { onLaunch(entry.app) },
                     onLongClick = { onLongPress(entry.app) },
                 )
-                PageEntry.Settings -> AppRow(label = "Settings", onClick = onOpenSettings)
+                PageEntry.Settings -> LauncherAppRow(label = "Settings", layout = layout, onClick = onOpenSettings)
             }
         }
     }
