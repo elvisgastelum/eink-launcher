@@ -3,6 +3,8 @@ package com.elvisgastelum.einklauncher
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -10,7 +12,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,12 +24,35 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.eink.RefreshFlashOverlay
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavHost
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.navigation.isHomeIntent
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+/**
+ * [EInkTheme] driven by the saved [settings]. Until they load (`null`) it uses the defaults, so
+ * the first frame is themed and a later change recomposes without restarting the activity.
+ */
+@Composable
+internal fun SavedEInkTheme(settings: LauncherSettings?, content: @Composable () -> Unit) {
+    EInkTheme(
+        theme = settings?.theme ?: ThemeMode.DEFAULT,
+        typeface = settings?.typeface ?: LauncherTypeface.DEFAULT,
+        textSize = settings?.textSize ?: TextSize.DEFAULT,
+        content = content,
+    )
+}
+
+/** Transparent bars whose icons contrast with the [theme]: dark icons on light, light on dark. */
+internal fun systemBarStyleFor(theme: ThemeMode): SystemBarStyle = when (theme) {
+    ThemeMode.LIGHT -> SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+    ThemeMode.DARK -> SystemBarStyle.dark(Color.TRANSPARENT)
+}
 
 /**
  * The launcher's single home activity: the theme (which also turns motion off), the navigation
@@ -45,12 +73,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Main thread only: set once the saved settings have been composed.
+    private var settingsLoaded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The screen is always white, so bar icons stay dark regardless of system dark mode.
+        // Start with the default theme's bar icons; the composition updates them to the saved theme.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = systemBarStyleFor(ThemeMode.DEFAULT),
+            navigationBarStyle = systemBarStyleFor(ThemeMode.DEFAULT),
         )
         val repository = container.settingsRepository
         val catalog = container.appCatalog
@@ -62,8 +93,15 @@ class MainActivity : ComponentActivity() {
             val apps by catalog.apps.collectAsState()
             val flashRequest by refresh.flashRequests.collectAsState()
             LaunchedEffect(settings) { settings?.let(refresh::applySettings) }
-            // Defaults for now; applying the saved theme, typeface and text size is MVP-31.
-            EInkTheme {
+            val theme = settings?.theme ?: ThemeMode.DEFAULT
+            // Runs in the apply phase, before the frame that shows the new theme is drawn.
+            DisposableEffect(theme) {
+                val style = systemBarStyleFor(theme)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            if (settings != null) SideEffect { settingsLoaded = true }
+            SavedEInkTheme(settings) {
                 Box(Modifier.fillMaxSize()) {
                     LauncherNavHost(
                         navigator = navigator,
@@ -79,6 +117,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Holding the first frame keeps the starting window up until the saved theme is known, so a
+        // dark-theme user never sees a light frame on e-ink. Settings always emit (defaults on IO
+        // failure), so the frame is never held forever.
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!settingsLoaded) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
