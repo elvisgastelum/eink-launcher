@@ -1,3 +1,11 @@
 <resources>
-    <style name="Theme.EinkLauncher" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.EinkLauncher" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <item name="android:windowContentTransitions">false</item>
+        <item name="android:windowEnterTransition">@null</item>
+        <item name="android:windowExitTransition">@null</item>
+        <item name="android:windowReturnTransition">@null</item>
+        <item name="android:windowReenterTransition">@null</item>
+    </style>
 </resources>
