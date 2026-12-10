@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,18 @@ class NoMotionTest {
         compose.runOnIdle { visible = true; Snapshot.sendApplyNotifications() }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Panel").assertIsDisplayed()
+        fun rootPixels(): List<Int> {
+            val bmp = compose.onRoot().captureToImage()
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.readPixels(px)
+            return px.toList()
+        }
+        val firstFrame = rootPixels()
+        compose.mainClock.advanceTimeBy(500)
+        val settled = rootPixels()
+        assertEquals("overlay changed after its first frame (fade-in)", firstFrame, settled)
+        val ink = androidx.compose.ui.graphics.Color.Black.toArgb()
+        assertTrue("panel text not drawn at full contrast", firstFrame.any { it == ink })
         compose.runOnIdle { visible = false; Snapshot.sendApplyNotifications() }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Panel").assertDoesNotExist()

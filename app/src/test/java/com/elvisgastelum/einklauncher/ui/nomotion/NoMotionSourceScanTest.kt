@@ -21,12 +21,26 @@ class NoMotionSourceScanTest {
         Regex("""WindowInsets\.ime\b(?!Animation)"""),
     )
 
-    /** Replaces comments with spaces (keeping newlines) so line numbers stay accurate. */
+    /**
+     * Replaces comments with spaces (keeping newlines) so line numbers stay accurate.
+     * String and char literals are copied verbatim and never start a comment.
+     */
     private fun stripComments(text: String): String {
         val out = StringBuilder(text.length)
         var i = 0
         while (i < text.length) {
-            if (text.startsWith("//", i)) {
+            if (text.startsWith("\"\"\"", i)) {
+                val end = text.indexOf("\"\"\"", i + 3).let { if (it < 0) text.length else it + 3 }
+                out.append(text, i, end); i = end
+            } else if (text[i] == '"' || text[i] == '\'') {
+                val quote = text[i]
+                out.append(quote); i++
+                while (i < text.length && text[i] != quote && text[i] != '\n') {
+                    if (text[i] == '\\' && i + 1 < text.length) { out.append(text[i]); i++ }
+                    out.append(text[i]); i++
+                }
+                if (i < text.length && text[i] == quote) { out.append(quote); i++ }
+            } else if (text.startsWith("//", i)) {
                 while (i < text.length && text[i] != '\n') { out.append(' '); i++ }
             } else if (text.startsWith("/*", i)) {
                 val end = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
@@ -64,6 +78,37 @@ class NoMotionSourceScanTest {
             assertEquals("expected one hit for $token", 1, hits.size)
             assertTrue(hits.single().startsWith("Sample.kt:2: "))
         }
+    }
+
+    @Test
+    fun detectorSeesCodeAfterUrlStringOnSameLine() {
+        val hits = findMotion("Url.kt", "val u = \"https://x\"; AnimatedVisibility(visible) {}")
+        assertEquals(1, hits.size)
+        assertTrue(hits.single().endsWith("AnimatedVisibility"))
+    }
+
+    @Test
+    fun detectorSeesCodeAfterGlobStringOnLaterLine() {
+        val text = "val mime = \"image/*\"\nCrossfade(state) {}"
+        val hits = findMotion("Glob.kt", text)
+        assertEquals(1, hits.size)
+        assertTrue(hits.single().startsWith("Glob.kt:2: "))
+        assertTrue(hits.single().endsWith("Crossfade"))
+    }
+
+    @Test
+    fun detectorIgnoresForbiddenNameInLineCommentAfterString() {
+        assertTrue(findMotion("C.kt", "val s = \"x\" // Crossfade AlertDialog").isEmpty())
+    }
+
+    @Test
+    fun detectorHandlesRawStringsAndEscapes() {
+        val raw = "val r = \"\"\"a // b /* c\"\"\"; Crossfade(x)"
+        assertEquals(1, findMotion("R.kt", raw).size)
+        val esc = "val e = \"q\\\"//\"; AlertDialog(x)"
+        assertEquals(1, findMotion("E.kt", esc).size)
+        val ch = "val c = '\"'; AnimatedContent(x)"
+        assertEquals(1, findMotion("Ch.kt", ch).size)
     }
 
     @Test
