@@ -43,4 +43,20 @@ class ContrastTest {
             assertAtLeast("$mode focus", contrastRatio(c.focus, c.background), 3.0)
         }
     }
+
+    @Test
+    fun materialSchemeIsMonochromeWithBlackScrim() {
+        ThemeMode.entries.forEach { mode ->
+            val scheme = einkColors(mode).toMaterial(mode)
+            val roles = scheme.javaClass.methods.filter {
+                it.name.startsWith("get") && it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType
+            }
+            assertTrue("expected Material colour roles", roles.size >= 30)
+            roles.forEach { getter ->
+                val color = Color((getter.invoke(scheme) as Long).toULong())
+                assertTrue("$mode ${getter.name} = $color is not grey", color.red == color.green && color.green == color.blue)
+            }
+            assertEquals(Color.Black, scheme.scrim)
+        }
+    }
 }

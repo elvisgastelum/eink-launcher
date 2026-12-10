@@ -24,7 +24,7 @@ class DesignTokensTest {
     @Test
     fun everySpacingSizeAndRadiusTokenIsOnTheFourPxGrid() {
         val tokens = dpTokens(EInkSpacing) + dpTokens(EInkSizes) + dpTokens(EInkRadii)
-        assertTrue("expected token fields to be found", tokens.size >= 10)
+        assertEquals(EXPECTED_TOKENS, tokens.keys)
         tokens.filterKeys { it != "EInkSizes.Hairline" }.forEach { (name, value) -> assertOnGrid(name, value) }
     }
 
@@ -57,5 +57,15 @@ class DesignTokensTest {
         val bodies = TextSize.entries.map { einkTypography(AppTypeface.Inter, it).body.fontSize.value }
         assertEquals(listOf(TextSize.S, TextSize.M, TextSize.L, TextSize.XL), TextSize.entries)
         assertEquals(bodies.sorted().distinct(), bodies)
+    }
+
+    private companion object {
+        /** Update when adding a token, so the grid check provably covers it. */
+        val EXPECTED_TOKENS = setOf(
+            "EInkSpacing.None", "EInkSpacing.XS", "EInkSpacing.S", "EInkSpacing.M",
+            "EInkSpacing.L", "EInkSpacing.XL", "EInkSpacing.XXL",
+            "EInkSizes.MinTouchTarget", "EInkSizes.Icon", "EInkSizes.FocusBorder", "EInkSizes.Hairline",
+            "EInkRadii.None", "EInkRadii.S", "EInkRadii.M",
+        )
     }
 }

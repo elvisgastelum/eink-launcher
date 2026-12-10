@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 
 val LocalEInkColors = staticCompositionLocalOf { einkColors(ThemeMode.Light) }
 val LocalEInkTypography = staticCompositionLocalOf { einkTypography(AppTypeface.Inter, TextSize.M) }
@@ -65,7 +66,7 @@ object EInkTheme {
         @Composable @ReadOnlyComposable get() = LocalEInkRadii.current
 }
 
-private fun EInkColors.toMaterial(mode: ThemeMode): ColorScheme {
+internal fun EInkColors.toMaterial(mode: ThemeMode): ColorScheme {
     val base = if (mode == ThemeMode.Dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = content, onPrimary = background,
@@ -84,7 +85,15 @@ private fun EInkColors.toMaterial(mode: ThemeMode): ColorScheme {
         surfaceContainerLowest = background, surfaceContainerHigh = background,
         surfaceContainerHighest = background,
         outline = divider, outlineVariant = divider,
-        scrim = content,
+        scrim = Color.Black,
+        error = content, onError = background,
+        errorContainer = background, onErrorContainer = content,
+        primaryFixed = background, primaryFixedDim = background,
+        onPrimaryFixed = content, onPrimaryFixedVariant = secondaryContent,
+        secondaryFixed = background, secondaryFixedDim = background,
+        onSecondaryFixed = content, onSecondaryFixedVariant = secondaryContent,
+        tertiaryFixed = background, tertiaryFixedDim = background,
+        onTertiaryFixed = content, onTertiaryFixedVariant = secondaryContent,
     )
 }
 
