@@ -13,10 +13,13 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.ui.nomotion.ProvideNoMotion
 
-val LocalEInkColors = staticCompositionLocalOf { einkColors(ThemeMode.Light) }
-val LocalEInkTypography = staticCompositionLocalOf { einkTypography(AppTypeface.Inter, TextSize.M) }
+val LocalEInkColors = staticCompositionLocalOf { einkColors(ThemeMode.DEFAULT) }
+val LocalEInkTypography = staticCompositionLocalOf { einkTypography(LauncherTypeface.DEFAULT, TextSize.DEFAULT) }
 val LocalEInkSpacing = staticCompositionLocalOf { EInkSpacing }
 val LocalEInkSizes = staticCompositionLocalOf { EInkSizes }
 val LocalEInkRadii = staticCompositionLocalOf { EInkRadii }
@@ -27,9 +30,9 @@ val LocalEInkRadii = staticCompositionLocalOf { EInkRadii }
  */
 @Composable
 fun EInkTheme(
-    theme: ThemeMode = ThemeMode.Light,
-    typeface: AppTypeface = AppTypeface.Inter,
-    textSize: TextSize = TextSize.M,
+    theme: ThemeMode = ThemeMode.DEFAULT,
+    typeface: LauncherTypeface = LauncherTypeface.DEFAULT,
+    textSize: TextSize = TextSize.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val colors = einkColors(theme)
@@ -69,7 +72,7 @@ object EInkTheme {
 }
 
 internal fun EInkColors.toMaterial(mode: ThemeMode): ColorScheme {
-    val base = if (mode == ThemeMode.Dark) darkColorScheme() else lightColorScheme()
+    val base = if (mode == ThemeMode.DARK) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = content, onPrimary = background,
         primaryContainer = background, onPrimaryContainer = content,
