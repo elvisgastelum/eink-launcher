@@ -4,6 +4,7 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -45,20 +46,42 @@ fun ProvideNoMotion(content: @Composable () -> Unit) {
     )
 }
 
-/** Clickable without indication; shared components use this for every clickable. */
+/**
+ * Tap and optional long-press without indication; shared components use this for every clickable.
+ * Accessibility semantics (OnClick and OnLongClick actions with their labels) come from
+ * clickable / combinedClickable. No double-click is registered, so taps fire without delay.
+ * Keep [onLongClick] either always null or always set for a given element: switching between the two
+ * swaps the underlying node and drops a press in progress.
+ */
 fun Modifier.noMotionClickable(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: Role? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = clickable(
-    interactionSource = null,
-    indication = null,
-    enabled = enabled,
-    onClickLabel = onClickLabel,
-    role = role,
-    onClick = onClick,
-)
+): Modifier = if (onLongClick == null) {
+    clickable(
+        interactionSource = null,
+        indication = null,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onClick = onClick,
+    )
+} else {
+    combinedClickable(
+        interactionSource = null,
+        indication = null,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onLongClickLabel = onLongClickLabel,
+        onLongClick = onLongClick,
+        onDoubleClick = null,
+        onClick = onClick,
+    )
+}
 
 /**
  * Pads by the IME's final inset: the layout jumps once to where the keyboard animation ends
