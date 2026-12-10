@@ -79,6 +79,16 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (key in current) writeFavorites(prefs, current - key)
     }
 
+    /**
+     * Removes every favorite whose component belongs to [packageName], across all user profiles,
+     * keeping the others in order. Hidden apps and custom labels are left untouched.
+     */
+    suspend fun removeFavoritesForPackage(packageName: String) = edit { prefs ->
+        val current = readFavorites(prefs)
+        val kept = current.filterNot { it.componentName()?.packageName == packageName }
+        if (kept.size != current.size) writeFavorites(prefs, kept)
+    }
+
     suspend fun moveFavoriteUp(key: AppKey) = moveFavorite(key, -1)
     suspend fun moveFavoriteDown(key: AppKey) = moveFavorite(key, +1)
 
