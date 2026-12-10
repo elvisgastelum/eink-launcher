@@ -1,0 +1,348 @@
+package com.elvisgastelum.einklauncher.ui.firstrun
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
+import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+
+private class FakeHomeRole(var held: Boolean, var intent: Intent?) : HomeRoleAccess {
+    override fun isHeld() = held
+    override fun requestIntent() = intent
+}
+
+/** Records every launched intent; answers with [resultCode] or throws for actions in [missing]. */
+private class TestRegistry : ActivityResultRegistry() {
+    val launched = mutableListOf<Intent>()
+    val missing = mutableSetOf<String>()
+    var resultCode = Activity.RESULT_CANCELED
+    var onResult: () -> Unit = {}
+
+    override fun <I : Any?, O : Any?> onLaunch(
+        requestCode: Int,
+        contract: ActivityResultContract<I, O>,
+        input: I,
+        options: ActivityOptionsCompat?,
+    ) {
+        val intent = input as Intent
+        launched += intent
+        if (intent.action in missing) throw ActivityNotFoundException(intent.action)
+        onResult()
+        dispatchResult(requestCode, resultCode, null)
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class FirstRunTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val job = Job()
+    private lateinit var repository: SettingsRepository
+    private val registry = TestRegistry()
+    private val role = FakeHomeRole(held = false, intent = Intent("test.REQUEST_ROLE"))
+    private var done = 0
+
+    @Before
+    fun setUp() {
+        compose.mainClock.autoAdvance = false
+        repository = SettingsRepository(
+            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { job.cancelAndJoin() }
+    }
+
+    private fun key(name: String) = AppKey("com.example.$name/.Main", 0)
+
+    private fun app(name: String) = AppEntry(key(name), label = "App $name", isSystemApp = false, isHidden = false)
+
+    private fun show(apps: List<AppEntry> = listOf(app("a"), app("b"), app("c")), content: (@androidx.compose.runtime.Composable (@androidx.compose.runtime.Composable () -> Unit) -> Unit)? = null) {
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                EInkTheme {
+                    val screen = @androidx.compose.runtime.Composable {
+                        FirstRunScreen(repository, apps, onDone = { done++ }, homeRole = role)
+                    }
+                    if (content == null) screen() else content(screen)
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun settle() {
+        // The measured area height feeds back into composition, which needs a few frames to converge.
+        repeat(4) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    private fun click(text: String) {
+        compose.onNodeWithText(text).performClick()
+        settle()
+    }
+
+    private fun favorites() = runBlocking { repository.favorites.first() }
+
+    private fun awaitFavorites(count: Int) {
+        val deadline = System.currentTimeMillis() + 5000
+        while (favorites().size != count && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        settle()
+        settle()
+    }
+
+    private fun pressBack() {
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle()
+    }
+
+    private fun assertFavoritesStep() {
+        compose.onNodeWithText("Pick up to 8 favorites").assertIsDisplayed()
+    }
+
+    @Test
+    fun requestLaunchesRoleIntentAndHeldResultShowsFavorites() {
+        registry.resultCode = Activity.RESULT_OK
+        registry.onResult = { role.held = true }
+        show()
+        compose.onAllNodesWithTextCount("Set as default home", 2)
+        compose.onNodeWithText("Not set as default home.").assertDoesNotExist()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+        settle()
+        assertEquals(listOf("test.REQUEST_ROLE"), registry.launched.map { it.action })
+        assertFavoritesStep()
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun deniedRoleShowsStatusOffersSettingsAndSkip() {
+        show()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+        settle()
+        compose.onNodeWithText("Not set as default home.").assertIsDisplayed()
+        click("Open home settings")
+        assertEquals(listOf("test.REQUEST_ROLE", Settings.ACTION_HOME_SETTINGS), registry.launched.map { it.action })
+        compose.onNodeWithText("Not set as default home.").assertIsDisplayed()
+        click("Skip")
+        assertFavoritesStep()
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun nullRequestIntentLaunchesHomeSettings() {
+        role.intent = null
+        show()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+        settle()
+        assertEquals(listOf(Settings.ACTION_HOME_SETTINGS), registry.launched.map { it.action })
+    }
+
+    @Test
+    fun missingActivitiesShowMessageAndSkipStillWorks() {
+        registry.missing += listOf("test.REQUEST_ROLE", Settings.ACTION_HOME_SETTINGS)
+        show()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+        settle()
+        assertEquals(listOf("test.REQUEST_ROLE", Settings.ACTION_HOME_SETTINGS), registry.launched.map { it.action })
+        compose.onNodeWithText("Could not open home settings. You can change it later in system settings.").assertIsDisplayed()
+        click("Skip")
+        assertFavoritesStep()
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun alreadyHeldShowsStatusAndNextReachesFavorites() {
+        role.held = true
+        show()
+        compose.onNodeWithText("This launcher is your default home.").assertIsDisplayed()
+        compose.onNodeWithText("Skip").assertDoesNotExist()
+        click("Next")
+        assertFavoritesStep()
+        assertTrue(registry.launched.isEmpty())
+    }
+
+    @Test
+    fun tappingAppsTogglesFavoriteAndLabelMark() {
+        show()
+        click("Skip")
+        compose.onNodeWithText("0 of 8 selected").assertIsDisplayed()
+        click("App a")
+        awaitFavorites(1)
+        assertEquals(listOf(key("a")), favorites())
+        compose.onNodeWithText("✓ App a").assertIsDisplayed()
+        compose.onNodeWithText("1 of 8 selected").assertIsDisplayed()
+        click("✓ App a")
+        awaitFavorites(0)
+        assertEquals(emptyList<AppKey>(), favorites())
+        compose.onNodeWithText("App a").assertIsDisplayed()
+        compose.onNodeWithText("✓ App a").assertDoesNotExist()
+    }
+
+    @Test
+    fun ninthFavoriteIsRejectedWithLimitMessage() {
+        val apps = ('a'..'i').map { app(it.toString()) }
+        show(apps) { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 1200.dp)) { screen() } }
+        click("Skip")
+        apps.take(8).forEachIndexed { i, a ->
+            click(a.label)
+            awaitFavorites(i + 1)
+        }
+        click("App i")
+        awaitFavorites(8)
+        assertEquals(('a'..'h').map { key(it.toString()) }, favorites())
+        compose.onNodeWithText("You can pick up to 8 favorites.").assertExists()
+        compose.onNodeWithText("App i").assertExists()
+    }
+
+    @Test
+    fun smallBoxPagesWithoutScrolling() {
+        val apps = (1..20).map { app("n%02d".format(it)) }
+        show(apps) { screen -> Box(Modifier.size(width = 360.dp, height = 300.dp)) { screen() } }
+        click("Skip")
+        compose.onNodeWithText("App n01").assertIsDisplayed()
+        compose.onNodeWithText("App n20").assertDoesNotExist()
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().isEmpty())
+        click("Next")
+        compose.onNodeWithText("App n01").assertDoesNotExist()
+        click("Previous")
+        compose.onNodeWithText("App n01").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyAppsShowsMessageAndDoneCallsOnDone() {
+        show(emptyList())
+        click("Skip")
+        compose.onNodeWithText("No apps to pick.").assertIsDisplayed()
+        click("Done")
+        assertEquals(1, done)
+    }
+
+    @Test
+    fun skipThenDoneCallsOnDoneOnce() {
+        show()
+        click("Skip")
+        click("Done")
+        assertEquals(1, done)
+    }
+
+    @Test
+    fun backOnFavoritesReturnsToRoleStepWithoutDone() {
+        show()
+        click("Skip")
+        assertFavoritesStep()
+        pressBack()
+        compose.onNodeWithText("Pick up to 8 favorites").assertDoesNotExist()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed()
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun smallScreenKeepsDoneReachableOnFavoritesStep() {
+        val apps = (1..20).map { app("n%02d".format(it)) }
+        show(apps) { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 200.dp)) { screen() } }
+        click("Skip")
+        compose.onNodeWithText("Done").assertIsDisplayed()
+        // No row fits, so there is nothing to page through.
+        compose.onNodeWithText("Previous").assertDoesNotExist()
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        click("Done")
+        assertEquals(1, done)
+    }
+
+    @Test
+    fun smallScreenKeepsSkipReachableOnHomeRoleStep() {
+        show { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 200.dp)) { screen() } }
+        compose.onNodeWithText("Skip").assertIsDisplayed()
+    }
+
+    @Test
+    fun lastPageIsNotBlankWhenRowsDivideAppCount() {
+        val apps = (1..20).map { app("n%02d".format(it)) }
+        show(apps) { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 300.dp)) { screen() } }
+        click("Skip")
+        // 300dp fits 2 rows, so 20 apps fill 10 pages exactly; the last page must not be blank.
+        val firstPage = apps.count { compose.onAllNodes(hasText(it.label)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("rows must divide the app count for this test", 0, 20 % firstPage)
+        val pages = (20 + firstPage - 1) / firstPage
+        val lastStart = (pages - 1) * firstPage
+        repeat(pages - 1) { click("Next") }
+        compose.onNodeWithText(apps[19].label).assertIsDisplayed()
+        compose.onNodeWithText(apps[lastStart].label).assertIsDisplayed()
+        compose.onNodeWithText("$pages / $pages", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun roleHeldWhileAwayIsPickedUpOnResume() {
+        show()
+        click("Skip")
+        pressBack()
+        compose.onNodeWithText("Make this launcher the screen you see on Home.").assertIsDisplayed()
+        // Simulate a denied outcome then a change made in system settings.
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+        settle()
+        compose.onNodeWithText("Not set as default home.").assertIsDisplayed()
+        role.held = true
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+        compose.onNodeWithText("This launcher is your default home.").assertIsDisplayed()
+        compose.onNodeWithText("Next").assertIsDisplayed()
+    }
+
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String, count: Int) {
+        assertEquals(count, onAllNodes(hasText(text)).fetchSemanticsNodes().size)
+    }
+}
