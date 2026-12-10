@@ -94,6 +94,7 @@ class HiddenAppsTest {
         unhideButtons()[0].performClick()
         host.await { hiddenApps.first().isEmpty() }
         assertTrue(host.hidden().isEmpty())
+        host.awaitUi { host.exists("No hidden apps.") }
         compose.onNodeWithText("No hidden apps.").assertIsDisplayed()
         assertEquals(listOf(key("b")), host.favorites())
 
@@ -126,7 +127,7 @@ class HiddenAppsTest {
         unhideButtons()[0].performClick()
         host.await { hiddenApps.first().isEmpty() }
         assertTrue(host.hidden().isEmpty())
-        assertFalse(host.exists("not installed"))
+        host.awaitUi { !host.exists("not installed") }
     }
 
     @Test

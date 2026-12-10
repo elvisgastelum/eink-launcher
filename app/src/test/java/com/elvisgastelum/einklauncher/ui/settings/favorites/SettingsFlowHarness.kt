@@ -111,6 +111,18 @@ internal class SettingsFlowHarness(
         settle()
     }
 
+    /** Waits until the screen shows [condition]; [await] only waits for the stored state. */
+    fun awaitUi(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5000
+        var met = condition()
+        while (!met && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            settle()
+            met = condition()
+        }
+        assertTrue("screen did not reach the expected condition within 5s", met)
+    }
+
     fun favorites(): List<AppKey> = runBlocking { repository.favorites.first() }
 
     fun hidden(): Set<AppKey> = runBlocking { repository.hiddenApps.first() }
