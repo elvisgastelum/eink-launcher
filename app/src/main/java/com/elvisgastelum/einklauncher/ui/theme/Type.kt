@@ -1,0 +1,37 @@
+package com.elvisgastelum.einklauncher.ui.theme
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+/** Text roles. Font sizes and line heights are multiples of 4 sp. */
+@Immutable
+data class EInkTypography(
+    val title: TextStyle,
+    val body: TextStyle,
+    val label: TextStyle,
+) {
+    /** Every role by name, for iteration in tests and previews. */
+    fun styles(): Map<String, TextStyle> = mapOf("title" to title, "body" to body, "label" to label)
+}
+
+private data class Scale(val title: Int, val titleLine: Int, val body: Int, val bodyLine: Int, val label: Int, val labelLine: Int)
+
+private fun scaleFor(size: TextSize): Scale = when (size) {
+    TextSize.S -> Scale(24, 32, 16, 24, 12, 16)
+    TextSize.M -> Scale(28, 36, 20, 28, 16, 24)
+    TextSize.L -> Scale(32, 40, 24, 32, 20, 28)
+    TextSize.XL -> Scale(40, 48, 28, 36, 24, 32)
+}
+
+/** Builds the type scale for [typeface] at [size]. */
+fun einkTypography(typeface: AppTypeface, size: TextSize): EInkTypography {
+    val s = scaleFor(size)
+    val family = typeface.fontFamily
+    return EInkTypography(
+        title = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = s.title.sp, lineHeight = s.titleLine.sp),
+        body = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = s.body.sp, lineHeight = s.bodyLine.sp),
+        label = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = s.label.sp, lineHeight = s.labelLine.sp),
+    )
+}

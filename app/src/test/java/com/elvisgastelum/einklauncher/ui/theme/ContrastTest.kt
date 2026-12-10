@@ -1,0 +1,46 @@
+package com.elvisgastelum.einklauncher.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ContrastTest {
+
+    private fun assertAtLeast(name: String, ratio: Double, minimum: Double) {
+        assertTrue("$name contrast $ratio < $minimum", ratio >= minimum)
+    }
+
+    @Test
+    fun contrastRatioMatchesWcagReferenceValues() {
+        assertEquals(21.0, contrastRatio(Color.Black, Color.White), 0.01)
+        assertEquals(1.0, contrastRatio(Color.White, Color.White), 0.01)
+        // #767676 on white is the canonical 4.54:1 WCAG AA grey.
+        assertEquals(4.54, contrastRatio(Color(0xFF767676), Color.White), 0.01)
+    }
+
+    @Test
+    fun lightSchemeIsBlackOnWhite() {
+        val colors = einkColors(ThemeMode.Light)
+        assertEquals(Color.White, colors.background)
+        assertEquals(Color.Black, colors.content)
+    }
+
+    @Test
+    fun darkSchemeIsWhiteOnBlack() {
+        val colors = einkColors(ThemeMode.Dark)
+        assertEquals(Color.Black, colors.background)
+        assertEquals(Color.White, colors.content)
+    }
+
+    @Test
+    fun everySchemeMeetsWcag22Contrast() {
+        ThemeMode.entries.forEach { mode ->
+            val c = einkColors(mode)
+            assertAtLeast("$mode content", contrastRatio(c.content, c.background), 4.5)
+            assertAtLeast("$mode secondaryContent", contrastRatio(c.secondaryContent, c.background), 4.5)
+            assertAtLeast("$mode divider", contrastRatio(c.divider, c.background), 3.0)
+            assertAtLeast("$mode focus", contrastRatio(c.focus, c.background), 3.0)
+        }
+    }
+}
