@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- "EL" glyphs on the 108dp adaptive icon canvas; the 44x36dp glyph box stays inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M34,34h40v40h-40z"
-        android:strokeWidth="4"
-        android:strokeColor="#000000" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,36H52V43H39V50.5H50V57.5H39V65H52V72H32Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56,36H63V65H76V72H56Z" />
 </vector>
