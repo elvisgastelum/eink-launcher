@@ -1,7 +1,5 @@
 package com.elvisgastelum.einklauncher.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,13 +10,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
  * One app as a single line of text: tap opens it, long-press opens its actions. No icon, ripple
  * or press highlight. At least [com.elvisgastelum.einklauncher.ui.theme.EInkSizes.MinTouchTarget] tall.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppRow(
     label: String,
@@ -30,11 +28,9 @@ fun AppRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-            // No interaction source and no indication: nothing animates on press.
-            .combinedClickable(
-                interactionSource = null,
-                indication = null,
+            .noMotionClickable(
                 role = Role.Button,
+                onLongClickLabel = if (onLongClick != null) "Actions" else null,
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
