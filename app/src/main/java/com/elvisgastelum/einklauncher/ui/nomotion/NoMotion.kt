@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalRippleConfiguration
@@ -76,3 +77,11 @@ fun Modifier.imeFinalAndNavigationBarsPadding(): Modifier = this.windowInsetsPad
         .union(WindowInsets.navigationBars)
         .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
 )
+
+/**
+ * Pads all sides by the system bars and the bottom by the IME's final inset, whichever is larger,
+ * for edge-to-edge screens; the keyboard counts only at its end state, never frame by frame.
+ */
+@Composable
+fun Modifier.systemBarsAndImeFinalPadding(): Modifier =
+    this.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.imeAnimationTarget))
