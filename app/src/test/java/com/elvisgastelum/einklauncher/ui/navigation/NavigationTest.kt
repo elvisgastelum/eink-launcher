@@ -3,6 +3,7 @@ package com.elvisgastelum.einklauncher.ui.navigation
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -25,6 +27,7 @@ import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
@@ -298,5 +301,36 @@ class NavigationTest {
         assertEquals(2, swaps)
         assertFalse(navigator.back())
         assertEquals(2, swaps)
+    }
+
+    @Test
+    fun searchQueryClearsAfterHome() {
+        show()
+        swipeUpOnHome()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("abc")
+        settle()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc"))
+
+        compose.runOnIdle { navigator.goHome() }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+
+        swipeUpOnHome()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc").not())
+    }
+
+    @Test
+    fun searchQueryClearsAfterBack() {
+        show()
+        swipeUpOnHome()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("abc")
+        settle()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc"))
+
+        pressBack()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+
+        swipeUpOnHome()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc").not())
     }
 }

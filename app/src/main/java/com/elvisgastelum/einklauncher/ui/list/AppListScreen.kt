@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -28,6 +31,10 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
+import com.elvisgastelum.einklauncher.ui.search.EnterAction
+import com.elvisgastelum.einklauncher.ui.search.NO_APPS_MATCH_TEXT
+import com.elvisgastelum.einklauncher.ui.search.SearchField
+import com.elvisgastelum.einklauncher.ui.search.searchApps
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Test tag of the app list root. */
@@ -51,12 +58,14 @@ private const val PAGE_SLOT = "page"
 private const val INDICATOR_SLOT = "indicator"
 
 /**
- * The paged A-Z list: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
+ * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
  * paging options (`invertTapZones`). Only the rows that fit the screen are composed, followed by a
  * "Settings" row that always ends the last page. Pages turn instantly by a swipe (up or left for next,
  * down or right for previous) or by the right-edge tap zones; [onPageFlip] is called once per real
  * page change (the refresh controller counts it), never when nothing changed. Nothing scrolls or
- * animates. Back and Home are handled by navigation.
+ * animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0; Enter
+ * launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears the
+ * query and returns to the unfiltered first page. Back and Home are handled by navigation.
  */
 @Composable
 fun AppListScreen(
@@ -69,15 +78,18 @@ fun AppListScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val search = remember(query, apps) { searchApps(query, apps) }
+    val shown = search.apps
     // Last measured rows per page (0 = not measured yet); drives the persisted clamp below.
     val measuredRowsState = remember { mutableIntStateOf(0) }
     val measuredRows = measuredRowsState.intValue
     // Latest measured rows and page count, read by flip() so it never acts on a stale composition.
     val latest = remember { intArrayOf(0, 1) }
 
-    LaunchedEffect(measuredRows, apps.size) {
-        if (measuredRows > 0 && apps.isNotEmpty()) {
-            page = Paging.recomputePage(page, measuredRows, apps.size)
+    LaunchedEffect(measuredRows, shown.size) {
+        if (measuredRows > 0 && shown.isNotEmpty()) {
+            page = Paging.recomputePage(page, measuredRows, shown.size)
         }
     }
 
@@ -93,6 +105,15 @@ fun AppListScreen(
     val next = { flip(1) }
     val previous = { flip(-1) }
 
+    // Launching clears the search so the launcher returns to the unfiltered first page.
+    fun launch(app: AppEntry) {
+        if (query.isNotEmpty()) {
+            query = ""
+            page = 0
+        }
+        onLaunch(app)
+    }
+
     Column(
         modifier
             .fillMaxSize()
@@ -100,6 +121,23 @@ fun AppListScreen(
             .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {
+        SearchField(
+            query = query,
+            onQueryChange = { text ->
+                if (text != query) {
+                    query = text
+                    page = 0
+                }
+            },
+            onGo = {
+                when (val action = search.enter) {
+                    is EnterAction.Launch -> launch(action.app)
+                    EnterAction.OpenSettings -> onOpenSettings()
+                    EnterAction.None -> Unit
+                }
+            },
+        )
+        Spacer(Modifier.height(EInkTheme.spacing.S))
         SubcomposeLayout(
             Modifier
                 .weight(1f)
@@ -116,7 +154,7 @@ fun AppListScreen(
 
             val pageHeight = (height - indicatorHeight).coerceAtLeast(0)
             val rows = Paging.rowsPerPage(pageHeight, rowHeight)
-            val pageCount = Paging.pageCount(apps.size, rows)
+            val pageCount = Paging.pageCount(shown.size, rows)
             val currentPage = Paging.clampPage(page, pageCount)
             latest[1] = pageCount
             if (latest[0] != rows) {
@@ -132,8 +170,9 @@ fun AppListScreen(
                         .onPageSwipe(onNext = next, onPrevious = previous),
                 ) {
                     PageRows(
-                        entries = Paging.pageEntries(apps, currentPage, rows),
-                        onLaunch = onLaunch,
+                        entries = Paging.pageEntries(shown, currentPage, rows),
+                        showNoMatch = query.isNotBlank() && shown.isEmpty(),
+                        onLaunch = { launch(it) },
                         onLongPress = onLongPress,
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier
@@ -192,12 +231,20 @@ private fun IndicatorText(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PageRows(
     entries: List<PageEntry<AppEntry>>,
+    showNoMatch: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
+        if (showNoMatch) {
+            Text(
+                text = NO_APPS_MATCH_TEXT,
+                style = EInkTheme.typography.body,
+                color = EInkTheme.colors.content,
+            )
+        }
         entries.forEach { entry ->
             when (entry) {
                 is PageEntry.App -> AppRow(

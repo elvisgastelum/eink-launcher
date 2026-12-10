@@ -202,12 +202,30 @@ class AppListPagingTest {
 
     @Test
     fun lastPageEndsWithSettingsRow() {
-        show()
+        var current by mutableStateOf(apps())
+        compose.setContent { EInkTheme { list(current, LauncherSettings()) } }
+        settle()
+        // Size the list so the last page holds apps and Settings, whatever rows fit above the search field.
+        val rows = rowsOnFirstPage()
+        current = apps(2 * rows - 1)
+        settle()
         goToLastPage()
         compose.onNodeWithText("Settings").performClick()
         settle()
         assertEquals(1, settingsOpened)
-        assertTrue(exists("App 39"))
+        assertTrue(exists(app(2 * rows - 2).label))
+    }
+
+    @Test
+    fun launchingWithoutQueryKeepsPage() {
+        show()
+        tapBottom()
+        val label = "App %02d".format(rowsOnFirstPage())
+        compose.onNodeWithText(label).performClick()
+        settle()
+        assertEquals(1, launched.size)
+        assertTrue(indicator().startsWith("2 / "))
+        assertEquals(1, flips)
     }
 
     @Test
