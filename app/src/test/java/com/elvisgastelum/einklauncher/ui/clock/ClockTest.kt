@@ -178,6 +178,20 @@ class ClockTest {
     }
 
     @Test
+    fun receiverListensForEveryClockChange() {
+        show()
+        val filter = shadowOf(RuntimeEnvironment.getApplication()).registeredReceivers
+            .single { it.intentFilter.hasAction(Intent.ACTION_TIME_TICK) }.intentFilter
+        listOf(
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_LOCALE_CHANGED,
+        ).forEach { assertTrue(it, filter.hasAction(it)) }
+    }
+
+    /** Covers configuration-driven reformatting: the clock reads the locale from LocalConfiguration. */
+    @Test
     fun localeChangeReformats() {
         var locale by mutableStateOf(Locale.US)
         compose.setContent {
@@ -190,7 +204,7 @@ class ClockTest {
         }
         compose.waitForIdle()
         locale = Locale.GERMANY
-        broadcast(Intent.ACTION_LOCALE_CHANGED)
+        compose.waitForIdle()
         val text = compose.onNodeWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNode()
             .config[SemanticsProperties.Text].joinToString("")
         assertTrue(text, text.contains("Dezember"))
