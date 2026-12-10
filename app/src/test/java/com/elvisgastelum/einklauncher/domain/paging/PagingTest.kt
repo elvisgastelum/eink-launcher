@@ -66,21 +66,22 @@ class PagingTest {
     fun heightShrinkKeepsPageInRange() {
         val appCount = 40
 
-        // Shrinking: page 3 at 10 rows starts at item 30; at 4 rows that item sits on page 7.
-        val shrunk = Paging.recomputePage(3, 10, 4, appCount)
-        assertEquals(7, shrunk)
+        // Shrinking adds pages, so the current page is still in range and stays.
+        val shrunk = Paging.recomputePage(3, 4, appCount)
+        assertEquals(3, shrunk)
         assertTrue(shrunk < Paging.pageCount(appCount, 4))
 
-        // Growing: page 10 at 4 rows starts at item 40; at 20 rows that item sits on page 2.
-        val grown = Paging.recomputePage(10, 4, 20, appCount)
-        assertEquals(2, grown)
-        assertTrue(grown < Paging.pageCount(appCount, 20))
-
-        // A stale page past the new end is clamped to the last page.
-        assertEquals(2, Paging.recomputePage(50, 4, 20, appCount))
+        // Growing removes pages: a page past the new end is clamped to the last page.
+        assertEquals(2, Paging.recomputePage(10, 20, appCount))
 
         assertEquals(2, Paging.clampPage(99, 3))
         assertEquals(0, Paging.clampPage(-1, 3))
+    }
+
+    @Test
+    fun openingAndClosingTheKeyboardKeepsTheCurrentPage() {
+        val keyboardOpen = Paging.recomputePage(1, 4, 40)
+        assertEquals(1, Paging.recomputePage(keyboardOpen, 10, 40))
     }
 
     @Test
