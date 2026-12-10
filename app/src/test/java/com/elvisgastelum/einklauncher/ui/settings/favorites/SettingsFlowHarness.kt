@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -139,14 +140,15 @@ internal class SettingsFlowHarness(
         settle()
     }
 
-    fun swipeUpOnHome() {
-        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
+    /** Opens the list from home with the default right-to-left swipe. */
+    fun openListFromHome() {
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeLeft() }
         settle()
     }
 
-    /** Home, swipe up to the list, the Settings row, then the named settings row. */
+    /** Home, swipe right to left to the list, the Settings row, then the named settings row. */
     fun openSettingsScreen(row: String) {
-        swipeUpOnHome()
+        openListFromHome()
         // The list pages by swipe; the Settings row ends its last page.
         var guard = 0
         while (!existsClickable("Settings") && guard++ < 10) {

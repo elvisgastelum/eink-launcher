@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import com.elvisgastelum.einklauncher.R
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.SettingsDisabledRow
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
@@ -83,6 +84,7 @@ fun PermissionExplanationScreen(
         modifier
             .fillMaxSize()
             .testTag(PERMISSION_EXPLANATION_TAG)
+            .launcherGestures()
             .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {

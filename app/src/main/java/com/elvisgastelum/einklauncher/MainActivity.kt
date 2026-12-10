@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
                             // A failed launch leaves the launcher as it is; launch never throws.
                             onLaunch = { launcher.launch(this@MainActivity, it) },
                             onRefreshEvent = { refresh.onScreenChange(it) },
+                            onFlash = refresh::requestFlash,
                         )
                         RefreshFlashOverlay(flashRequest = flashRequest, background = EInkTheme.colors.background)
                     }

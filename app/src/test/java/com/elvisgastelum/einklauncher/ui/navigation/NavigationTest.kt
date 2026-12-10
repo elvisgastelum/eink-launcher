@@ -2,9 +2,14 @@ package com.elvisgastelum.einklauncher.ui.navigation
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -14,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,11 +29,14 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -61,6 +71,8 @@ class NavigationTest {
     private lateinit var repository: SettingsRepository
 
     private var swaps = 0
+    private var flashes = 0
+    private var currentSettings: LauncherSettings? by mutableStateOf(null)
     private val launched = mutableListOf<AppEntry>()
     private val events = mutableListOf<RefreshEvent>()
     private lateinit var navigator: LauncherNavigator
@@ -90,16 +102,18 @@ class NavigationTest {
         favorites: List<AppKey> = listOf(key("a"), key("b")),
         nav: LauncherNavigator = navigator,
     ) {
+        currentSettings = settings
         compose.setContent {
             EInkTheme {
                 LauncherNavHost(
                     navigator = nav,
-                    settings = settings,
+                    settings = currentSettings,
                     apps = apps,
                     favorites = favorites,
                     repository = repository,
                     onLaunch = { launched += it },
                     onRefreshEvent = { events += it },
+                    onFlash = { flashes++ },
                 )
             }
         }
@@ -117,10 +131,34 @@ class NavigationTest {
         settle()
     }
 
-    private fun swipeUpOnHome() {
+    /** Opens the list from home with the default right-to-left binding. */
+    private fun openListFromHome() = swipeLeftOn(HOME_SCREEN_TAG)
+
+    private fun swipeUpOnHomeToOpenList() {
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
         settle()
     }
+
+    private fun swipeLeftOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { swipeLeft() }
+        settle()
+    }
+
+    private fun swipeRightOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { swipeRight() }
+        settle()
+    }
+
+    private fun doubleTapOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { doubleClick(Offset(5f, centerY)) }
+        settle()
+    }
+
+    private fun withBinding(binding: ActionBinding, action: LauncherAction) =
+        LauncherSettings(
+            firstRunDone = true,
+            actionBindings = LauncherSettings().actionBindings + (binding to action),
+        )
 
     private fun tagExists(tag: String) =
         compose.onAllNodesWithTagCount(tag) > 0
@@ -149,7 +187,7 @@ class NavigationTest {
         // callbacks. The clock reports CLOCK_MINUTE only when its displayed minute changes, which
         // never happens during this test, so the host must not emit anything by itself.
         show()
-        swipeUpOnHome()
+        openListFromHome()
         pressBack()
         assertEquals(2, swaps)
         assertTrue(events.isEmpty())
@@ -175,16 +213,109 @@ class NavigationTest {
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertEquals(0, swaps)
 
-        swipeUpOnHome()
+        swipeUpOnHomeToOpenList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(HOME_SCREEN_TAG))
         assertEquals(1, swaps)
     }
 
     @Test
+    fun defaultDoubleTapOnHomeFlashesOnce() {
+        show()
+        doubleTapOn(HOME_SCREEN_TAG)
+        assertEquals(1, flashes)
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun defaultLeftToRightOnHomeOpensListWithSearchFocused() {
+        show()
+        swipeRightOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        assertTrue(navigator.focusSearch.value)
+    }
+
+    @Test
+    fun defaultRightToLeftOnHomeOpensListWithoutSearchFocus() {
+        show()
+        swipeLeftOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(navigator.focusSearch.value)
+    }
+
+    @Test
+    fun changedBindingAppliesWithoutRestart() {
+        show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.Settings) }
+        settle()
+        doubleTapOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(0, flashes)
+    }
+
+    @Test
+    fun settingsScreenRunsBindings() {
+        show()
+        navigator.openSettings()
+        settle()
+        doubleTapOn(SETTINGS_SCREEN_TAG)
+        assertEquals(1, flashes)
+        swipeLeftOn(SETTINGS_SCREEN_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun systemActionWithServiceOffOpensPermissionPage() {
+        show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen) }
+        settle()
+        doubleTapOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { currentSettings = LauncherSettings(firstRunDone = true) }
+        settle()
+        doubleTapOn(PERMISSION_EXPLANATION_TAG)
+        assertEquals(1, flashes)
+
+        pressBack()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
+    }
+
+    @Test
+    fun firstRunDoubleTapFlashesAndSwipesDoNothing() {
+        show(settings = LauncherSettings(firstRunDone = false, actionBindings = mapOf(ActionBinding.DOUBLE_TAP to LauncherAction.DoNothing)))
+        doubleTapOn(FIRST_RUN_SCREEN_TAG)
+        assertEquals(1, flashes)
+
+        swipeRightOn(FIRST_RUN_SCREEN_TAG)
+        swipeLeftOn(FIRST_RUN_SCREEN_TAG)
+        compose.onNodeWithTag(FIRST_RUN_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(Destination.HOME, navigator.destination.value)
+        assertEquals(1, flashes)
+    }
+
+    @Test
+    fun backFromSettingsReturnsToTheOpener() {
+        show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.Settings) }
+        settle()
+        doubleTapOn(HOME_SCREEN_TAG)
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+
+        swipeLeftOn(HOME_SCREEN_TAG)
+        compose.runOnIdle { navigator.openSettings() }
+        settle()
+        pressBack()
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
     fun backFromListReturnsHomeAndBackAtHomeStays() {
         show()
-        swipeUpOnHome()
+        openListFromHome()
         pressBack()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(APP_LIST_SCREEN_TAG))
@@ -201,12 +332,12 @@ class NavigationTest {
     @Test
     fun goHomeReturnsFromListAndFromSettings() {
         show()
-        swipeUpOnHome()
+        openListFromHome()
         compose.runOnIdle { navigator.goHome() }
         settle()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
 
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithText("Settings").performClick()
         settle()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
@@ -226,7 +357,7 @@ class NavigationTest {
     @Test
     fun settingsRowOpensSettingsAndBackReturnsToList() {
         show()
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithText("Settings").performClick()
         settle()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
@@ -306,7 +437,7 @@ class NavigationTest {
     @Test
     fun searchQueryClearsAfterHome() {
         show()
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("abc")
         settle()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc"))
@@ -315,14 +446,14 @@ class NavigationTest {
         settle()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
 
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc").not())
     }
 
     @Test
     fun searchQueryClearsAfterBack() {
         show()
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("abc")
         settle()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc"))
@@ -330,7 +461,7 @@ class NavigationTest {
         pressBack()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
 
-        swipeUpOnHome()
+        openListFromHome()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc").not())
     }
 }
