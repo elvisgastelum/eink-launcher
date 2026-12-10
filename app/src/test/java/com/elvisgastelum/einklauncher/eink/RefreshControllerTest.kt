@@ -66,6 +66,24 @@ class RefreshControllerTest {
         assertTrue(controller.onScreenChange(RefreshEvent.PAGE_FLIP))
     }
 
+    @Test
+    fun requestFlashWithAutomaticFlashOffCallsHookOnce() {
+        controller.requestFlash()
+        assertEquals(1, hook.calls)
+        assertEquals(1L, controller.flashRequests.value)
+        assertEquals(0, controller.changeCount)
+    }
+
+    @Test
+    fun requestFlashWithAutomaticFlashOnCallsHookOnceAndKeepsCount() {
+        controller.configure(enabled = true, flashEveryN = 3)
+        assertFalse(controller.onScreenChange(RefreshEvent.PAGE_FLIP))
+        controller.requestFlash()
+        assertEquals(1, hook.calls)
+        assertEquals(1L, controller.flashRequests.value)
+        assertEquals(1, controller.changeCount)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun configureRejectsZero() {
         controller.configure(enabled = true, flashEveryN = 0)
