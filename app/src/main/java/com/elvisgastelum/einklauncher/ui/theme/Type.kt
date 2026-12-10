@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 
 /** Text roles. Font sizes and line heights are multiples of 4 sp. */
 @Immutable
@@ -26,7 +28,7 @@ private fun scaleFor(size: TextSize): Scale = when (size) {
 }
 
 /** Builds the type scale for [typeface] at [size]. */
-fun einkTypography(typeface: AppTypeface, size: TextSize): EInkTypography {
+fun einkTypography(typeface: LauncherTypeface, size: TextSize): EInkTypography {
     val s = scaleFor(size)
     val family = typeface.fontFamily
     return EInkTypography(
