@@ -41,12 +41,9 @@ object Paging {
         }
     }
 
-    /** Page that contains the first item of the current page after the row count changes, clamped to range. */
-    fun recomputePage(currentPage: Int, oldRowsPerPage: Int, newRowsPerPage: Int, appCount: Int): Int {
-        val firstItem = maxOf(currentPage, 0).toLong() * maxOf(oldRowsPerPage, 1)
-        val newPage = (firstItem / maxOf(newRowsPerPage, 1)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return clampPage(newPage, pageCount(appCount, newRowsPerPage))
-    }
+    /** The current page after the row count changes, clamped to the new range. */
+    fun recomputePage(currentPage: Int, newRowsPerPage: Int, appCount: Int): Int =
+        clampPage(currentPage, pageCount(appCount, newRowsPerPage))
 
     /** Human-readable page indicator, e.g. "2 / 7". */
     fun indicatorText(currentPage: Int, pageCount: Int): String = "${currentPage + 1} / $pageCount"
