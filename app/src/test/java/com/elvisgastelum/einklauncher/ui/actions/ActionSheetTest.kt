@@ -175,11 +175,11 @@ class ActionSheetTest {
 
     @Test
     fun fullFavoritesShowsMessageAndStaysOpen() {
-        runBlocking { (1..8).forEach { repository.addFavorite(AppKey("com.example.f$it/.Main", 0)) } }
+        runBlocking { (1..24).forEach { repository.addFavorite(AppKey("com.example.f$it/.Main", 0)) } }
         show()
         click("Add to favorites")
-        awaitValue { exists("Favorites are full (8). Remove one first.") }
-        assertEquals(8, favorites().size)
+        awaitValue { exists("Favorites are full (24). Remove one first.") }
+        assertEquals(24, favorites().size)
         assertFalse(userKey in favorites())
         assertEquals(0, dismissed)
     }

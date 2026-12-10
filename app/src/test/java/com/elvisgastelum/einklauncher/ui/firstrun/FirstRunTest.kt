@@ -165,7 +165,7 @@ class FirstRunTest {
     }
 
     private fun assertFavoritesStep() {
-        compose.onNodeWithText("Pick up to 8 favorites").assertIsDisplayed()
+        compose.onNodeWithText("Pick up to 24 favorites").assertIsDisplayed()
     }
 
     @Test
@@ -233,12 +233,12 @@ class FirstRunTest {
     fun tappingAppsTogglesFavoriteAndLabelMark() {
         show()
         click("Skip")
-        compose.onNodeWithText("0 of 8 selected").assertIsDisplayed()
+        compose.onNodeWithText("0 of 24 selected").assertIsDisplayed()
         click("App a")
         awaitFavorites(1)
         assertEquals(listOf(key("a")), favorites())
         compose.onNodeWithText("✓ App a").assertIsDisplayed()
-        compose.onNodeWithText("1 of 8 selected").assertIsDisplayed()
+        compose.onNodeWithText("1 of 24 selected").assertIsDisplayed()
         click("✓ App a")
         awaitFavorites(0)
         assertEquals(emptyList<AppKey>(), favorites())
@@ -247,19 +247,19 @@ class FirstRunTest {
     }
 
     @Test
-    fun ninthFavoriteIsRejectedWithLimitMessage() {
-        val apps = ('a'..'i').map { app(it.toString()) }
-        show(apps) { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 1200.dp)) { screen() } }
+    fun twentyFifthFavoriteIsRejectedWithLimitMessage() {
+        val apps = (1..25).map { app("n%02d".format(it)) }
+        show(apps) { screen -> Box(Modifier.requiredSize(width = 360.dp, height = 3600.dp)) { screen() } }
         click("Skip")
-        apps.take(8).forEachIndexed { i, a ->
+        apps.take(24).forEachIndexed { i, a ->
             click(a.label)
             awaitFavorites(i + 1)
         }
-        click("App i")
-        awaitText("You can pick up to 8 favorites.")
-        assertEquals(('a'..'h').map { key(it.toString()) }, favorites())
-        compose.onNodeWithText("You can pick up to 8 favorites.").assertExists()
-        compose.onNodeWithText("App i").assertExists()
+        click("App n25")
+        awaitText("You can pick up to 24 favorites.")
+        assertEquals((1..24).map { key("n%02d".format(it)) }, favorites())
+        compose.onNodeWithText("You can pick up to 24 favorites.").assertExists()
+        compose.onNodeWithText("App n25").assertExists()
     }
 
     @Test
@@ -325,7 +325,7 @@ class FirstRunTest {
         click("Skip")
         assertFavoritesStep()
         pressBack()
-        compose.onNodeWithText("Pick up to 8 favorites").assertDoesNotExist()
+        compose.onNodeWithText("Pick up to 24 favorites").assertDoesNotExist()
         compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed()
         assertEquals(0, done)
     }

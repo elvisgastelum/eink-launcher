@@ -74,7 +74,6 @@ data class LauncherSettings(
     val typeface: LauncherTypeface = LauncherTypeface.DEFAULT,
     val clockFormat: ClockFormat = ClockFormat.DEFAULT,
     val showDate: Boolean = true,
-    val invertTapZones: Boolean = false,
     val refreshFlash: Boolean = false,
     /** Explicit user choice; null means "use the default for the current [theme]". */
     val flashEveryNFlipsOverride: Int? = null,

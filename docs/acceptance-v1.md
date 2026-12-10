@@ -27,12 +27,11 @@ To open Settings: swipe up on home to the all-apps list, go to its last page, an
 3. Typeface: tap the row until it reads "Typeface: Atkinson Hyperlegible". The whole value must show; at large text sizes it wraps onto a second line, which is fine.
 4. Clock: pick the format opposite to the phone's system setting. Use "Clock: 12 h" if the phone uses 24-hour, or "Clock: 24 h" if it uses 12-hour. This makes a reset to Automatic visible.
 5. Date: tap the row until it reads "Date: Off".
-6. Set "Invert tap zones: On".
-7. Set "Refresh flash: On".
-8. Flash every N: tap "-" twice. The row reads "Flash every N: 3" with no "(default)".
-9. Favorites: remove any other favorites first. Long-press A, B and C in turn and tap "Add to favorites". In Settings > "Favorites order", use "Move up" and "Move down" until the order is C, A, B.
-10. Hidden apps: long-press D and tap "Hide". Do not use A, B or C, because hiding removes an app from favorites.
-11. Open the all-apps list and check that the page indicator shows at least "1 / 2". If it shows "1 / 1", install more apps before you continue, otherwise the Tap zones, Refresh flash and Flash every N lines cannot be tested.
+6. Set "Refresh flash: On".
+7. Flash every N: tap "-" twice. The row reads "Flash every N: 3" with no "(default)".
+8. Favorites: remove any other favorites first. Long-press A, B and C in turn and tap "Add to favorites". In Settings > "Favorites order", use "Move up" and "Move down" until the order is C, A, B.
+9. Hidden apps: long-press D and tap "Hide". Do not use A, B or C, because hiding removes an app from favorites.
+10. Open the all-apps list and check that the page indicator shows at least "1 / 2". If it shows "1 / 1", install more apps before you continue, otherwise the Tap zones, Refresh flash and Flash every N lines cannot be tested.
 
 ### 2. Restart the app
 
@@ -57,7 +56,7 @@ Then fill in the "After reboot" column in the results table.
 | Typeface | Atkinson Hyperlegible | Settings row | The row reads "Typeface: Atkinson Hyperlegible" in full, with no "…" (it may wrap onto a second line) | ☐ Pass ☐ Fail | The row reads "Typeface: Atkinson Hyperlegible" in full, with no "…" (it may wrap onto a second line) | ☐ Pass ☐ Fail |
 | Clock | The opposite format chosen in step 1 | Settings row and home clock | The row shows the format chosen in step 1 (12 h or 24 h), and the home clock uses it, not the phone's format | ☐ Pass ☐ Fail | The row shows the format chosen in step 1 (12 h or 24 h), and the home clock uses it, not the phone's format | ☐ Pass ☐ Fail |
 | Date | Off | Settings row and home | "Date: Off"; no date line on home | ☐ Pass ☐ Fail | "Date: Off"; no date line on home | ☐ Pass ☐ Fail |
-| Tap zones | On | Settings row; all-apps list | "Invert tap zones: On"; in the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the next page | ☐ Pass ☐ Fail | "Invert tap zones: On"; in the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the next page | ☐ Pass ☐ Fail |
+| Tap zones | — | All-apps list | In the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the previous page; the lower half goes to the next page | ☐ Pass ☐ Fail | In the all-apps list, tapping the upper half of the narrow strip at the right edge goes to the previous page; the lower half goes to the next page | ☐ Pass ☐ Fail |
 | Refresh flash | On | Settings row; all-apps list | "Refresh flash: On"; while flipping pages, the text now and then disappears into an all-black screen for a split second | ☐ Pass ☐ Fail | "Refresh flash: On"; while flipping pages, the text now and then disappears into an all-black screen for a split second | ☐ Pass ☐ Fail |
 | Flash every N | 3 | Settings row; all-apps list | "Flash every N: 3"; after the first flash, exactly every 3rd page flip flashes | ☐ Pass ☐ Fail | "Flash every N: 3"; after the first flash, exactly every 3rd page flip flashes | ☐ Pass ☐ Fail |
 | Favorites order | C, A, B | Home and Settings > Favorites order | C, A, B in that order | ☐ Pass ☐ Fail | C, A, B in that order | ☐ Pass ☐ Fail |
