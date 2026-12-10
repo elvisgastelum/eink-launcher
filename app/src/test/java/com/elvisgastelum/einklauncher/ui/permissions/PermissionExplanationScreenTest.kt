@@ -29,9 +29,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PermissionExplanationScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -107,7 +109,7 @@ class PermissionExplanationScreenTest {
                 "shows how many notifications",
                 "Only which app posted a notification",
                 "Titles, text, senders, images",
-                "Open the menu (three dots)",
+                "Open Settings > Apps > E-ink Launcher.",
                 "Come back and turn the service on.",
             ),
             "Open notification access settings",
@@ -123,7 +125,7 @@ class PermissionExplanationScreenTest {
                 "open recent apps, lock the screen",
                 "Nothing. It only performs",
                 "What is on screen, what you type",
-                "Open the menu (three dots)",
+                "Open Settings > Apps > E-ink Launcher.",
                 "Come back and turn the service on.",
             ),
             "Open accessibility settings",
@@ -131,7 +133,7 @@ class PermissionExplanationScreenTest {
     }
 
     /** Pages to every section at the largest text size on a small screen; the body's last line must not be clipped. */
-    private fun assertEverySectionFits(service: OptInService) {
+    private fun assertEverySectionFits(service: OptInService, title: String, open: String) {
         compose.setContent {
             EInkTheme(textSize = TextSize.XL) {
                 PermissionExplanationScreen(service = service, onBack = { }, openSettings = { true })
@@ -140,6 +142,8 @@ class PermissionExplanationScreenTest {
         settle()
         val failures = mutableListOf<String>()
         HEADINGS.forEachIndexed { index, heading ->
+            compose.onNode(hasText(title)).assertIsDisplayed()
+            compose.onNode(clickable(open)).assertIsDisplayed()
             val container = compose.onNodeWithTag(PERMISSION_SECTION_TAG).fetchSemanticsNode()
             val root = compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).fetchSemanticsNode()
             val body = compose.onNode(
@@ -164,11 +168,19 @@ class PermissionExplanationScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun notificationSectionsFitAtLargestTextSize() = assertEverySectionFits(OptInService.NOTIFICATION_LISTENER)
+    fun notificationSectionsFitAtLargestTextSize() = assertEverySectionFits(
+        OptInService.NOTIFICATION_LISTENER,
+        "Notification access",
+        "Open notification access settings",
+    )
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun accessibilitySectionsFitAtLargestTextSize() = assertEverySectionFits(OptInService.ACCESSIBILITY)
+    fun accessibilitySectionsFitAtLargestTextSize() = assertEverySectionFits(
+        OptInService.ACCESSIBILITY,
+        "Accessibility service",
+        "Open accessibility settings",
+    )
 
     @Test
     fun openRowPassesTheMatchingService() {
