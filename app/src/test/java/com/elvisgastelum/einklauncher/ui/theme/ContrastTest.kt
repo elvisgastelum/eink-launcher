@@ -46,6 +46,17 @@ class ContrastTest {
     }
 
     @Test
+    fun everyTextRoleIsSolidBlackOrWhite() {
+        ThemeMode.entries.forEach { mode ->
+            val c = einkColors(mode)
+            assertTrue("$mode background must be Black or White", c.background == Color.Black || c.background == Color.White)
+            val opposite = if (c.background == Color.White) Color.Black else Color.White
+            assertEquals("$mode content", opposite, c.content)
+            assertEquals("$mode secondaryContent", opposite, c.secondaryContent)
+        }
+    }
+
+    @Test
     fun materialSchemeIsMonochromeWithBlackScrim() {
         ThemeMode.entries.forEach { mode ->
             val scheme = einkColors(mode).toMaterial(mode)

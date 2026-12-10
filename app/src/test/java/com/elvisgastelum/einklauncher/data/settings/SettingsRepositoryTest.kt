@@ -3,9 +3,15 @@ package com.elvisgastelum.einklauncher.data.settings
 import android.content.ComponentName
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -505,6 +511,134 @@ class SettingsRepositoryTest {
         assertEquals(ThemeMode.DEFAULT, ThemeMode.fromStorageId("bogus"))
         assertEquals(LauncherTypeface.DEFAULT, LauncherTypeface.fromStorageId("bogus"))
         assertEquals(ClockFormat.DEFAULT, ClockFormat.fromStorageId("bogus"))
+        assertEquals(AppRowLayout.DEFAULT, AppRowLayout.fromStorageId("bogus"))
+    }
+
+    @Test
+    fun newSettingsDefaults() = test {
+        val s = newRepo().current()
+        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, s.appRowLayout)
+        assertEquals("", s.footerNote)
+        assertEquals(true, s.showNotificationCount)
+        assertEquals(true, s.showNotificationBadges)
+        assertEquals(LauncherAction.RefreshScreen, s.action(ActionBinding.DOUBLE_TAP))
+        assertEquals(LauncherAction.AppList, s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
+        assertEquals(LauncherAction.Search, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
+        assertEquals(LauncherAction.AppList, s.action(ActionBinding.HOME_BUTTON))
+    }
+
+    @Test
+    fun newSettingsRoundTripAcrossRepositories() = test {
+        val file = File(tmp.root, "new-settings.preferences_pb")
+        val first = open(file)
+        with(first.repo) {
+            setAppRowLayout(AppRowLayout.CENTERED)
+            setFooterNote("Hello")
+            setShowNotificationCount(false)
+            setShowNotificationBadges(false)
+            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen)
+            setAction(ActionBinding.SWIPE_RIGHT_TO_LEFT, LauncherAction.OpenApp(key(1)))
+            setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.DoNothing)
+            setAction(ActionBinding.HOME_BUTTON, LauncherAction.Settings)
+        }
+        first.job.cancelAndJoin()
+
+        val second = open(file)
+        val s = second.repo.current()
+        assertEquals(AppRowLayout.CENTERED, s.appRowLayout)
+        assertEquals("Hello", s.footerNote)
+        assertEquals(false, s.showNotificationCount)
+        assertEquals(false, s.showNotificationBadges)
+        assertEquals(LauncherAction.LockScreen, s.action(ActionBinding.DOUBLE_TAP))
+        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
+        assertEquals(LauncherAction.DoNothing, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
+        assertEquals(LauncherAction.Settings, s.action(ActionBinding.HOME_BUTTON))
+
+        second.repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.RefreshScreen)
+        assertEquals(LauncherAction.RefreshScreen, second.repo.current().action(ActionBinding.DOUBLE_TAP))
+    }
+
+    @Test
+    fun footerNoteIsSingleLineAndEmptyClears() = test {
+        val repo = newRepo()
+        repo.setFooterNote("a\nb\r\nc d")
+        assertEquals("a b c d", repo.current().footerNote)
+        repo.setFooterNote("")
+        assertEquals("", repo.current().footerNote)
+    }
+
+    @Test
+    fun unknownStoredActionDecodesToBindingDefault() = test {
+        val file = File(tmp.root, "bogus-actions.preferences_pb")
+        val job = Job()
+        val store = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
+        store.edit {
+            it[stringPreferencesKey("action:double_tap")] = "bogus"
+            it[stringPreferencesKey("action:home_button")] = "open_app:broken"
+        }
+        job.cancelAndJoin()
+
+        val s = newRepo(file).current()
+        assertEquals(ActionBinding.DOUBLE_TAP.default, s.action(ActionBinding.DOUBLE_TAP))
+        assertEquals(ActionBinding.HOME_BUTTON.default, s.action(ActionBinding.HOME_BUTTON))
+    }
+
+    @Test
+    fun storeWrittenByCurrentBuildLoadsUnchanged() = test {
+        val file = File(tmp.root, "legacy.preferences_pb")
+        val favorites = (1..8).map { key(it) }
+        val hidden = setOf(key(20), key(21, serial = 10L))
+        val job = Job()
+        val store = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
+        store.edit {
+            it[stringPreferencesKey("text_size")] = "l"
+            it[stringPreferencesKey("theme")] = "dark"
+            it[stringPreferencesKey("typeface")] = "atkinson_hyperlegible"
+            it[stringPreferencesKey("clock_format")] = "24h"
+            it[booleanPreferencesKey("show_date")] = false
+            it[booleanPreferencesKey("invert_tap_zones")] = true
+            it[booleanPreferencesKey("refresh_flash")] = true
+            it[intPreferencesKey("flash_every_n_flips")] = 7
+            it[booleanPreferencesKey("first_run_done")] = true
+            it[stringPreferencesKey("favorites")] = favorites.joinToString("\n") { k -> k.serialized }
+            it[stringSetPreferencesKey("hidden_apps")] = hidden.mapTo(mutableSetOf()) { k -> k.serialized }
+            it[stringPreferencesKey("label:" + key(1).serialized)] = "One"
+            it[stringPreferencesKey("label:" + key(2, serial = 10L).serialized)] = "Two"
+        }
+        job.cancelAndJoin()
+
+        val repo = newRepo(file)
+        val s = repo.current()
+        assertEquals(TextSize.L, s.textSize)
+        assertEquals(ThemeMode.DARK, s.theme)
+        assertEquals(LauncherTypeface.ATKINSON_HYPERLEGIBLE, s.typeface)
+        assertEquals(ClockFormat.H24, s.clockFormat)
+        assertEquals(false, s.showDate)
+        assertEquals(true, s.invertTapZones)
+        assertEquals(true, s.refreshFlash)
+        assertEquals(7, s.flashEveryNFlips)
+        assertEquals(true, s.firstRunDone)
+        assertEquals(favorites, repo.favorites.first())
+        assertEquals(hidden, repo.hiddenApps.first())
+        assertEquals(mapOf(key(1) to "One", key(2, serial = 10L) to "Two"), repo.customLabels.first())
+        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, s.appRowLayout)
+        assertEquals("", s.footerNote)
+        assertEquals(true, s.showNotificationCount)
+        assertEquals(true, s.showNotificationBadges)
+        assertEquals(LauncherSettings.DEFAULT_ACTION_BINDINGS, s.actionBindings)
+    }
+
+    @Test
+    fun removeAppDataForPackageKeepsActionBindings() = test {
+        val repo = newRepo()
+        repo.addFavorite(key(1))
+        repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.OpenApp(key(1)))
+        repo.setAction(ActionBinding.HOME_BUTTON, LauncherAction.OpenApp(key(1)))
+        repo.removeAppDataForPackage("com.example.app1", 0L)
+        assertTrue(repo.favorites.first().isEmpty())
+        val s = repo.current()
+        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.DOUBLE_TAP))
+        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.HOME_BUTTON))
     }
 
     @Test

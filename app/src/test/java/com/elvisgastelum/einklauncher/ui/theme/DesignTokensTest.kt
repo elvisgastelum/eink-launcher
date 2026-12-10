@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.theme
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 import com.elvisgastelum.einklauncher.data.settings.TextSize
@@ -59,6 +60,44 @@ class DesignTokensTest {
         val bodies = TextSize.entries.map { einkTypography(LauncherTypeface.INTER, it).body.fontSize.value }
         assertEquals(listOf(TextSize.S, TextSize.M, TextSize.L, TextSize.XL), TextSize.entries)
         assertEquals(bodies.sorted().distinct(), bodies)
+    }
+
+    @Test
+    fun noTextRoleIsLighterThanNormalWeight() {
+        LauncherTypeface.entries.forEach { typeface ->
+            TextSize.entries.forEach { size ->
+                einkTypography(typeface, size).styles().forEach { (role, style) ->
+                    val weight = style.fontWeight?.weight
+                    assertTrue("$typeface.$size.$role must declare a font weight", weight != null)
+                    assertTrue("$typeface.$size.$role weight $weight is lighter than normal", weight!! >= FontWeight.Normal.weight)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun clockAndAppRowRolesExistForEveryTextSize() {
+        TextSize.entries.forEach { size ->
+            val typography = einkTypography(LauncherTypeface.INTER, size)
+            val styles = typography.styles()
+            assertTrue("$size must define clock", styles.containsKey("clock"))
+            assertTrue("$size must define appRow", styles.containsKey("appRow"))
+            val clock = typography.clock
+            val appRow = typography.appRow
+            assertEquals("$size clock weight", FontWeight.Bold, clock.fontWeight)
+            assertTrue("$size clock must be larger than appRow", clock.fontSize.value > appRow.fontSize.value)
+            assertTrue("$size appRow must be larger than body", appRow.fontSize.value > typography.body.fontSize.value)
+            assertEquals("$size appRow weight", FontWeight.Normal, appRow.fontWeight)
+        }
+    }
+
+    @Test
+    fun actionRoleIsBoldAndTracked() {
+        TextSize.entries.forEach { size ->
+            val action = einkTypography(LauncherTypeface.INTER, size).action
+            assertEquals("$size action weight", FontWeight.Bold, action.fontWeight)
+            assertTrue("$size action must have positive letter spacing", action.letterSpacing.value > 0f)
+        }
     }
 
     private companion object {

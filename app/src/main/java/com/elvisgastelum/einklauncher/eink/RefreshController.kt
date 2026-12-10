@@ -16,6 +16,7 @@ enum class RefreshEvent {
 /**
  * Counts screen changes and signals a full refresh every [flashEveryN] of them: it calls the
  * [epdHook] and bumps [flashRequests], which the overlay keys on. Does nothing while disabled.
+ * [requestFlash] asks for one on demand, enabled or not.
  */
 class RefreshController(private val epdHook: EpdHook = NoOpEpdHook) {
     var enabled: Boolean = false
@@ -27,7 +28,7 @@ class RefreshController(private val epdHook: EpdHook = NoOpEpdHook) {
 
     private val _flashRequests = MutableStateFlow(0L)
 
-    /** Incremented once per due flash; 0 means no flash yet. */
+    /** Incremented once per flash, automatic or requested via [requestFlash]; 0 means no flash yet. */
     val flashRequests: StateFlow<Long> = _flashRequests
 
     /** Disabling resets the pending change count. */
@@ -47,6 +48,20 @@ class RefreshController(private val epdHook: EpdHook = NoOpEpdHook) {
         if (!countChange()) return false
         epdHook.requestFullRefresh()
         return true
+    }
+
+    /**
+     * Requests one full refresh now, whether or not the automatic flash is enabled. Leaves
+     * [changeCount] untouched. The hook runs outside the lock.
+     */
+    fun requestFlash() {
+        bumpFlashRequests()
+        epdHook.requestFullRefresh()
+    }
+
+    @Synchronized
+    private fun bumpFlashRequests() {
+        _flashRequests.value++
     }
 
     @Synchronized
