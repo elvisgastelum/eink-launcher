@@ -39,8 +39,10 @@ class AndroidWifiWatcherTest {
     private fun registeredCallbacks() = shadowOf(connectivity).networkCallbacks
 
     /** Collects [WifiWatcher.updates] into [values] and returns the collecting job. */
-    private fun TestScope.collectInto(values: MutableList<WifiState?>): Job =
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { watcher.updates().collect { values += it } }
+    private fun TestScope.collectInto(values: MutableList<WifiState?>, includeName: Boolean = false): Job =
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            watcher.updates(includeName).collect { values += it }
+        }
 
     private fun callback(): ConnectivityManager.NetworkCallback = registeredCallbacks().single()
 
@@ -153,17 +155,26 @@ class AndroidWifiWatcherTest {
      * access.
      */
     @Test
-    fun theWatchAsksAndroidToIncludeTheWifiName() = runTest {
+    fun aWatchThatShowsTheNameAsksAndroidForIt() = runTest {
+        collectInto(mutableListOf(), includeName = true)
+        assertTrue(callbackFlags() and ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO != 0)
+    }
+
+    @Test
+    fun aWatchByDefaultDoesNotAskForTheName() = runTest {
         collectInto(mutableListOf())
+        assertEquals(0, callbackFlags() and ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO)
+    }
+
+    private fun callbackFlags(): Int {
         val field = ConnectivityManager.NetworkCallback::class.java.getDeclaredField("mFlags").apply { isAccessible = true }
-        val flags = field.getInt(callback())
-        assertTrue(flags and ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO != 0)
+        return field.getInt(callback())
     }
 
     @Test
     fun aWifiNetworksNameArrivesWithoutQuotes() = runTest {
         val values = mutableListOf<WifiState?>()
-        collectInto(values)
+        collectInto(values, includeName = true)
         val wifi = network(108)
 
         callback().onCapabilitiesChanged(wifi, wifiCapabilities("Home-5G"))
@@ -175,7 +186,7 @@ class AndroidWifiWatcherTest {
     @Test
     fun aHiddenWifiNameArrivesAsNoName() = runTest {
         val values = mutableListOf<WifiState?>()
-        collectInto(values)
+        collectInto(values, includeName = true)
         val wifi = network(109)
 
         callback().onCapabilitiesChanged(wifi, wifiCapabilities("<unknown ssid>"))

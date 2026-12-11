@@ -541,6 +541,70 @@ class LanSharingRouteTest {
         moveTo(Lifecycle.State.CREATED)
         moveTo(Lifecycle.State.RESUMED)
         assertEquals(1, dialog.requests.size)
+
+        dialogCoversTheScreen()
+        dialogAnswers()
+
+        // Access going off and coming back re-runs the effect: it still asks once per visit.
+        fake.access = false
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Allow access")
+        fake.access = true
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Start sharing")
+        assertEquals(1, dialog.requests.size)
+    }
+
+    @Test
+    fun startTappedBeforeTheDialogCoversTheScreenStartsNothing() {
+        waitingForLocation()
+        show()
+        tap("Start sharing")
+        assertEquals(0, fake.server.starts)
+        assertTrue(compose.onAllNodes(hasTestTag(LAN_PIN_TAG)).fetchSemanticsNodes().isEmpty())
+
+        dialogCoversTheScreen()
+        dialogAnswers()
+        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertShown("Start sharing")
+
+        fake.settle()
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun startWorksAgainAfterTheNextResumeEvenWithoutAnAnswer() {
+        waitingForLocation()
+        show()
+        dialogCoversTheScreen()
+        moveTo(Lifecycle.State.RESUMED)
+        fake.settle()
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun onlyTheReadyScreensWatchAsksForTheWifiName() {
+        show()
+        assertTrue(fake.wifi.watches.isNotEmpty())
+        assertTrue(fake.wifi.watches.all { it })
+        val before = fake.wifi.watches.size
+
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        val during = fake.wifi.watches.drop(before)
+        assertTrue(during.isNotEmpty())
+        assertTrue(during.none { it })
+
+        fake.settle()
+        tap("Stop sharing")
+        assertTrue(fake.wifi.watches.last())
+        assertShown("Home-5G")
     }
 
     @Test

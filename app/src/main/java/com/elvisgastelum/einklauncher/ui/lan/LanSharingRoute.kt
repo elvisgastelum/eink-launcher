@@ -93,8 +93,9 @@ const val LAN_BUTTON_SETTLE_MILLIS = 500L
  * - While sharing, the screen is kept awake, and the controller stops sharing when the Wi-Fi goes or changes.
  * - All files access is read again on every resume; without it the server is stopped and screen 21 shows.
  * - Once past screen 21, a visit asks once with Android's own dialog for the location access Android needs before it
- *   tells the launcher the Wi-Fi name, unless it is allowed or Android no longer asks. Start never waits for the
- *   answer; without the name, Ready shows "Connected".
+ *   tells the launcher the Wi-Fi name, unless it is allowed or Android no longer asks. Start is ignored only while
+ *   that dialog is open; without the name, Ready shows "Connected". Only this screen's watch asks Android for the
+ *   name, and only while not sharing.
  * [onBack] leaves the screen.
  */
 @Composable
@@ -112,12 +113,19 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // Whether Android gives the Wi-Fi name: read again on every resume (it may be allowed in Android's settings) and
     // after the dialog answers.
     var wifiNameAllowed by remember { mutableStateOf(deps.wifiNameAccess.granted()) }
+    // From the launch of Android's location dialog until its answer, Start is ignored: the dialog pauses the launcher,
+    // and that pause would stop sharing started under it. The next resume after a pause clears it too, so a lost answer
+    // never keeps Start off.
+    var wifiNameDialogOpen by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, controller) {
         var paused = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    // A resume after a pause ends Android's dialog, answered or not. The resume the observer gets when
+                    // it is added can come after the dialog was launched, so it must not count.
+                    if (paused) wifiNameDialogOpen = false
                     paused = false
                     hasAccess = latestDeps.hasAllFilesAccess()
                     wifiNameAllowed = latestDeps.wifiNameAccess.granted()
@@ -139,21 +147,26 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Android checks location access each time it reports the Wi-Fi but reports nothing new when access is allowed,
-    // so a watch started before that never gets the name: once it is allowed, a new watch starts. The value shown
-    // stays until the new watch reports, so the screen does not flicker.
-    val wifiUpdates = remember(controller, wifiNameAllowed) { controller.wifi.updates() }
-    val wifi by wifiUpdates.collectAsState(initial = remember(controller) { controller.wifi.current() })
     val server by controller.serverState.collectAsState()
+    val sharing = server is LanServerState.Running
+    // Android counts every Wi-Fi report that carries the name as a location access, so only this screen's watch asks
+    // for it, and only while not sharing: screen 23 shows no name. Android also checks location access each time it
+    // reports but reports nothing new when access is allowed, so a watch started before that never gets the name.
+    // Either change starts a new watch; the value shown stays until the new watch reports.
+    val readsName = !sharing
+    val wifiUpdates = remember(controller, wifiNameAllowed, readsName) {
+        controller.wifi.updates(includeName = readsName)
+    }
+    val wifi by wifiUpdates.collectAsState(initial = remember(controller) { controller.wifi.current() })
     val reason by controller.stopReason.collectAsState()
     val busy by controller.busy.collectAsState()
     // Null until read, so a renamed phone never shows the default name for a moment.
     val lanName by remember(deps) { deps.lanName }.collectAsState(initial = null)
     val state = lanScreenState(hasAccess, wifi, server, reason, busy, lanName?.let { it + LanName.SUFFIX })
-    val sharing = server is LanServerState.Running
 
     val activity = LocalActivity.current
     val askForWifiName = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        wifiNameDialogOpen = false
         val access = latestDeps.wifiNameAccess
         wifiNameAllowed = access.granted()
         // False once Android stops showing its dialog (refused twice, or "Don't ask again"). A dialog dismissed
@@ -161,13 +174,14 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         access.answered(askAgain = activity?.shouldShowRequestPermissionRationale(ACCESS_FINE_LOCATION) == true)
     }
     // Once per visit, and only past screen 21: the name shows only on Ready. The dialog pauses the launcher, which
-    // stops sharing, so never while sharing; nothing waits for the answer.
+    // stops sharing, so never while sharing; only Start waits, and only while the dialog is open.
     var askedForWifiName by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(hasAccess) {
         if (!hasAccess || askedForWifiName) return@LaunchedEffect
         if (controller.serverState.value is LanServerState.Running) return@LaunchedEffect
         if (!latestDeps.wifiNameAccess.shouldAsk()) return@LaunchedEffect
         askedForWifiName = true
+        wifiNameDialogOpen = true
         askForWifiName.launch(WIFI_NAME_PERMISSIONS)
     }
 
@@ -212,7 +226,7 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onBack = onBack,
             onAllowAccess = { accessUnavailable = !deps.openAllFilesAccess() },
             onStart = {
-                if (doubleTap.counts(deps.now())) {
+                if (!wifiNameDialogOpen && doubleTap.counts(deps.now())) {
                     // Read again: access may have been turned off since the last resume.
                     hasAccess = deps.hasAllFilesAccess()
                     if (hasAccess) controller.start()
