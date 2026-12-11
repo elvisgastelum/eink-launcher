@@ -131,9 +131,9 @@ Also, at "Text size: XL":
 | 5.1 | Have more favorites than fit on one home page (up to 24). Swipe up, then down, on home. | Up shows the next page of favorites, down the previous one. Dots on the right edge mark the current page. | ☐ Pass ☐ Fail |
 | 5.2 | Tap another dot. | Home jumps to that page. | ☐ Pass ☐ Fail |
 | 5.3 | Keep only as many favorites as fit on one page. | No dots are shown. | ☐ Pass ☐ Fail |
-| 5.4 | Open the all-apps list. Swipe up, then down. | The list pages the same way. On the right edge there is an A-Z letter index instead of dots. | ☐ Pass ☐ Fail |
-| 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". The current letter is larger and bold. | ☐ Pass ☐ Fail |
-| 5.6 | Tap a letter, then slide a finger along the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter. | ☐ Pass ☐ Fail |
+| 5.4 | Open the all-apps list. Swipe up, then down. | The list pages the same way. On the right edge there is an A-Z letter index instead of dots: a tight column of small bold letters that starts level with the first row, not spread over the whole height. | ☐ Pass ☐ Fail |
+| 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". Every letter is bold; the current letter is one step larger and heavier, and the spacing stays the same around it. | ☐ Pass ☐ Fail |
+| 5.6 | Tap a letter, then slide a finger along the letters. Then swipe up on the empty space below the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter, and Back does not open. The swipe below the letters turns to the next page. | ☐ Pass ☐ Fail |
 | 5.7 | Go to the last page of the list. | Its last row is "Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
 | 5.8 | Page through Settings, Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
 
@@ -150,7 +150,7 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.3 | On page 2 of the list, swipe down twice. | First page 1, then home. | ☐ Pass ☐ Fail |
 | 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
 | 6.5 | Open the all-apps list and tap the "Search apps" field. | The keyboard comes up. | ☐ Pass ☐ Fail |
-| 6.6 | Type a few letters. | The letter index is hidden; matching apps show, with dots if they need more than one page; with no match, "No apps match". | ☐ Pass ☐ Fail |
+| 6.6 | Type a few letters. Then type letters that match no app, such as "zzq", and then "settings". | The letter index is hidden; matching apps show, with dots in the right margin if they need more than one page. With "zzq", only "No apps match" shows, with no Settings row. With "settings", "No apps match" shows with the Settings row under it. The message and the row line up with each other: left aligned, or centred with "Layout: Centered". | ☐ Pass ☐ Fail |
 | 6.7 | With letters typed, swipe down on page 1 of the results. | Home opens. Opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
 | 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
 | 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |

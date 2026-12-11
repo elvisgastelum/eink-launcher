@@ -17,8 +17,11 @@ sealed interface EnterAction {
     data object None : EnterAction
 }
 
-/** The filtered [apps] in ranked order and the [enter] action for them. */
-data class AppSearchResult(val apps: List<AppEntry>, val enter: EnterAction)
+/**
+ * The filtered [apps] in ranked order and the [enter] action for them. [matchesSettings] is true when the query
+ * also matches the launcher's Settings entry (always false for a blank query).
+ */
+data class AppSearchResult(val apps: List<AppEntry>, val enter: EnterAction, val matchesSettings: Boolean = false)
 
 private const val SETTINGS_KEY = -1
 
@@ -41,5 +44,5 @@ fun searchApps(query: String, apps: List<AppEntry>): AppSearchResult {
             apps.getOrNull(target.key)?.let { EnterAction.Launch(it) } ?: EnterAction.None
         }
     }
-    return AppSearchResult(matched, enter)
+    return AppSearchResult(matched, enter, matchesSettings = results.any { it.item.isSettings })
 }

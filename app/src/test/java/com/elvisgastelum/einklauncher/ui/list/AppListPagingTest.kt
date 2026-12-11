@@ -35,7 +35,9 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.SemanticsMatcher
@@ -168,24 +170,29 @@ class AppListPagingTest {
         swipe(start, start + Offset(dxDp * density, 0f), durationMillis = 200)
     }
 
-    private fun tapLetterSlot(slot: Int, count: Int) {
-        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).performTouchInput {
-            click(Offset(width / 2f, (slot + 0.5f) * height / count))
-        }
+    private fun letterSlotCentre(letter: Char): Offset =
+        compose.onNodeWithContentDescription("Jump to letter $letter").fetchSemanticsNode().boundsInRoot.center
+
+    private fun tapLetterSlot(slot: Int) {
+        val centre = letterSlotCentre('A' + slot)
+        compose.onRoot().performTouchInput { click(centre) }
         settle()
     }
 
-    private fun boldIndexLetters(): List<Char> = ('A'..'H').filter { letter ->
-        compose.onAllNodes(
+    /** Font weight of each index letter shown (A..H), read from its drawn text. */
+    private fun indexLetterWeights(): Map<Char, FontWeight?> = ('A'..'H').mapNotNull { letter ->
+        val node = compose.onAllNodes(
             hasAnyAncestor(hasTestTag(APP_LIST_LETTER_INDEX_TAG)) and hasText(letter.toString()) and
                 SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
             useUnmergedTree = true,
-        ).fetchSemanticsNodes().any { node ->
-            val results = mutableListOf<TextLayoutResult>()
-            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-            results.firstOrNull()?.layoutInput?.style?.fontWeight == FontWeight.Bold
-        }
-    }
+        ).fetchSemanticsNodes().firstOrNull() ?: return@mapNotNull null
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        letter to results.firstOrNull()?.layoutInput?.style?.fontWeight
+    }.toMap()
+
+    private fun currentIndexLetters(): List<Char> =
+        indexLetterWeights().filterValues { it == FontWeight.Black }.keys.toList()
 
     @Test
     fun firstPageShowsOnlyItsOwnRows() {
@@ -414,7 +421,10 @@ class AppListPagingTest {
         val pattern = Regex("[A-H]x \\d\\d")
         compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
         assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
-        assertEquals(listOf('A'), boldIndexLetters())
+        assertEquals(listOf('A'), currentIndexLetters())
+        indexLetterWeights().filterKeys { it != 'A' }.forEach { (letter, weight) ->
+            assertEquals("letter $letter weight: expected Bold but was $weight", FontWeight.Bold, weight)
+        }
         val rows = shownLabels(pattern).size
         // Pick a letter whose first app sits mid-page, so the tapped letter differs from the page's first-row letter.
         val slot = ('A'..'H').indexOfFirst { letter ->
@@ -423,12 +433,12 @@ class AppListPagingTest {
         }
         assertTrue("fixture has a mid-page letter on a later page", slot >= 0)
         val tapped = 'A' + slot
-        tapLetterSlot(slot = slot, count = 8)
+        tapLetterSlot(slot = slot)
         val first = shownLabels(pattern).first()
         val expectedPage = all.indexOfFirst { it.label.startsWith(tapped) } / rows
         assertEquals(all[expectedPage * rows].label, first)
         assertEquals(1, flips)
-        assertEquals(listOf(tapped), boldIndexLetters())
+        assertEquals(listOf(tapped), currentIndexLetters())
         assertEquals(0, closes)
     }
 
@@ -438,10 +448,10 @@ class AppListPagingTest {
         show(all)
         val pattern = Regex("[A-H]x \\d\\d")
         val rows = shownLabels(pattern).size
-        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).performTouchInput {
-            val x = width / 2f
-            down(Offset(x, 0.5f * height / 8))
-            for (slot in 1..6) moveTo(Offset(x, (slot + 0.5f) * height / 8))
+        val centres = ('A'..'G').map { letterSlotCentre(it) }
+        compose.onRoot().performTouchInput {
+            down(centres.first())
+            centres.drop(1).forEach { moveTo(it) }
             up()
         }
         settle()
@@ -451,6 +461,53 @@ class AppListPagingTest {
         assertTrue(flips >= 1)
         val pages = listOf(0) + (0..6).map { all.indexOfFirst { a -> a.label.startsWith('A' + it) } / rows }
         assertEquals(pages.zipWithNext().count { (a, b) -> a != b }, flips)
+    }
+
+    @Test
+    fun indexIsATightColumnLevelWithTheFirstRow() {
+        show(lettered())
+        val slot = compose.onNodeWithContentDescription("Jump to letter A").fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText(shownLabels(Regex("[A-H]x \\d\\d")).first(), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals("A slot height: expected ${24 * density} but was ${slot.height}", 24 * density, slot.height, 1f)
+        assertEquals(
+            "A slot centre y ${slot.center.y} vs first row label centre y ${label.center.y}",
+            label.center.y,
+            slot.center.y,
+            1f,
+        )
+    }
+
+    @Test
+    fun searchPageDotsSitFourteenDpFromTheRightEdge() {
+        show()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
+        settle()
+        val screen = compose.onNodeWithTag(APP_LIST_SCREEN_TAG).fetchSemanticsNode().boundsInRoot
+        val dot = compose.onNodeWithTag("pageDot:0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "page dot centre x: expected ${screen.right - 14 * density} but was ${dot.center.x}",
+            screen.right - 14 * density,
+            dot.center.x,
+            1f,
+        )
+    }
+
+    @Test
+    fun tappingASearchPageDotTurnsToItsPage() {
+        show()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
+        settle()
+        // Learn the second page's first result by swiping, then return to the first page.
+        swipeNext()
+        val expected = shownLabels().first()
+        swipePage { swipeDown() }
+        val flipsBefore = flips
+        assertTrue("first page is shown again", exists("App 00"))
+        compose.onNodeWithTag("pageDot:1", useUnmergedTree = true).performClick()
+        settle()
+        assertEquals(expected, shownLabels().first())
+        assertEquals(flipsBefore + 1, flips)
     }
 
     @Test

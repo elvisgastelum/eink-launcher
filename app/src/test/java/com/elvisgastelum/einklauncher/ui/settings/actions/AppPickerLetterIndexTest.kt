@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -120,6 +122,43 @@ class AppPickerLetterIndexTest {
         show()
         compose.onNodeWithTag(APP_PICKER_LETTER_INDEX_TAG).assertIsDisplayed()
         assertFalse(tagExists("pageDots"))
+    }
+
+    @Test
+    fun indexIsATightBoldColumnLevelWithTheFirstRow() {
+        show()
+        val letters = compose.onAllNodes(
+            hasAnyAncestor(hasTestTag(APP_PICKER_LETTER_INDEX_TAG)) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().map { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            results.single().layoutInput.text.text to results.single().layoutInput.style.fontWeight
+        }
+        assertEquals("index letters", ('A'..'H').map { it.toString() }, letters.map { it.first })
+        letters.forEach { (letter, weight) ->
+            val expected = if (letter == "A") FontWeight.Black else FontWeight.Bold
+            assertEquals("letter $letter weight: expected $expected but was $weight", expected, weight)
+        }
+        val density = compose.density
+        val slotPx = with(density) { 24.dp.toPx() }
+        val slots = ('A'..'H').map {
+            compose.onNode(hasContentDescription("Jump to letter $it")).fetchSemanticsNode().boundsInRoot
+        }
+        slots.forEachIndexed { i, slot ->
+            assertEquals("slot ${'A' + i} height: expected $slotPx but was ${slot.height}", slotPx, slot.height, 1f)
+        }
+        val firstLabel = compose.onNode(
+            hasText(pageLabels().first()) and hasAnyAncestor(hasTestTag(SETTINGS_ROWS_TAG)) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            "first slot centre y ${slots.first().center.y} vs first app row label centre y ${firstLabel.center.y}",
+            firstLabel.center.y,
+            slots.first().center.y,
+            1f,
+        )
     }
 
     @Test
