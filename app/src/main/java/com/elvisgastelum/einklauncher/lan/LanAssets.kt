@@ -1,0 +1,396 @@
+package com.elvisgastelum.einklauncher.lan
+
+/**
+ * The extra CSS and browser script of the files page, kept as constants because the page's
+ * Content-Security-Policy names the SHA-256 of each one.
+ */
+internal object LanAssets {
+    /**
+     * CSS appended after the base style of the files page: toolbar buttons, the notice, row menus, the
+     * dialogs drawn over a dimmed list, and the drop target. Black and white only, no radius, no shadow.
+     */
+    const val FILES_STYLE = """
+.tools .btn{margin-top:0}
+.plain{background:none;color:#000;font-weight:700}
+#upload{margin:0}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+#upload-label:focus-within{outline:3px solid #000;outline-offset:3px}
+#upload-label[aria-disabled=true]{background:#ccc;color:#fff;cursor:default}
+.notice{margin-top:24px;border:4px solid #000;padding:16px 24px}
+.notice ul{margin:8px 0 0;padding:0;list-style:none}
+.notice li{font-weight:500}
+.files td.a{white-space:nowrap}
+.files td.a>*{vertical-align:middle}
+.files td.a>.dl{margin-right:24px}
+details.menu{display:inline-block;position:relative}
+details.menu summary{display:flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;font-weight:700;cursor:pointer;list-style:none}
+details.menu summary::-webkit-details-marker{display:none}
+.menu-list{position:absolute;right:0;top:100%;z-index:2;min-width:220px;border:4px solid #000;background:#fff;text-align:left}
+.menu-list a{display:block;padding:12px 20px;font-weight:700;text-decoration:none}
+.menu-list a:hover,.menu-list a:focus{text-decoration:underline}
+.dim,.dim a,.dim summary,.dim .plain,.dim .notice,.dim .trail a{color:#b3b3b3}
+.dim .filled{background:#b3b3b3;color:#fff}
+.dim .files td{border-bottom-color:#e6e6e6}
+.dim .notice{border-color:#b3b3b3}
+.dialog{position:fixed;top:120px;left:50%;transform:translateX(-50%);width:min(800px,calc(100% - 32px));max-height:calc(100vh - 160px);overflow:auto;border:6px solid #000;background:#fff;padding:40px 36px 36px;z-index:3}
+.dialog h2{margin:0;font-size:40px;line-height:48px;font-weight:800}
+.dialog .trail.small{margin:20px 0 0;font-size:28px;line-height:36px}
+.folders{margin:16px 0 0;padding:0;list-style:none}
+.folders li{padding:6px 0;font-size:28px;line-height:36px;font-weight:700}
+.folders a{text-decoration:none}
+.off{color:#b3b3b3}
+.field-label{display:block;margin:24px 0 8px;font-weight:700}
+.field{display:block;width:100%;margin:0;padding:4px 0;border:0;border-bottom:4px solid #000;border-radius:0;background:none;color:#000;font:inherit;font-size:28px;line-height:40px;font-weight:700;outline:none}
+.field[aria-invalid=true]{border-bottom:4px solid #000}
+.actions{display:flex;justify-content:flex-end;align-items:center;gap:36px;margin-top:32px}
+.actions .btn{margin-top:0}
+.dialog .msg{margin:16px 0 0}
+.dialog .hint{margin:12px 0 0}
+.drop{position:fixed;top:16px;right:16px;bottom:16px;left:16px;z-index:4;display:flex;align-items:center;justify-content:center;border:6px dashed #000;background:rgba(255,255,255,.92);padding:24px;font-size:40px;line-height:48px;font-weight:800;text-align:center}
+.drop[hidden]{display:none}
+@media (max-width:640px){.tools{flex-wrap:wrap}.dialog{top:24px;padding:24px 16px}.dialog h2{font-size:32px;line-height:40px}}
+"""
+
+    /**
+     * Sends picked or dropped files at once and only once, shows the free-space and folder messages
+     * before anything is sent, keeps the row menus and dialogs usable from the keyboard, and resets the
+     * page when it comes back from the back/forward cache.
+     */
+    const val FILES_SCRIPT = """
+(function () {
+  var form = document.getElementById("upload");
+  var input = document.getElementById("upload-files");
+  var label = document.getElementById("upload-label");
+  var text = document.getElementById("upload-text");
+  var msg = document.getElementById("upload-msg");
+  var drop = document.getElementById("drop");
+  var dialog = document.querySelector(".dialog");
+  var sending = false;
+  var idleText = text ? text.textContent : "";
+
+  // Same units and rounding as the server: 999 B, 1.2 MB, 340 KB.
+  function formatSize(bytes) {
+    if (bytes < 1000) return bytes + " B";
+    var units = ["KB", "MB", "GB", "TB"];
+    var value = bytes / 1000;
+    var i = 0;
+    while (value >= 999.5 && i < units.length - 1) {
+      value /= 1000;
+      i++;
+    }
+    return (value < 9.95 ? value.toFixed(1) : String(Math.round(value))) + " " + units[i];
+  }
+
+  function show(message) {
+    if (!msg) return;
+    msg.textContent = message;
+    msg.hidden = false;
+  }
+
+  function hideDrop() {
+    if (drop) drop.hidden = true;
+  }
+
+  // True when the files fit; otherwise says so and returns false.
+  function fits(files) {
+    var free = form.getAttribute("data-free");
+    if (free === null || free === "") return true;
+    var total = 0;
+    for (var i = 0; i < files.length; i++) total += files[i].size;
+    var room = Number(free);
+    if (total <= room) return true;
+    show("Nothing was uploaded. These files need " + formatSize(total) + "; the phone has " + formatSize(room) + " free.");
+    return false;
+  }
+
+  // Folders the drop skipped travel as "skipped" fields ahead of the file input, so the server reads them first.
+  function clearSkipped() {
+    var old = form.querySelectorAll("input[name=skipped]");
+    for (var i = 0; i < old.length; i++) form.removeChild(old[i]);
+  }
+
+  // While an upload is sending, the folder trail and the list cannot be clicked away from.
+  function setBusyPage(busy) {
+    var parts = document.querySelectorAll("#files nav.trail, #files .files");
+    for (var i = 0; i < parts.length; i++) {
+      if (busy) {
+        parts[i].setAttribute("inert", "");
+      } else {
+        parts[i].removeAttribute("inert");
+      }
+    }
+  }
+
+  function send(skippedNames) {
+    sending = true;
+    clearSkipped();
+    for (var i = 0; i < skippedNames.length; i++) {
+      var field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "skipped";
+      field.value = skippedNames[i];
+      form.insertBefore(field, form.firstChild);
+    }
+    text.textContent = "Uploading…";
+    label.setAttribute("aria-disabled", "true");
+    setBusyPage(true);
+    show("Uploading… keep this page open.");
+    form.submit();
+  }
+
+  function pick() {
+    if (sending || !input.files || input.files.length === 0) return;
+    if (!fits(input.files)) {
+      input.value = "";
+      return;
+    }
+    send([]);
+  }
+
+  function hasFiles(event) {
+    var types = event.dataTransfer && event.dataTransfer.types;
+    if (!types) return false;
+    for (var i = 0; i < types.length; i++) {
+      if (types[i] === "Files") return true;
+    }
+    return false;
+  }
+
+  function dropAllowed() {
+    return !sending && !document.querySelector(".dialog") && !!form && !!drop;
+  }
+
+  if (form && input && label && text && msg) {
+    input.addEventListener("change", pick);
+
+    // A drop is refused while an upload is sending or a dialog is open. The browser then never fires drop,
+    // so this says why while the file is dragged over the page.
+    // With a dialog open the page behind it is inert, so the dialog itself says it.
+    var refused = function () {
+      if (sending) {
+        show("Wait for the upload to finish.");
+        return;
+      }
+      var box = document.querySelector(".dialog");
+      if (!box) return;
+      var note = document.getElementById("drop-refused");
+      var fresh = !note;
+      if (fresh) {
+        note = document.createElement("p");
+        note.className = "msg";
+        note.id = "drop-refused";
+        note.setAttribute("role", "status");
+        box.appendChild(note);
+      }
+      var say = function () {
+        note.textContent = "Close this dialog to upload.";
+      };
+      // A status region announces changes made after it is on the page.
+      if (fresh) {
+        setTimeout(say, 100);
+      } else {
+        say();
+      }
+    };
+
+    // A dragged file is always ours to handle, so the browser never opens it and leaves the page.
+    var over = function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      var allowed = dropAllowed();
+      try {
+        event.dataTransfer.dropEffect = allowed ? "copy" : "none";
+      } catch (ignored) {}
+      if (allowed) {
+        drop.hidden = false;
+      } else if (event.type === "dragenter") {
+        refused();
+      }
+    };
+    document.addEventListener("dragenter", over);
+    document.addEventListener("dragover", over);
+    document.addEventListener("dragleave", function (event) {
+      if (!drop || drop.hidden) return;
+      var outside = event.clientX <= 0 || event.clientY <= 0 ||
+        event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
+      if (event.relatedTarget === null || outside) hideDrop();
+    });
+    document.addEventListener("drop", function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      hideDrop();
+      if (!dropAllowed()) {
+        refused();
+        return;
+      }
+      var data = event.dataTransfer;
+      var files = [];
+      var skipped = [];
+      var items = data.items;
+      if (items && items.length > 0 && items[0].webkitGetAsEntry) {
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].kind !== "file") continue;
+          var entry = items[i].webkitGetAsEntry();
+          if (entry && entry.isDirectory) {
+            skipped.push(entry.name);
+            continue;
+          }
+          var file = items[i].getAsFile();
+          if (file) files.push(file);
+        }
+      } else {
+        for (var j = 0; j < data.files.length; j++) files.push(data.files[j]);
+      }
+      if (files.length === 0) {
+        if (skipped.length > 0) show("Folders can't be uploaded. Open the folder and drop its files.");
+        return;
+      }
+      if (!fits(files)) return;
+      var placed = false;
+      try {
+        var transfer = new DataTransfer();
+        for (var k = 0; k < files.length; k++) transfer.items.add(files[k]);
+        input.files = transfer.files;
+        placed = true;
+      } catch (first) {
+        if (skipped.length === 0) {
+          try {
+            input.files = data.files;
+            placed = true;
+          } catch (second) {}
+        }
+      }
+      if (!placed || input.files.length === 0) {
+        show("Your browser can't upload dropped files here. Use Upload files.");
+        return;
+      }
+      send(skipped);
+    });
+  }
+
+  // Forms marked data-once go out a single time; the button goes off after the submit has started.
+  var onceForms = document.querySelectorAll("form[data-once]");
+  function submitButtons(each) {
+    for (var i = 0; i < onceForms.length; i++) {
+      var buttons = onceForms[i].querySelectorAll("button[type=submit]");
+      for (var j = 0; j < buttons.length; j++) each(buttons[j]);
+    }
+  }
+  var locked = false;
+  var cancelLink = dialog ? dialog.querySelector("a[data-cancel]") : null;
+
+  // A sent dialog form shows what it is doing and cannot be cancelled until the answer comes back.
+  function lockDialog() {
+    locked = true;
+    submitButtons(function (button) {
+      var busy = button.getAttribute("data-busy");
+      if (busy) {
+        if (button.getAttribute("data-idle") === null) button.setAttribute("data-idle", button.textContent);
+        button.textContent = busy;
+      }
+      button.disabled = true;
+    });
+    if (cancelLink && cancelLink.hasAttribute("href")) {
+      cancelLink.setAttribute("data-href", cancelLink.getAttribute("href"));
+      cancelLink.removeAttribute("href");
+      cancelLink.setAttribute("aria-disabled", "true");
+    }
+  }
+
+  function unlockDialog() {
+    locked = false;
+    submitButtons(function (button) {
+      var idle = button.getAttribute("data-idle");
+      if (idle !== null) button.textContent = idle;
+      button.disabled = false;
+    });
+    if (cancelLink && cancelLink.getAttribute("data-href") !== null) {
+      cancelLink.setAttribute("href", cancelLink.getAttribute("data-href"));
+      cancelLink.removeAttribute("data-href");
+      cancelLink.removeAttribute("aria-disabled");
+    }
+  }
+
+  Array.prototype.forEach.call(onceForms, function (once) {
+    once.addEventListener("submit", function (event) {
+      if (once.getAttribute("data-sent") === "1") {
+        event.preventDefault();
+        return;
+      }
+      once.setAttribute("data-sent", "1");
+      setTimeout(lockDialog, 0);
+    });
+  });
+
+  // Row menus: one open at a time, closed by a click elsewhere or Escape.
+  function openMenus() {
+    return document.querySelectorAll("details.menu[open]");
+  }
+  document.addEventListener("toggle", function (event) {
+    var opened = event.target;
+    if (!opened || !opened.open || !opened.classList || !opened.classList.contains("menu")) return;
+    var all = openMenus();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i] !== opened) all[i].removeAttribute("open");
+    }
+  }, true);
+  document.addEventListener("click", function (event) {
+    var all = openMenus();
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].contains(event.target)) all[i].removeAttribute("open");
+    }
+  });
+  // A menu closes when focus leaves it.
+  document.addEventListener("focusout", function (event) {
+    var target = event.target;
+    var menu = target && target.closest ? target.closest("details.menu") : null;
+    if (!menu || !menu.open) return;
+    var next = event.relatedTarget;
+    if (next && menu.contains(next)) return;
+    if (next) menu.removeAttribute("open");
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" && event.key !== "Esc") return;
+    if (locked) return;
+    var all = openMenus();
+    if (all.length > 0) {
+      var summary = all[0].querySelector("summary");
+      for (var i = 0; i < all.length; i++) all[i].removeAttribute("open");
+      if (summary) summary.focus();
+      return;
+    }
+    if (dialog && dialog.getAttribute("data-cancel")) {
+      window.location.href = dialog.getAttribute("data-cancel");
+    }
+  });
+
+  // Rename: select the name without its extension so typing keeps ".epub".
+  var base = document.querySelector("input[data-select-base]");
+  if (base) {
+    base.focus();
+    var dot = base.value.lastIndexOf(".");
+    if (dot > 0 && base.setSelectionRange) {
+      base.setSelectionRange(0, dot);
+    } else {
+      base.select();
+    }
+  }
+
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted) return;
+    sending = false;
+    if (text) text.textContent = idleText;
+    if (label) label.removeAttribute("aria-disabled");
+    if (input) input.value = "";
+    for (var i = 0; i < onceForms.length; i++) onceForms[i].removeAttribute("data-sent");
+    unlockDialog();
+    if (form) clearSkipped();
+    setBusyPage(false);
+    if (msg) msg.hidden = true;
+    var note = document.getElementById("drop-refused");
+    if (note) note.parentNode.removeChild(note);
+    hideDrop();
+  });
+})();
+"""
+}

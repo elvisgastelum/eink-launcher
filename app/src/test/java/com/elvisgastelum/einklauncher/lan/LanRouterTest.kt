@@ -287,9 +287,9 @@ class LanRouterTest {
         assertTrue(html.contains("""<a href="/?path=Books/Calibre">"""))
         assertTrue(html.contains("""<a class="dl" href="/download?path=Books/Dune.epub" aria-label="Download Dune.epub" download>Download</a>"""))
         assertTrue(html.contains("""href="/download?path=Books/Notes%20on%20reading.pdf""""))
-        assertFalse(html.contains("/download?path=Books/Calibre"))
+        // A folder has no Download link of its own: its .zip is in the ⋯ menu.
+        assertFalse(html.contains("aria-label=\"Download Calibre\""))
         assertTrue(html.contains("<title>Books · HiBreak storage</title>"))
-        assertFalse("No script on the files page", html.contains("<script"))
     }
 
     @Test
@@ -355,9 +355,9 @@ class LanRouterTest {
     }
 
     @Test
-    fun downloadOfAFolderOrAMissingFileIs404() {
+    fun downloadOfAMissingFileOrOfStorageItselfIs404() {
         val cookie = signIn()
-        assertEquals(404, get("/download?path=Books/Calibre", cookie = cookie).status)
+        // A folder downloads as a .zip (LanRouterWriteTest).
         assertEquals(404, get("/download?path=Books/Nope.epub", cookie = cookie).status)
         assertEquals(404, get("/download", cookie = cookie).status)
     }

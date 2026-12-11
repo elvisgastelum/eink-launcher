@@ -12,6 +12,7 @@ class LanAuthTest {
     private var now = 0L
     private val slept = mutableListOf<Long>()
     private val renewedPins = mutableListOf<String>()
+    private var lockouts = 0
 
     /** By default sleeping moves the fake clock, like a real wait would. */
     private fun auth(
@@ -25,6 +26,7 @@ class LanAuthTest {
             if (sleepMovesClock) now += nanos
         },
         onPinRenewed = { renewedPins += it },
+        onTooManyWrongPins = { lockouts++ },
     )
 
     @Test
@@ -134,6 +136,51 @@ class LanAuthTest {
         val auth = auth()
         val token = (auth.checkPin("482913") as PinCheck.Accepted).sessionToken
         auth.endAllSessions()
+        assertFalse(auth.isSignedIn(listOf(token)))
+    }
+
+    @Test
+    fun theThirdNewPinStopsEveryCheckInsteadAfterFifteenWrongPins() {
+        // Only two new PINs are ever made: SequenceRandom fails if a third is asked for.
+        val auth = auth(SequenceRandom(482913, 105726, 333333))
+        repeat(2) {
+            repeat(LanAuth.MAX_WRONG_PINS - 1) { assertTrue(auth.checkPin("000000") is PinCheck.Wrong) }
+            assertEquals(PinCheck.PinRenewed, auth.checkPin("000000"))
+        }
+        repeat(LanAuth.MAX_WRONG_PINS - 1) { assertTrue(auth.checkPin("000000") is PinCheck.Wrong) }
+        assertEquals(0, lockouts)
+        assertFalse(auth.isTooManyWrongPins)
+
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("000000"))
+
+        assertEquals(listOf("105726", "333333"), renewedPins)
+        assertEquals(1, lockouts)
+        assertTrue(auth.isTooManyWrongPins)
+        // Not even the right PIN is checked any more, and no further try waits for a turn.
+        val sleeps = slept.size
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("333333"))
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("000000"))
+        assertEquals(sleeps, slept.size)
+        assertEquals(1, lockouts)
+    }
+
+    @Test
+    fun aRightPinBetweenRoundsDoesNotResetTheCountOfNewPins() {
+        val auth = auth(SequenceRandom(482913, 105726, 333333))
+        repeat(LanAuth.MAX_WRONG_PINS) { auth.checkPin("000000") }
+        assertTrue(auth.checkPin("105726") is PinCheck.Accepted)
+        repeat(LanAuth.MAX_WRONG_PINS) { auth.checkPin("000000") }
+        assertTrue(auth.checkPin("333333") is PinCheck.Accepted)
+        repeat(LanAuth.MAX_WRONG_PINS - 1) { auth.checkPin("000000") }
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("000000"))
+    }
+
+    @Test
+    fun tooManyWrongPinsSignsEveryoneOut() {
+        val auth = auth(SequenceRandom(482913, 105726, 333333))
+        val token = (auth.checkPin("482913") as PinCheck.Accepted).sessionToken
+        repeat(LanAuth.MAX_WRONG_PINS * LanAuth.MAX_NEW_PINS) { auth.checkPin("000000") }
+        assertTrue(auth.isTooManyWrongPins)
         assertFalse(auth.isSignedIn(listOf(token)))
     }
 }

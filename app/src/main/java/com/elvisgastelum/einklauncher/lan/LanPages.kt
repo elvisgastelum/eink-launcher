@@ -10,21 +10,67 @@ import java.util.Base64
 import java.util.Locale
 import kotlin.math.roundToLong
 
+/** A message shown once at the top of the files page, such as the outcome of an upload. */
+data class Notice(val text: String, val details: List<String> = emptyList())
+
+/** A dialog drawn over the dimmed folder list (screens 27b and 27c). [error] says why a try was refused. */
+sealed interface Dialog {
+    val error: String?
+
+    /** New folder; [name] is what was typed. */
+    data class NewFolder(val name: String = "", override val error: String? = null) : Dialog
+
+    /** Rename [item], a name in the folder; [name] is what was typed (the current name at first). */
+    data class Rename(val item: String, val name: String = item, override val error: String? = null) : Dialog
+
+    /**
+     * Move [item], a name in the folder the page shows, into the folder [browse] (names from the root).
+     * [folders] are the folders in [browse], or null when Android does not let the app read it. [blocked]
+     * says why "Move here" is off in this folder, if it is.
+     */
+    data class Move(
+        val item: String,
+        val browse: List<String>,
+        val folders: List<MoveFolder>?,
+        val blocked: String? = null,
+        override val error: String? = null,
+    ) : Dialog
+
+    /** A folder to browse into while moving; [enterable] is false for the item itself. */
+    data class MoveFolder(val name: String, val enterable: Boolean)
+
+    /**
+     * Delete [items], names in the folder. [message] says what goes, such as "Calibre and the 52 files
+     * inside it will be deleted from the phone."; [files] is the count the delete is confirmed for.
+     */
+    data class Delete(
+        val items: List<String>,
+        val message: String,
+        val files: Int,
+        val title: String? = null,
+        override val error: String? = null,
+    ) : Dialog
+}
+
 /**
  * Every page of the LAN file site, as plain HTML and CSS in the black-and-white style of the approved
- * design (screens 26 and 27 in `docs/design/redesign/`). The only script is the PIN page's auto-submit.
+ * design (screens 26, 27, 27b and 27c in `docs/design/redesign/`). There are two scripts, both inline and
+ * named by hash in the Content-Security-Policy: the PIN page's auto-submit, and the files page's upload,
+ * drop and menu helpers ([LanAssets.FILES_SCRIPT]). Every action also works without the files script.
  *
- * Later tickets extend this one module: MVP-77 fills [toolbar] (New folder, Upload files) and adds the ⋯
- * menu in [rowActions]; MVP-78 adds a checkbox column in [row]. Every name from the phone goes through
- * [escape], and every path in a link through [folderHref] or [downloadHref].
+ * Every name from the phone goes through [escape], and every path in a link through the `…Href` helpers.
+ * Dialogs are their own GET pages (`/new-folder`, `/rename`, `/move`, `/delete`) that show the folder
+ * dimmed and inert behind a form; the form POSTs to the same address with `?path=` naming the folder.
+ * MVP-78 adds a checkbox column in [row] and a selection bar.
  *
  * [clock] gives the phone's time zone and the current year for file dates.
  */
 class LanPages(private val title: String, private val clock: Clock) {
 
-    /** Allows only this module's own style and script, by hash; nothing loads from anywhere else. */
+    /** Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(STYLE)}; script-src ${sha256(PIN_SCRIPT)}; " +
+        "default-src 'none'; style-src ${sha256(STYLE + LanAssets.FILES_STYLE)}; " +
+            "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
     /**
@@ -55,9 +101,17 @@ $message
 
     /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
-     * order, or null when Android does not let the app read it.
+     * order, or null when Android does not let the app read it. [freeBytes] is how much an upload may
+     * hold, for the page's own check before sending; [notice] is shown once at the top; [dialog], when set,
+     * is drawn over the list, which is then dimmed and inert.
      */
-    fun filesPage(segments: List<String>, entries: List<StorageEntry>?): String {
+    fun filesPage(
+        segments: List<String>,
+        entries: List<StorageEntry>?,
+        freeBytes: Long? = null,
+        notice: Notice? = null,
+        dialog: Dialog? = null,
+    ): String {
         val content = when {
             entries == null -> """<p class="empty">Android doesn't let apps read this folder.</p>"""
             entries.isEmpty() -> """<p class="empty">This folder is empty.</p>"""
@@ -65,29 +119,46 @@ $message
                 row(segments, it)
             }
         }
+        val folderName = escape(segments.lastOrNull() ?: ROOT_NAME)
+        val main = if (dialog != null) """<main class="files-page dim" id="files" inert>""" else """<main class="files-page" id="files">"""
         return layout(
-            pageTitle = "${escape(segments.lastOrNull() ?: ROOT_NAME)} · ${escape(title)}",
+            pageTitle = "$folderName · ${escape(title)}",
             body = """
-<main class="files-page">
+$main
 <header class="bar">
-<nav class="trail" aria-label="Folder">${trail(segments)}</nav>
-<div class="tools">${toolbar(segments)}</div>
+<nav class="trail" aria-label="Folder">${trail(segments) { folderHref(it) }}</nav>
+<div class="tools">${toolbar(segments, freeBytes)}</div>
 </header>
+<p class="msg" id="upload-msg" role="status" hidden></p>
+${notice?.let(::noticeBlock).orEmpty()}
 $content
-</main>""",
+<div class="drop" id="drop" hidden>Drop files to upload to $folderName</div>
+</main>
+${dialog?.let { dialogBlock(segments, it) }.orEmpty()}
+<script>${LanAssets.FILES_SCRIPT}</script>""",
         )
     }
 
-    /** A short page with one message and one way on, such as "Folder not found." with "Open Books". */
-    fun messagePage(message: String, linkLabel: String, linkHref: String): String = layout(
-        pageTitle = escape(title),
-        body = """
+    /**
+     * A short page with one message and one way on, such as "Folder not found." with "Open Books", or no way
+     * on when there is nowhere left to go (sharing stopped).
+     */
+    fun messagePage(message: String, linkLabel: String? = null, linkHref: String? = null): String {
+        val link = if (linkLabel != null && linkHref != null) {
+            """<a class="btn filled" href="${escape(linkHref)}">${escape(linkLabel)}</a>"""
+        } else {
+            ""
+        }
+        return layout(
+            pageTitle = escape(title),
+            body = """
 <main class="pin">
 <h1>${escape(title)}</h1>
 <p class="sub">${escape(message)}</p>
-<a class="btn filled" href="${escape(linkHref)}">${escape(linkLabel)}</a>
+$link
 </main>""",
-    )
+        )
+    }
 
     /** "Dec 9" in the phone's time zone, with the year added when it is not this year. */
     fun formatDate(millis: Long): String {
@@ -96,22 +167,37 @@ $content
         return date.format(format)
     }
 
-    /** "Storage / Books / Calibre": every parent is a link, the current folder is underlined text. */
-    private fun trail(segments: List<String>): String {
+    /** "Storage / Books / Calibre": every parent is a link made by [href], the last name is underlined text. */
+    private fun trail(segments: List<String>, href: (List<String>) -> String): String {
         val names = listOf(ROOT_NAME) + segments
         return names.indices.joinToString(" / ") { i ->
             val name = escape(names[i])
             if (i == names.lastIndex) {
                 """<span aria-current="page">$name</span>"""
             } else {
-                """<a href="${folderHref(segments.take(i))}">$name</a>"""
+                """<a href="${escape(href(segments.take(i)))}">$name</a>"""
             }
         }
     }
 
-    /** The buttons at the top right. Empty in MVP-76; MVP-77 adds New folder and Upload files. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun toolbar(segments: List<String>): String = ""
+    /** New folder and Upload files. The upload form works without script through its Send button. */
+    private fun toolbar(segments: List<String>, freeBytes: Long?): String {
+        val free = freeBytes?.let { """ data-free="$it"""" }.orEmpty()
+        return """<a class="btn plain" id="new-folder" href="${escape(newFolderHref(segments))}">New folder</a>""" +
+            """<form id="upload" method="post" action="${escape(actionHref("/upload", segments))}" enctype="multipart/form-data"$free>""" +
+            """<label class="btn filled" id="upload-label"><span id="upload-text">Upload files</span>""" +
+            """<input class="vh" id="upload-files" type="file" name="files" multiple></label>""" +
+            """<noscript><button class="btn plain" type="submit">Send</button></noscript></form>"""
+    }
+
+    private fun noticeBlock(notice: Notice): String {
+        val details = if (notice.details.isEmpty()) {
+            ""
+        } else {
+            notice.details.joinToString("", prefix = "<ul>", postfix = "</ul>") { "<li>${escape(it)}</li>" }
+        }
+        return """<div class="notice" role="status"><p>${escape(notice.text)}</p>$details</div>"""
+    }
 
     private fun row(segments: List<String>, entry: StorageEntry): String {
         val path = segments + entry.name
@@ -120,22 +206,107 @@ $content
         val reachable = SharedStorage.isValidRelativePath(entry.name)
         val nameCell = when {
             !entry.isFolder -> name
-            reachable -> """<a href="${folderHref(path)}"><span class="ico" aria-hidden="true">📁</span>$name</a>"""
+            reachable -> """<a href="${escape(folderHref(path))}"><span class="ico" aria-hidden="true">📁</span>$name</a>"""
             else -> """<span class="ico" aria-hidden="true">📁</span>$name"""
         }
         val size = if (entry.isFolder) "—" else formatSize(entry.size)
-        val actions = if (reachable) rowActions(path, entry) else ""
+        val actions = if (reachable) rowActions(segments, entry) else ""
         return "<tr><td class=\"n\">$nameCell</td><td class=\"s\">$size</td>" +
             "<td class=\"d\">${formatDate(entry.modifiedMillis)}</td><td class=\"a\">$actions</td></tr>"
     }
 
-    /** The actions at the end of a row: Download for files. MVP-77 adds the ⋯ menu here. */
-    private fun rowActions(path: List<String>, entry: StorageEntry): String =
-        if (entry.isFolder) {
+    /** Download for files, then the ⋯ menu: Download .zip (folders), Rename, Move and Delete. */
+    private fun rowActions(segments: List<String>, entry: StorageEntry): String {
+        val path = segments + entry.name
+        val name = escape(entry.name)
+        val download = if (entry.isFolder) {
             ""
         } else {
-            """<a class="dl" href="${downloadHref(path)}" aria-label="Download ${escape(entry.name)}" download>Download</a>"""
+            """<a class="dl" href="${escape(downloadHref(path))}" aria-label="Download $name" download>Download</a>"""
         }
+        val zip = if (entry.isFolder) """<a href="${escape(downloadHref(path))}" download>Download .zip</a>""" else ""
+        return download +
+            """<details class="menu"><summary aria-label="Actions for $name"><span aria-hidden="true">⋯</span></summary>""" +
+            """<div class="menu-list">$zip""" +
+            """<a href="${escape(renameHref(segments, entry.name))}">Rename</a>""" +
+            """<a href="${escape(moveHref(segments, segments, entry.name))}">Move</a>""" +
+            """<a href="${escape(deleteHref(segments, entry.name))}">Delete</a></div></details>"""
+    }
+
+    private fun dialogBlock(segments: List<String>, dialog: Dialog): String {
+        val cancel = escape(folderHref(segments))
+        val error = dialog.error?.let { """<p class="msg" id="dialog-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
+        val actions = { label: String, busy: String, enabled: Boolean, focusCancel: Boolean, describedBy: String? ->
+            val autofocus = if (focusCancel) " autofocus" else ""
+            val disabled = if (enabled) "" else " disabled"
+            val described = describedBy?.let { """ aria-describedby="$it"""" }.orEmpty()
+            """<div class="actions"><a class="btn plain" href="$cancel" data-cancel$autofocus>Cancel</a>""" +
+                """<button class="btn filled" type="submit" data-busy="${escape(busy)}"$disabled$described>${escape(label)}</button></div>"""
+        }
+        val where = escape(segments.lastOrNull() ?: ROOT_NAME)
+        val (heading, body) = when (dialog) {
+            is Dialog.NewFolder -> "New folder" to
+                """<p class="vh" id="dialog-message">Create a folder in $where.</p>""" +
+                """<form method="post" action="${escape(actionHref("/new-folder", segments))}" data-once>""" +
+                nameField(dialog.name, dialog.error, selectBase = false) + error +
+                actions("Create", "Creating…", true, false, null) + "</form>"
+            is Dialog.Rename -> "Rename ${dialog.item}" to
+                """<p class="vh" id="dialog-message">Type a new name for ${escape(dialog.item)}.</p>""" +
+                """<form method="post" action="${escape(actionHref("/rename", segments))}" data-once>""" +
+                hidden("item", dialog.item) + nameField(dialog.name, dialog.error, selectBase = true) + error +
+                actions("Rename", "Renaming…", true, false, null) + "</form>"
+            is Dialog.Move -> "Move ${dialog.item}" to moveBody(
+                segments,
+                dialog,
+                error,
+                actions("Move here", "Moving…", dialog.blocked == null, false, if (dialog.blocked == null) null else "move-hint"),
+            )
+            is Dialog.Delete -> (dialog.title ?: deleteTitle(dialog.items)) to
+                """<p class="sub" id="dialog-message">${escape(dialog.message)} This cannot be undone.</p>$error""" +
+                """<form method="post" action="${escape(actionHref("/delete", segments))}" data-once>""" +
+                dialog.items.joinToString("") { hidden("item", it) } + hidden("files", dialog.files.toString()) +
+                actions("Delete", "Deleting…", true, true, null) + "</form>"
+        }
+        val message = if (dialog is Dialog.Move) "move-where" else "dialog-message"
+        val described = if (dialog.error != null) "$message dialog-msg" else message
+        // The Move dialog starts on its heading, so a screen reader reads where it is before the folder list.
+        val title = if (dialog is Dialog.Move) """<h2 id="dialog-title" tabindex="-1" autofocus>""" else """<h2 id="dialog-title">"""
+        return """<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="$described" data-cancel="$cancel">""" +
+            """$title${escape(heading)}</h2>$body</div>"""
+    }
+
+    private fun moveBody(segments: List<String>, dialog: Dialog.Move, error: String, actions: String): String {
+        val folders = when {
+            dialog.folders == null -> """<p class="empty">Android doesn't let apps read this folder.</p>"""
+            dialog.folders.isEmpty() -> """<p class="empty">No folders here.</p>"""
+            else -> dialog.folders.joinToString("", prefix = "<ul class=\"folders\">", postfix = "</ul>") { folder ->
+                val label = """<span class="ico" aria-hidden="true">📁</span>${escape(folder.name)}"""
+                if (folder.enterable) {
+                    """<li><a href="${escape(moveHref(dialog.browse + folder.name, segments, dialog.item))}">$label</a></li>"""
+                } else {
+                    """<li><span class="off">$label</span></li>"""
+                }
+            }
+        }
+        val blocked = dialog.blocked?.let { """<p class="hint" id="move-hint">${escape(it)}</p>""" }.orEmpty()
+        return """<nav class="trail small" id="move-where" aria-label="Folder to move to">""" +
+            trail(dialog.browse) { moveHref(it, segments, dialog.item) } + "</nav>" + error + folders +
+            """<form method="post" action="${escape(actionHref("/move", segments))}" data-once>""" +
+            hidden("item", dialog.item) + hidden("to", dialog.browse.joinToString("/")) + blocked + actions + "</form>"
+    }
+
+    private fun nameField(value: String, error: String?, selectBase: Boolean): String {
+        val invalid = if (error != null) """ aria-invalid="true" aria-describedby="dialog-msg"""" else ""
+        val select = if (selectBase) " data-select-base" else ""
+        return """<label class="field-label" for="name">Name</label>""" +
+            """<input class="field" id="name" name="name" type="text" value="${escape(value)}" autocomplete="off" """ +
+            """spellcheck="false" required autofocus$select$invalid>"""
+    }
+
+    private fun hidden(name: String, value: String) = """<input type="hidden" name="$name" value="${escape(value)}">"""
+
+    private fun deleteTitle(items: List<String>): String =
+        if (items.size == 1) "Delete ${items.single()}?" else "Delete ${items.size} items?"
 
     private fun layout(pageTitle: String, body: String): String = """<!doctype html>
 <html lang="en">
@@ -144,7 +315,7 @@ $content
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>$pageTitle</title>
-<style>$STYLE</style>
+<style>$STYLE${LanAssets.FILES_STYLE}</style>
 </head>
 <body>$body
 </body>
@@ -160,8 +331,28 @@ $content
         fun folderHref(segments: List<String>): String =
             if (segments.isEmpty()) "/" else "/?path=" + UrlCoding.encode(segments.joinToString("/"))
 
+        /** A file's download, or a folder's .zip. */
         fun downloadHref(segments: List<String>): String =
             "/download?path=" + UrlCoding.encode(segments.joinToString("/"))
+
+        /** Where a dialog's form POSTs: [route] with `?path=` naming the folder it works in. */
+        fun actionHref(route: String, folder: List<String>): String =
+            "$route?path=" + UrlCoding.encode(folder.joinToString("/"))
+
+        fun newFolderHref(folder: List<String>): String = actionHref("/new-folder", folder)
+
+        fun renameHref(folder: List<String>, item: String): String = actionHref("/rename", folder) + "&item=" + encodeName(item)
+
+        fun deleteHref(folder: List<String>, item: String): String = actionHref("/delete", folder) + "&item=" + encodeName(item)
+
+        /**
+         * The Move dialog browsing [browse] for [item] in the folder [from]: `?path=` is the folder shown in
+         * the dialog, so it browses the same way the files page does.
+         */
+        fun moveHref(browse: List<String>, from: List<String>, item: String): String =
+            actionHref("/move", browse) + "&from=" + UrlCoding.encode(from.joinToString("/")) + "&item=" + encodeName(item)
+
+        private fun encodeName(name: String) = UrlCoding.encode(name, keepSlash = false)
 
         /** Escapes text for HTML content and quoted attribute values. */
         fun escape(text: String): String {
