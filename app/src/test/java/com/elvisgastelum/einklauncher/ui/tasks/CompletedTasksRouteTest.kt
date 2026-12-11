@@ -337,9 +337,13 @@ class CompletedTasksRouteTest {
     fun autoClearIsOffWithSevenDaysPresetAndTheBoxTurnsItOnAndOff() {
         clock.now = start.minus(Duration.ofDays(10))
         done("Old task")
+        clock.now = start.minus(Duration.ofDays(1))
+        done("Young task")
         clock.now = start
+        seed("Open task")
         show()
         openCompleted()
+        waitForText("Old task")
         assertEquals(AutoClear(), autoClear())
         compose.onNodeWithTag(AUTO_CLEAR_DELAY_TAG).assert(hasText("Auto clear after 7 days"))
         compose.onNodeWithTag(AUTO_CLEAR_BOX_TAG)
@@ -349,11 +353,38 @@ class CompletedTasksRouteTest {
         compose.onNodeWithTag(AUTO_CLEAR_BOX_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
         assertTrue(!popUpOpen())
-        assertEquals(listOf("Old task"), stored().map { it.text })
+        // Ticking clears at once the done tasks older than the delay; newer done tasks and open tasks stay.
+        waitForGone("Old task")
+        compose.onNodeWithText("Young task").assertExists()
+        assertEquals(setOf("Young task", "Open task"), stored().map { it.text }.toSet())
+        // Unticking deletes nothing, even a done task that has since expired.
+        clock.now = start.plus(Duration.ofDays(10))
         compose.onNodeWithTag(AUTO_CLEAR_BOX_TAG).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { autoClear() == AutoClear(false, AutoClearDelay.SEVEN_DAYS) }
         compose.onNodeWithTag(AUTO_CLEAR_BOX_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        assertEquals(setOf("Young task", "Open task"), stored().map { it.text }.toSet())
+        compose.onNodeWithText("Young task").assertExists()
+    }
+
+    @Test
+    fun pickingADelayClearsTheDoneTasksOlderThanItAtOnce() {
+        clock.now = start.minus(Duration.ofDays(3))
+        done("Three days ago")
+        clock.now = start.minus(Duration.ofHours(12))
+        done("This morning")
+        clock.now = start
+        seed("Open task")
+        show()
+        openCompleted()
+        waitForText("Three days ago")
+        compose.onNodeWithTag(AUTO_CLEAR_DELAY_TAG).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+        popUpAction("2 days").performClick()
+        waitForGone("Three days ago")
+        compose.onNodeWithText("This morning").assertExists()
+        assertEquals(setOf("This morning", "Open task"), stored().map { it.text }.toSet())
+        assertEquals(AutoClear(true, AutoClearDelay.TWO_DAYS), autoClear())
     }
 
     @Test

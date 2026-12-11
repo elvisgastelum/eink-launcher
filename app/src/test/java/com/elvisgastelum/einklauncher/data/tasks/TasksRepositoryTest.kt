@@ -261,6 +261,67 @@ class TasksRepositoryTest {
         assertEquals(AutoClear(true, AutoClearDelay.TWO_DAYS), second.repo.autoClear.first())
     }
 
+    /** Adds [text] and, when [doneDaysAgo] is set, marks it done that many days (24 h each) before the clock's now. */
+    private suspend fun TasksRepository.addAt(text: String, doneDaysAgo: Long? = null, due: LocalDate? = null): Long {
+        val now = clock.now
+        if (doneDaysAgo != null) clock.now = now.minus(Duration.ofDays(doneDaysAgo))
+        val id = add(text, due)!!
+        if (doneDaysAgo != null) setDone(id, true)
+        clock.now = now
+        return id
+    }
+
+    @Test
+    fun tickingAutoClearDeletesOnlyDoneTasksOlderThanTheDelayAtOnce() = test {
+        val file = newFile()
+        val first = open(file)
+        val repo = first.repo
+        repo.addAt("old done", doneDaysAgo = 8)
+        repo.addAt("just expired", doneDaysAgo = 7)
+        val young = repo.addAt("young done", doneDaysAgo = 6)
+        val openOverdue = repo.addAt("open overdue", due = date.minusDays(30))
+        val openUndated = repo.addAt("open undated")
+
+        repo.setAutoClearEnabled(true)
+
+        assertEquals(AutoClear(true, AutoClearDelay.SEVEN_DAYS), repo.autoClear.first())
+        assertEquals(setOf(young, openOverdue, openUndated), repo.tasks.first().map { it.id }.toSet())
+        first.job.cancelAndJoin()
+        assertEquals(setOf(young, openOverdue, openUndated), open(file).repo.tasks.first().map { it.id }.toSet())
+    }
+
+    @Test
+    fun pickingADelayDeletesDoneTasksOlderThanItAtOnce() = test {
+        val repo = open(newFile()).repo
+        repo.addAt("three days", doneDaysAgo = 3)
+        val oneDay = repo.addAt("one day", doneDaysAgo = 1)
+        val today = repo.addAt("done now", doneDaysAgo = 0)
+        val openId = repo.addAt("open")
+
+        repo.setAutoClearDelay(AutoClearDelay.TWO_DAYS)
+        assertEquals(setOf(oneDay, today, openId), repo.tasks.first().map { it.id }.toSet())
+
+        repo.setAutoClearDelay(AutoClearDelay.ONE_DAY)
+        assertEquals(setOf(today, openId), repo.tasks.first().map { it.id }.toSet())
+        assertEquals(AutoClear(true, AutoClearDelay.ONE_DAY), repo.autoClear.first())
+    }
+
+    @Test
+    fun untickingAutoClearDeletesNothing() = test {
+        val repo = open(newFile()).repo
+        repo.addAt("young done", doneDaysAgo = 1)
+        repo.addAt("open")
+        repo.setAutoClearDelay(AutoClearDelay.TWO_DAYS)
+        val before = repo.tasks.first()
+        assertEquals(2, before.size)
+        clock.now = clock.now.plus(Duration.ofDays(5))
+
+        repo.setAutoClearEnabled(false)
+
+        assertEquals(before, repo.tasks.first())
+        assertEquals(AutoClear(false, AutoClearDelay.TWO_DAYS), repo.autoClear.first())
+    }
+
     @Test
     fun lastTabIsAllOnAnEmptyStore() = test {
         assertEquals(TaskFilter.ALL, open(newFile()).repo.lastTab.first())
@@ -311,7 +372,11 @@ class TasksRepositoryTest {
         assertEquals(0, repo.runAutoClear())
         assertEquals(3, repo.tasks.first().size)
 
+        // Turned on while nothing has expired yet; the old task expires a day later.
+        clock.now = clock.now.minus(Duration.ofDays(1))
         repo.setAutoClearDelay(AutoClearDelay.TWO_DAYS)
+        assertEquals(3, repo.tasks.first().size)
+        clock.now = clock.now.plus(Duration.ofDays(1))
         assertEquals(1, repo.runAutoClear())
         assertEquals(listOf(young, openId), repo.tasks.first().map { it.id }.sortedBy { if (it == young) 0 else 1 })
         assertTrue(repo.tasks.first().none { it.id == old })
