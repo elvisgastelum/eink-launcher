@@ -1,0 +1,145 @@
+# Approved redesign (December 2026)
+
+The owner approved these designs on 2026-12-10, after reviewing the launcher on the HiBreak S and going through four rounds of changes. They are the reference for three Kaneo epics:
+
+- **MVP-63**: Redesign every screen after the HiBreak review
+- **MVP-75**: Share the phone's storage over LAN from the launcher
+- **MVP-81**: Tasks list on the left-to-right swipe
+
+| File | What it is |
+| --- | --- |
+| `screens.html` | Every approved screen with its notes. Open it in a browser. It loads Inter from Google Fonts and falls back to the system font when offline. |
+| `png/` | One 2× PNG per screen: 600 × 1200 for the phone, 1400 × 880 for the browser. The names match the screen numbers below. |
+
+The phone drawings show text size M on a 720 × 1440 screen. They are proportional sketches, so take sizes from the rules below, not by measuring the drawings.
+
+## Rules
+
+### Type scale (Inter, text size M)
+
+| Role | Size and weight |
+| --- | --- |
+| Clock | 96 Black |
+| Screen title | 32 ExtraBold |
+| Favorites | 32 Bold |
+| App list, choices, menus | 28 Bold |
+| Setting name | 24 Bold |
+| Value, body, status line | 20 SemiBold |
+| Buttons | 20 Bold, sentence case |
+| Section header, A–Z letters | 16 Bold, uppercase |
+
+- S, L and XL scale in proportion. Sizes and line heights are multiples of 4 sp.
+- Inter is the default. Public Sans and Atkinson Hyperlegible stay selectable. When a font lacks a weight, use its Bold.
+
+### Buttons
+
+- No outlines anywhere. The main action is bold white text on solid black; every other action is bold black text with no box.
+- A button is as wide as its text plus padding, never full width, with a 48 dp minimum touch target.
+- Disabled buttons are grey. On a disabled main button, the box turns light grey.
+- Icon buttons (home corners) are plain icons with a spoken description and no circle.
+- Controls sit at the bottom centre. The screen's Close or Back sits at the right of the title.
+
+### Choices
+
+- Short choice lists, up to 6 short options, open as a pop-up over the screen (screen 8). The current choice is underlined. Tapping one saves it and closes the pop-up; Cancel or Back closes without changes.
+- Longer lists, such as the action picker, open as a page. The current item is underlined there too.
+- Confirmation pop-ups put the action in the main button and a plain Cancel beside it.
+- On/Off settings switch with one tap and need no pop-up.
+
+### Layout
+
+- Content is padded once, at the app shell, for the status bar, the display cutout and the bottom gesture strip. On the HiBreak, the navigation bar inset is 0 with gesture navigation, but the bottom 55 px is a gesture strip.
+- The left and right margins are equal. Page dots and the A–Z index sit inside the right margin.
+- Lists page with dots and never scroll. There is no animation.
+- Settings rows show the name with the value below. Section headers are uppercase.
+
+### Known deviation
+
+Android normally stops apps from listening on ports below 1024. If port 80 cannot be opened, the LAN page is served on 8080 and the phone shows the address with the port (for example `http://hibreak.local:8080`), even where screens 23 and 26 show it without one.
+
+## Screens
+
+Each row links its PNG, the Kaneo story that builds it and the design notes. Screens with letters (A–G) are Tasks. 5a and 5b are the favorite's menu and moving a favorite on home. 27a–27c are the selection and confirmation states of the file page.
+
+### Home and app list
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 1 · Home | [png](png/01-home.png) | MVP-68, MVP-79 | The rows have no monograms and less space between them, so 10 fit instead of 6. **Top right** opens LAN sharing. **Bottom right** runs the home button action (App list by default; "Nothing" hides it). The footer note sits bottom left. Dots show only when there is a second page. |
+| 2 · Home · centred, no favorites | [png](png/02-home-centred-no-favorites.png) | MVP-68 | This is the empty home with a 12-hour clock. The Layout setting becomes **Left** (default) or **Centered**; a saved "Left with circles" loads as Left. |
+| 3 · App list | [png](png/03-app-list.png) | MVP-72 | Rows are bold and left aligned, and the A–Z index hugs the right margin. Swipe down on page 1 to close. The last row of the last page is still **Settings**. |
+| 4 · Search | [png](png/04-search.png) | MVP-72 | The results sit above the keyboard, with page dots when needed. With no match it shows **No apps match**. The keyboard's Go key opens the only match. |
+| 5 · App menu (long-press) | [png](png/05-app-menu-long-press.png) | MVP-72 | This is a bottom sheet with a heavy top rule. Each item is only as wide as its text. An error such as a full favorites list shows above the items. Uninstall hands off to Android's own dialog. |
+| 5b · App menu · from a favorite | [png](png/05b-app-menu-from-a-favorite.png) | MVP-71 | **Move** comes first, but only when you long-press a favorite on home. From the app list the menu stays as it was. |
+| 5a · Home · moving a favorite | [png](png/05a-home-moving-a-favorite.png) | MVP-71 | The favorite you are moving is underlined. **Up** and **Down** move it one place, crossing to the next or previous page when needed. **Done**, Back or tapping another app ends the move. Each step is saved as you go. The status line reads "Moving Bank", and the icons and footer hide until you finish. |
+| 6 · Rename | [png](png/06-rename.png) | MVP-72 | The rename sheet sits above the keyboard. **Save** is the main action; **Cancel** goes back to the menu. |
+
+### Settings
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 7 · Settings · page 1 | [png](png/07-settings-page-1.png) | MVP-69 | Each setting shows its **name** in bold with its **value** below. On/Off settings switch with one tap. Settings with choices open a pop-up (8). The − and + buttons are only as wide as their text. Close sits at the right margin. |
+| 8 · Choice pop-up · Text size | [png](png/08-choice-pop-up-text-size.png) | MVP-69 | A pop-up for Text size, Theme, Typeface, Clock and Layout. The current choice is underlined. Tapping a choice saves it and closes the pop-up; Cancel or Back closes it without changes. |
+| 9 · Settings · page 2 | [png](png/09-settings-page-2.png) | MVP-69, MVP-86 | New settings: **Tasks on home** (default This week; pop-up E1, status line E) and **Tasks** as the left-to-right swipe. The action picker gains Tasks as a tenth choice (11). Rows page automatically: the grey, non-tappable "Long-press · Settings · always" row follows Swipe right to left, on the next page when it does not fit. |
+| 10 · Settings · page 3 | [png](png/10-settings-page-3.png) | MVP-69, MVP-79, MVP-80 | The new LAN sharing section has the sharing screen (22–23), the name (25) and the All files access page (21). Count and badges get shorter names. |
+| 11 · Action picker | [png](png/11-action-picker.png) | MVP-70, MVP-83 | With 10 options this is a page, not a pop-up. The current one is underlined. When Open app is current it reads **Open app · WhatsApp**. Choosing an action that needs the service while it's off opens its explanation page (18). |
+| 12 · App picker | [png](png/12-app-picker.png) | MVP-70 | It shows the visible apps A–Z with the same letter index as the app list (it shows page dots today). Tapping an app saves it and returns to Settings. |
+
+### Settings sub-pages
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 13 · Footer note | [png](png/13-footer-note.png) | MVP-70 | **Save** (or the keyboard's Done key) stores the note and goes back. Back leaves without saving. |
+| 14 · Favorites order | [png](png/14-favorites-order.png) | MVP-71 | This replaces three button rows under every favorite. Tap a favorite to select it (underlined); the bottom controls move or remove it, and it stays selected so you can keep moving it. |
+| 15 · Hidden apps | [png](png/15-hidden-apps.png) | MVP-70 | Each row has its name on the left and a plain **Unhide** on the same line. Empty state: **No hidden apps.** |
+| 16 · About & licences | [png](png/16-about-licences.png) | MVP-70 | The privacy line is new, since LAN sharing does use the network. |
+| 17 · Privacy / licence text | [png](png/17-privacy-licence-text.png) | MVP-70, MVP-73 | Long text is paged, never scrolled. Licence pages look the same. |
+
+### Permissions and first run
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 18 · Permission page | [png](png/18-permission-page.png) | MVP-72 | The page is the same for Notification access, the Accessibility service and All files access. Each page has one section; the main button sits at the bottom centre, and it no longer gets cut off ("Open notification acc…"). |
+| 19 · First run · step 1 | [png](png/19-first-run-step-1.png) | MVP-72 | If it is already the default: **Continue** (filled). If you said no: **Skip** · **Open home settings**. |
+| 20 · First run · step 2 | [png](png/20-first-run-step-2.png) | MVP-72 | Every row keeps a fixed space for the ✓, so names never shift when you tick or untick them. |
+
+### Tasks (swipe left to right)
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| A · Tasks · All | [png](png/A-tasks-all.png) | MVP-83 | All open tasks, dated or not. High tasks come first, then Medium, then Low in grey. Overdue tasks keep their priority place and say "Overdue". |
+| A2 · Tasks · Today | [png](png/A2-tasks-today.png) | MVP-83 | **Today** shows tasks due today plus overdue ones. A task added on this tab gets today's date. |
+| A3 · Tasks · This week | [png](png/A3-tasks-this-week.png) | MVP-83 | **This week** shows overdue tasks and those due by the end of the week (Sunday, or as your phone's calendar sets it). A task added here has no date. The tab you last used is remembered. |
+| B · Adding a task | [png](png/B-adding-a-task.png) | MVP-83 | **Add** turns black once there is text, and stays grey while the field is empty or only spaces. It never moves the list. |
+| C · Task menu (long-press) | [png](png/C-task-menu-long-press.png) | MVP-84 | **Edit** puts the text back in the field, and the Add button reads Save. **Move** works like moving a favorite (C1). **Set date** and **Priority** open pop-ups (C2, C4). **Delete** asks first. |
+| C1 · Moving a task | [png](png/C1-moving-a-task.png) | MVP-84 | The task being moved is underlined. The field and the Completed bar hide until **Done**. |
+| C2 · Set date pop-up | [png](png/C2-set-date-pop-up.png) | MVP-84 | **Pick a date…** opens a month page (C3). The current choice is underlined. |
+| C3 · Pick a date | [png](png/C3-pick-a-date.png) | MVP-84 | This is a month grid with no animation. Today is underlined and the chosen day is filled. ‹ and › change the month, and swiping up or down does too. The main button names the date it will set. |
+| C4 · Priority pop-up | [png](png/C4-priority-pop-up.png) | MVP-84 | New tasks are Medium. Changing the priority moves the task to the end of its new group. **Move** (C1) moves a task only within its own priority group. |
+| D · No tasks | [png](png/D-no-tasks.png) | MVP-83 | Each tab shows this when it has no open tasks. The Completed bar stays at the bottom. |
+| E · Home · tasks this week | [png](png/E-home-tasks-this-week.png) | MVP-86 | The status line ends with the count and its period: "4 tasks", "2 today", "3 this week", "4 this sprint" or "9 this month". Overdue tasks always count. With nothing to do it shows nothing, and tapping the count opens Tasks on the matching tab. |
+| E1 · Settings · Tasks on home | [png](png/E1-settings-tasks-on-home.png) | MVP-86 | "Tasks count" becomes **Tasks on home**, with six short choices in a pop-up (default: This week). **This sprint** means the next 14 days including today, and **This month** runs to the end of the calendar month. |
+| F · Completed | [png](png/F-completed.png) | MVP-85 | Auto clear and Clear list share the bottom of the screen. The box turns auto clear on or off, and tapping the text opens the delay pop-up (1, 2, 5 or 7 days). Unticking a task sends it back to the list. |
+| F1 · Clear list confirmation | [png](png/F1-clear-list-confirmation.png) | MVP-85 | Confirmation pop-ups use the main button for the action and a plain Cancel. Deleting one task asks the same way. |
+| F2 · Completed task menu | [png](png/F2-completed-task-menu.png) | MVP-85 | Long-pressing a completed task gives Restore (back to the list), Edit and Delete. Date and priority are kept when restored. |
+| G · Auto clear pop-up | [png](png/G-auto-clear-pop-up.png) | MVP-85 | The same pop-up as the other short choices. Picking a delay also turns auto clear on. Auto clear is off by default, with 7 days preset. |
+
+### LAN sharing on the phone
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 21 · Needs access (first time) | [png](png/21-needs-access-first-time.png) | MVP-79 | Shown until access is on. "Allow access" opens Android's All files access page for the launcher. |
+| 22 · Ready | [png](png/22-ready.png) | MVP-79 | Nothing listens on the network until you tap **Start sharing**. |
+| 23 · Sharing | [png](png/23-sharing.png) | MVP-79 | The screen is kept awake so transfers aren't interrupted. Back, Home, a sideways swipe or **Stop sharing** all stop it. A new PIN is made every time. |
+| 24 · No Wi-Fi | [png](png/24-no-wi-fi.png) | MVP-79 | If Wi-Fi drops while sharing, sharing stops and this screen shows. |
+| 25 · Name | [png](png/25-name.png) | MVP-80 | The default name is **hibreak**, and **Reset** restores it. An invalid name keeps Save off and explains why. |
+
+### LAN sharing in the computer's browser
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 26 · Enter PIN | [png](png/26-enter-pin.png) | MVP-76 | Typing the 6th digit sends the PIN at once. **Open** stays as a hint and for pasted PINs. After 5 wrong PINs the phone makes a new one. |
+| 27 · Files | [png](png/27-files.png) | MVP-76, MVP-77 | The folder is in the address as **?path=Books**, so a link or refresh lands in the same folder. Storage root is **hibreak.local/**. |
+| 27a · Several selected | [png](png/27a-several-selected.png) | MVP-78 | Ticking boxes replaces the toolbar with a black selection bar: **Download .zip**, **Move**, **Delete** and **Clear**. A box in the header selects everything in the folder. Delete asks once for the whole selection. |
+| 27b · Move to… | [png](png/27b-move-to.png) | MVP-77, MVP-78 | Only the address changed: it is now **?path=**. |
+| 27c · Delete confirmation | [png](png/27c-delete-confirmation.png) | MVP-77, MVP-78 | Every delete (one file, a folder or a selection) asks first and names what goes. A folder's message says how many files are inside. |
