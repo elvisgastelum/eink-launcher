@@ -105,8 +105,9 @@ private const val UNKNOWN_SSID = "<unknown ssid>"
 
 /**
  * Watches Wi-Fi through a [ConnectivityManager.NetworkCallback]. Like [AndroidWifiAddressProvider], it counts every
- * Wi-Fi network (one without internet too) and skips VPNs, mobile data and loopback or link-local addresses, so the
- * address the server bound to is one of [WifiState.addresses] for as long as the phone keeps it.
+ * network [sharableWifiRequest] matches (Wi-Fi with or without internet) and skips VPNs, mobile data and loopback or
+ * link-local addresses, so the address the server bound to is one of [WifiState.addresses] for as long as the phone
+ * keeps it.
  */
 class AndroidWifiWatcher(context: Context) : WifiWatcher {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -125,11 +126,7 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
                 if (seeded) trySend(networks.state())
             }
         }
-        // Wi-Fi of any kind, including a network without internet; the default request would also need internet.
-        val request = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
+        val request = sharableWifiRequest()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
                 update { capabilities(network, capabilities.isWifi(), capabilities.wifiName()) }
@@ -157,16 +154,29 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
     }.conflate().distinctUntilChanged()
 
     private fun seedEveryNetwork(networks: WifiNetworks) {
+        val request = sharableWifiRequest()
         @Suppress("DEPRECATION") // No replacement lists every network without registering a callback.
         for (network in connectivity.allNetworks) {
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
+            // The callback never hears about a network its request does not match, so it would never be reported lost.
+            if (!request.canBeSatisfiedBy(capabilities)) continue
             val addresses = connectivity.getLinkProperties(network)?.ipv4Addresses()
             networks.seed(network, capabilities.isWifi(), capabilities.wifiName(), addresses)
         }
     }
 }
 
-private fun NetworkCapabilities.isWifi(): Boolean =
+/**
+ * The networks sharing may use: Wi-Fi of any kind, a network without internet included (Android's default request also
+ * needs internet). Android's other defaults stay: not restricted, trusted and not a VPN. The server binds only to a
+ * network this request matches, and the watch hears only about those, so it hears when the server's network goes.
+ */
+internal fun sharableWifiRequest(): NetworkRequest = NetworkRequest.Builder()
+    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    .build()
+
+internal fun NetworkCapabilities.isWifi(): Boolean =
     hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
 private fun NetworkCapabilities.wifiName(): String? = wifiName((transportInfo as? WifiInfo)?.ssid)
