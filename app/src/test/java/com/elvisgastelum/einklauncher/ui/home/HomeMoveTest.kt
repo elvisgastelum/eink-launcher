@@ -87,6 +87,20 @@ class HomeMoveTest {
 
     private fun isMoving() = host.exists("Moving ")
 
+    private fun shownLabels() = host.appLabels().filterNot { it.startsWith("Moving") }
+
+    /**
+     * Waits until the favorites on screen are a run of the saved order. The store answers before home recomposes, so
+     * this is what tells the screen caught up with the last write.
+     */
+    private fun awaitScreenShowsSavedOrder() {
+        host.awaitUi {
+            val saved = host.favorites().mapNotNull { saved -> names.firstOrNull { key(it) == saved }?.let { "App $it" } }
+            val shown = shownLabels()
+            shown.isNotEmpty() && java.util.Collections.indexOfSubList(saved, shown) >= 0
+        }
+    }
+
     private fun selected(label: String) =
         compose.onAllNodes(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
             .fetchSemanticsNodes().isNotEmpty()
@@ -142,15 +156,18 @@ class HomeMoveTest {
 
         control("Down").performClick()
         host.await { favorites.first() == listOf(key("a"), key("c"), key("b")) }
-        assertEquals(listOf("App a", "App c", "App b"), host.appLabels().filterNot { it.startsWith("Moving") })
+        awaitScreenShowsSavedOrder()
+        assertEquals(listOf("App a", "App c", "App b"), shownLabels())
         control("Down").assertIsNotEnabled()
         assertTrue("still moving after a step", isMoving())
 
         control("Up").performClick()
         host.await { favorites.first() == listOf(key("a"), key("b"), key("c")) }
+        awaitScreenShowsSavedOrder()
         control("Up").performClick()
         host.await { favorites.first() == listOf(key("b"), key("a"), key("c")) }
-        host.awaitUi { compose.onAllNodes(hasText("Up") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        awaitScreenShowsSavedOrder()
+        assertEquals(listOf("App b", "App a", "App c"), shownLabels())
         control("Up").assertIsNotEnabled()
         assertTrue(selected("App b"))
     }
@@ -214,6 +231,7 @@ class HomeMoveTest {
             val before = host.favorites().indexOf(key("a"))
             control("Down").performClick()
             host.await { favorites.first().indexOf(key("a")) == before + 1 }
+            awaitScreenShowsSavedOrder()
         }
         assertEquals(1, host.position().first)
         assertTrue(host.appLabels().contains("App a"))
@@ -224,6 +242,7 @@ class HomeMoveTest {
         val crossedAt = host.favorites().indexOf(key("a"))
         control("Up").performClick()
         host.await { favorites.first().indexOf(key("a")) == crossedAt - 1 }
+        awaitScreenShowsSavedOrder()
         host.awaitUi { host.position().first == 0 }
         assertTrue(host.appLabels().contains("App a"))
         assertTrue(selected("App a"))
@@ -272,7 +291,8 @@ class HomeMoveTest {
         startMoving("App b")
         control("Up").performClick()
         host.await { favorites.first() == listOf(key("b"), key("a"), gone) }
-        assertEquals(listOf("App b", "App a"), host.appLabels().filterNot { it.startsWith("Moving") })
+        awaitScreenShowsSavedOrder()
+        assertEquals(listOf("App b", "App a"), shownLabels())
         control("Up").assertIsNotEnabled()
     }
 
