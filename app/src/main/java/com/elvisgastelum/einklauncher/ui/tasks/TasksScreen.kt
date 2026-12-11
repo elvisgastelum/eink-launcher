@@ -276,13 +276,7 @@ private fun TaskTabs(selected: TaskFilter, onTabChange: (TaskFilter) -> Unit, mo
 /** The heavy rule and the always-shown bar that opens the Completed page. */
 @Composable
 private fun CompletedBar(doneCount: Int, onOpen: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EInkTheme.spacing.M)
-            .height(EInkTheme.sizes.FocusBorder)
-            .background(EInkTheme.colors.content),
-    )
+    TasksHeavyRule()
     Row(
         Modifier
             .fillMaxWidth()
@@ -305,4 +299,16 @@ private fun CompletedBar(doneCount: Int, onOpen: () -> Unit) {
             modifier = Modifier.clearAndSetSemantics {},
         )
     }
+}
+
+/** The heavy rule above the Completed bar and the Completed page's footer: full width less the side margins. */
+@Composable
+internal fun TasksHeavyRule(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = EInkTheme.spacing.M)
+            .height(EInkTheme.sizes.FocusBorder)
+            .background(EInkTheme.colors.content),
+    )
 }
