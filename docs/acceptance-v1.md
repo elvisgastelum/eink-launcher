@@ -313,7 +313,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.2 | With All files access off, tap the top-right icon on home. | The screen "LAN sharing" opens with "Back". It reads "To show your files to a computer, the launcher needs All files access." and "Android opens a page with one switch. Turn it on, then come back.", and the main button reads "Allow access". | ☐ Pass ☐ Fail |
 | 15.3 | Tap "Allow access", turn the switch on for E-Ink Launcher, and come back. | The screen shows the ready state. In Settings, the row reads "All files access: On". | ☐ Pass ☐ Fail |
 | 15.4 | Look at the ready state. | "Share this phone's storage with a computer on the same Wi-Fi." Under the header "WI-FI" the network name, or "Connected" (Android gives the name only with location permission, which the launcher does not ask for). Under the header "NAME", "hibreak.local". "Nothing listens on the network until you tap Start sharing." The main button reads "Start sharing". | ☐ Pass ☐ Fail |
-| 15.5 | Before you tap "Start sharing", open the phone's IP address (Android Settings > Wi-Fi, the connected network's details) in the computer's browser. | The page does not open. | ☐ Pass ☐ Fail |
+| 15.5 | Before you tap "Start sharing", open in the computer's browser "http://hibreak.local", the phone's IP address (Android Settings > Wi-Fi, the connected network's details), and that IP address with ":8080" added. | None of them opens: nothing answers before Start. | ☐ Pass ☐ Fail |
 | 15.6 | Tap "Start sharing". | Under the header "ON YOUR COMPUTER, OPEN" the address "http://hibreak.local" (with ":8080" added when port 80 could not be opened), and under it the IP address ("or http://192.168…"). Under the header "PIN", 6 digits in 2 groups of 3, for example "482 913". "The screen stays on while sharing. Leaving this screen stops sharing." The main button reads "Stop sharing". | ☐ Pass ☐ Fail |
 | 15.7 | Leave the screen on while sharing, for longer than the screen timeout. | The screen stays awake. | ☐ Pass ☐ Fail |
 | 15.8 | Tap "Stop sharing", then "Start sharing". | Sharing stops and the ready state shows. The PIN after the new start is different from the last one. | ☐ Pass ☐ Fail |
@@ -333,6 +333,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.22 | Open the "Name" page, type something else, and tap "Reset". Then press Back. | "Reset" puts "hibreak" in the field without saving it. After Back the row still reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
 | 15.23 | Start sharing. | The renamed address shows: "http://acceptance.local". A rename applies the next time sharing starts. | ☐ Pass ☐ Fail |
 | 15.24 | If another device on the Wi-Fi already uses the name, start sharing. Skip this step if you cannot set that up. | The screen reads "Another device on this Wi-Fi already uses hibreak.local. You can change the name in Settings." The IP address still works. | ☐ Pass ☐ Fail ☐ Skipped |
+| 15.25 | With Wi-Fi and mobile data both on, tap "Start sharing". | The IP address under the address is the one Android shows for the connected Wi-Fi network (Settings > Wi-Fi, the network's details), not a mobile-data address. The computer on that Wi-Fi opens it. | ☐ Pass ☐ Fail |
 
 Put the name back to "hibreak" when done.
 
@@ -365,6 +366,16 @@ Start sharing on the phone first (section 15) and keep its screen open.
 | 16.21 | In the address bar, change the path to "?path=..", then to "?path=/data", then to "?path=Nope". | The first two show "This address isn't a folder on the phone." with a button "Open Storage". Nothing outside shared storage shows. The third shows "Folder not found." with a button to the nearest folder that exists. | ☐ Pass ☐ Fail |
 | 16.22 | Open the address in a second browser, or a private window. | It asks for the PIN first. | ☐ Pass ☐ Fail |
 | 16.23 | On the phone, tap "Stop sharing", then "Start sharing". Reload the old tab. | The old tab asks for the new PIN. | ☐ Pass ☐ Fail |
+| 16.24 | Sign in again with the new PIN. Open the "⋯" menu of a file and click "Delete". In the dialog, click "Delete". | The item leaves the list, and it is gone from the phone. | ☐ Pass ☐ Fail |
+| 16.25 | Open the "Books" folder, tick 2 items and click "Download .zip". | The browser downloads one file, "Books (2 items).zip", holding both items. | ☐ Pass ☐ Fail |
+| 16.26 | Tick 2 items and click "Move". Browse to another folder and click "Move here". | Both items leave the first folder and show in the folder you browsed to. | ☐ Pass ☐ Fail |
+| 16.27 | Tick 2 items and click "Delete". In the dialog, click "Delete". | Both items leave the list, and both are gone from the phone. | ☐ Pass ☐ Fail |
+
+Notes:
+
+- Only the phone's main shared storage is shared. Removable volumes, such as an SD card or a USB drive, are not.
+- Android blocks `Android/data` and `Android/obb`, even with All files access. The page may show "Android doesn't let apps read this folder." or an empty folder there; nothing in them can be opened.
+- A selection acts on at most 1,000 items, and its form can hold at most 128 KB. Long names, such as ones in Chinese, reach the limit sooner. Over 1,000 items the page reads "Too many items selected. Select up to 1,000 at a time. Nothing changed." Over the size limit it reads "The selected names are too long to send at once. Select fewer items. Nothing changed."
 
 ## 17. Settings persistence
 
