@@ -210,7 +210,7 @@ Android 13 and later can block notification access and accessibility services fo
 | 9.1 | Look at the bottom-right corner of home. | A 3 × 3 grid of dots, with no circle and no outline. | ☐ Pass ☐ Fail |
 | 9.2 | Tap it. | The all-apps list opens ("Home button: App list" is the default). | ☐ Pass ☐ Fail |
 | 9.3 | Settings > "Home button: App list". | A picker page titled "Home button" opens, with the same actions as the gesture pickers. | ☐ Pass ☐ Fail |
-| 9.4 | Pick "Search", then tap the button on home. | The all-apps list opens with the "Search apps" field focused. The button now shows a tap mark (a dot with two arcs above it) instead of the dot grid. | ☐ Pass ☐ Fail |
+| 9.4 | Pick "Search", then tap the button on home. | The all-apps list opens with the "Search apps" field focused. The button now shows a magnifying glass instead of the dot grid. | ☐ Pass ☐ Fail |
 | 9.5 | Set "Home button" to "Nothing". | The button is gone and no other control takes its place. Set it back to "App list". | ☐ Pass ☐ Fail |
 | 9.6 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
 | 9.7 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |

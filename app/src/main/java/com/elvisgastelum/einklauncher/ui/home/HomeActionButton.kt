@@ -28,8 +28,8 @@ const val HOME_ACTION_BUTTON_TAG = "home_action_button"
 
 /**
  * The bottom-right icon action of home: a plain icon with a spoken description and no circle. It runs the action
- * bound to the home button through [LocalLauncherActionRunner]: App list (the default) shows a grid of dots, any
- * other action a tap mark. With Do nothing it renders nothing and takes no space.
+ * bound to the home button through [LocalLauncherActionRunner]: App list (the default) shows a grid of dots, Search a
+ * magnifying glass, any other action a tap mark. With Do nothing it renders nothing and takes no space.
  */
 @Composable
 fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) {
@@ -60,7 +60,11 @@ fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) 
         onClick = { runner.run(action) },
         modifier = modifier.testTag(HOME_ACTION_BUTTON_TAG),
     ) {
-        if (action == LauncherAction.AppList) AppListIcon() else TapIcon()
+        when (action) {
+            LauncherAction.AppList -> AppListIcon()
+            LauncherAction.Search -> SearchIcon()
+            else -> TapIcon()
+        }
     }
 }
 
@@ -73,6 +77,25 @@ private fun BoxScope.AppListIcon() {
         for (row in 0..2) for (column in 0..2) {
             drawCircle(color, radius = cell * 0.36f, center = Offset(cell * (column + 0.5f), cell * (row + 0.5f)))
         }
+    }
+}
+
+/**
+ * The search mark: a magnifying glass, a lens ring with a handle to the bottom right, 22 dp like the dot grid, drawn in
+ * the content color with the 2.5 dp stroke of the LAN sharing icon (the grid's dots have no stroke).
+ */
+@Composable
+private fun BoxScope.SearchIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.align(Alignment.Center).size(22.dp)) {
+        val w = size.width
+        val stroke = 2.5.dp.toPx()
+        val centre = Offset(w * 0.41f, w * 0.41f)
+        val radius = w * 0.28f
+        drawCircle(color, radius = radius, center = centre, style = Stroke(width = stroke))
+        // The handle leaves the ring at 45 degrees, down and to the right.
+        val edge = radius * 0.7071f
+        drawLine(color, Offset(centre.x + edge, centre.y + edge), Offset(w * 0.87f, w * 0.87f), stroke, StrokeCap.Round)
     }
 }
 
