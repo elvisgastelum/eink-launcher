@@ -28,13 +28,13 @@ import java.time.LocalDate
 internal class TaskMenuItem(val label: String, val onChoose: () -> Unit)
 
 /**
- * Shows a task's long-press menu (screen C) in the shared pop-up drawn at the app shell: [title] (the task's text,
- * at most three lines), one row per item in order, and a plain Cancel at the right. Choosing an item closes the menu
- * first, so the item may open the next pop-up. Cancel, Back or a tap on the veil closes it without a choice. The
- * Completed page's menu (screen F2) can reuse it with its own items.
+ * Shows a task's long-press menu (screen C) as the shared sheet drawn at the app shell, over the dimmed screen: [title]
+ * (the task's text, at most three lines), one row per item in order, and a plain Cancel at the bottom right. Choosing an
+ * item closes the menu first, so the item may open the next pop-up. Cancel, Back or a tap on the dimmed screen closes
+ * it without a choice. The Completed page's menu (screen F2) can reuse it with its own items.
  */
 internal fun PopUpState.showTaskMenu(title: String, items: List<TaskMenuItem>) {
-    show {
+    showSheet {
         Text(
             text = title,
             style = EInkTheme.typography.title,
@@ -103,18 +103,32 @@ internal fun PopUpState.showDeleteTask(task: Task, onDelete: () -> Unit) = showC
  */
 internal fun PopUpState.showDueDateChoice(task: Task, today: LocalDate, onDate: (LocalDate?) -> Unit, onPick: () -> Unit) {
     val choices = DueDateChoice.entries
-    showChoice("Due date", choices.map { it.label }, currentDueDateChoice(task.dueDate, today).ordinal) { index ->
-        when (val choice = choices[index]) {
-            DueDateChoice.PICK -> onPick()
-            else -> onDate(choice.dateFrom(today))
-        }
-    }
+    showChoice(
+        title = "Due date",
+        options = choices.map { it.label },
+        current = currentDueDateChoice(task.dueDate, today).ordinal,
+        onChoose = { index ->
+            when (val choice = choices[index]) {
+                DueDateChoice.PICK -> onPick()
+                else -> onDate(choice.dateFrom(today))
+            }
+        },
+    )
 }
 
-/** Screen C4: High, Medium and Low, with [task]'s priority underlined; [onPriority] gets the one chosen. */
+/**
+ * Screen C4: High, Medium and Low (in grey, as Low tasks are drawn), with [task]'s priority underlined; [onPriority]
+ * gets the one chosen.
+ */
 internal fun PopUpState.showPriorityChoice(task: Task, onPriority: (TaskPriority) -> Unit) {
     val priorities = TaskPriority.entries
-    showChoice("Priority", priorities.map { it.choiceLabel() }, task.priority.ordinal) { onPriority(priorities[it]) }
+    showChoice(
+        title = "Priority",
+        options = priorities.map { it.choiceLabel() },
+        current = task.priority.ordinal,
+        greyed = setOf(TaskPriority.LOW.ordinal),
+        onChoose = { onPriority(priorities[it]) },
+    )
 }
 
 /** A menu row as wide as its [label], left aligned, as in the app menu. */

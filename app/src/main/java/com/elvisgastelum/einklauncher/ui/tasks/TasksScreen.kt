@@ -234,6 +234,8 @@ private fun AddTaskRow(
                 imeAction = ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(onDone = { submit() }),
+            // Edit fills the field with the task's text; typing then continues after it.
+            cursorAtEndWhenSet = true,
         )
         Spacer(Modifier.width(EInkTheme.spacing.M))
         TextAction(actionLabel, onClick = { submit() }, style = TextActionStyle.Main, enabled = text.isNotBlank())
