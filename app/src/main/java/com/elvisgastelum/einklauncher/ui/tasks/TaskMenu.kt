@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Task
@@ -154,7 +155,10 @@ internal fun PopUpState.showPriorityChoice(task: Task, onPriority: (TaskPriority
     )
 }
 
-/** A menu row as wide as its [label], left aligned, as in the app menu; the label uses the SemiBold value style. */
+/**
+ * A menu row as wide as its [label], left aligned, as in the app menu; the label uses the app menu's size and line
+ * height (appRow) in SemiBold.
+ */
 @Composable
 private fun MenuRow(label: String, onClick: () -> Unit) {
     Box(
@@ -164,6 +168,10 @@ private fun MenuRow(label: String, onClick: () -> Unit) {
             .noMotionClickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text = label, style = EInkTheme.typography.value, color = EInkTheme.colors.content)
+        Text(
+            text = label,
+            style = EInkTheme.typography.appRow.copy(fontWeight = FontWeight.SemiBold),
+            color = EInkTheme.colors.content,
+        )
     }
 }

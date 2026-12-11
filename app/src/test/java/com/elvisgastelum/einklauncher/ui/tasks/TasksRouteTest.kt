@@ -43,6 +43,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -112,7 +113,6 @@ class TasksRouteTest {
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
     private var greyColour = Color.Unspecified
-    private var valueStyle = TextStyle.Default
 
     @Before
     fun setUp() {
@@ -131,7 +131,6 @@ class TasksRouteTest {
             EInkTheme {
                 contentColour = EInkTheme.colors.content
                 greyColour = EInkTheme.colors.divider
-                valueStyle = EInkTheme.typography.value
                 // Back on the Tasks list is left to the caller, as the app shell does; registered first, so it loses
                 // to every handler the route and its pop-ups add.
                 BackHandler { callerBacks++ }
@@ -676,7 +675,7 @@ class TasksRouteTest {
     }
 
     @Test
-    fun theTaskMenuActionsUseTheSemiBoldValueStyle() {
+    fun theTaskMenuActionsUseTheMenuSizeInSemiBold() {
         seed("Buy coffee filters")
         show()
         waitForText("Buy coffee filters")
@@ -684,7 +683,8 @@ class TasksRouteTest {
         for (item in listOf("Edit", "Move", "Set date", "Priority", "Delete")) {
             val style = styleInPopUp(item)
             assertEquals(item, FontWeight.SemiBold, style.fontWeight)
-            assertEquals(item, valueStyle.fontSize, style.fontSize)
+            assertEquals(item, 28.sp, style.fontSize)
+            assertEquals(item, 36.sp, style.lineHeight)
         }
     }
 

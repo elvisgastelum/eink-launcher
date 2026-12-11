@@ -28,8 +28,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -86,7 +86,6 @@ class CompletedTasksRouteTest {
     private val locale = Locale.US
     private val job = Job()
     private lateinit var repository: TasksRepository
-    private var valueStyle = TextStyle.Default
 
     @Before
     fun setUp() {
@@ -103,7 +102,6 @@ class CompletedTasksRouteTest {
     private fun show() {
         compose.setContent {
             EInkTheme {
-                valueStyle = EInkTheme.typography.value
                 PopUpHost {
                     TasksRoute(repository, onClose = {}, locale = locale, zone = zone)
                 }
@@ -250,7 +248,7 @@ class CompletedTasksRouteTest {
     }
 
     @Test
-    fun theCompletedTaskMenuActionsUseTheSemiBoldValueStyle() {
+    fun theCompletedTaskMenuActionsUseTheMenuSizeInSemiBold() {
         done("Water the plants")
         show()
         openCompleted()
@@ -262,7 +260,8 @@ class CompletedTasksRouteTest {
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
             val style = results.single().layoutInput.style
             assertEquals(item, FontWeight.SemiBold, style.fontWeight)
-            assertEquals(item, valueStyle.fontSize, style.fontSize)
+            assertEquals(item, 28.sp, style.fontSize)
+            assertEquals(item, 36.sp, style.lineHeight)
         }
     }
 
