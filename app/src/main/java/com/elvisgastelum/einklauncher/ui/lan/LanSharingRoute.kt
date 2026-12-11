@@ -94,13 +94,23 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var hasAccess by remember { mutableStateOf(deps.hasAllFilesAccess()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, controller) {
+        var paused = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> hasAccess = latestDeps.hasAllFilesAccess()
+                Lifecycle.Event.ON_RESUME -> {
+                    paused = false
+                    hasAccess = latestDeps.hasAllFilesAccess()
+                }
                 // Another app (a see-through one or an assistant only pauses the launcher), Recents or the screen
                 // turning off: the owner no longer has this screen. The pages this screen opens are only offered
-                // while not sharing, so pausing for them stops nothing. ON_STOP covers a screen that was never resumed.
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> controller.stopBecause(LanStopReason.LeftScreen)
+                // while not sharing, so pausing for them stops nothing.
+                Lifecycle.Event.ON_PAUSE -> {
+                    paused = true
+                    controller.stopBecause(LanStopReason.LeftScreen)
+                }
+                // Only for a screen that was never resumed: a second stop right behind the pause's would replace it on
+                // the worker before it kept its reason.
+                Lifecycle.Event.ON_STOP -> if (!paused) controller.stopBecause(LanStopReason.LeftScreen)
                 else -> Unit
             }
         }
