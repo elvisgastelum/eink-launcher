@@ -22,6 +22,9 @@ class HttpRequest internal constructor(
     /** The first value of a header; names are case-insensitive. */
     fun header(name: String): String? = headers[name.lowercase(Locale.ROOT)]?.firstOrNull()
 
+    /** The same request reading its body from [body], such as a stream that reports progress. */
+    internal fun withBody(body: InputStream): HttpRequest = HttpRequest(method, path, query, headers, contentLength, body)
+
     /** Every value sent for the cookie [name], across all Cookie headers. */
     fun cookieValues(name: String): List<String> =
         headers["cookie"].orEmpty()

@@ -65,17 +65,29 @@ object UrlCoding {
     }
 
     /**
-     * Parses `a=1&b=2` (a query string or a form body). Returns null when any part is malformed or a key
-     * repeats: two values for one key are ambiguous, and the server never guesses which one is meant.
+     * Parses `a=1&b=2` (a query string or a form body), keeping repeated keys in order. Returns null when
+     * any part is malformed.
      */
-    fun parseForm(raw: String): Map<String, String>? {
-        val result = LinkedHashMap<String, String>()
+    fun parseFormPairs(raw: String): List<Pair<String, String>>? {
+        val result = ArrayList<Pair<String, String>>()
         if (raw.isEmpty()) return result
         for (pair in raw.split('&')) {
             if (pair.isEmpty()) continue
             val eq = pair.indexOf('=')
             val key = decode(if (eq < 0) pair else pair.substring(0, eq), plusAsSpace = true) ?: return null
             val value = if (eq < 0) "" else decode(pair.substring(eq + 1), plusAsSpace = true) ?: return null
+            result += key to value
+        }
+        return result
+    }
+
+    /**
+     * Parses `a=1&b=2` (a query string or a form body). Returns null when any part is malformed or a key
+     * repeats: two values for one key are ambiguous, and the server never guesses which one is meant.
+     */
+    fun parseForm(raw: String): Map<String, String>? {
+        val result = LinkedHashMap<String, String>()
+        for ((key, value) in parseFormPairs(raw) ?: return null) {
             if (result.put(key, value) != null) return null
         }
         return result
