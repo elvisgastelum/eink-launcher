@@ -5,6 +5,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanPagesTest {
@@ -46,4 +48,23 @@ class LanPagesTest {
     fun escapeCoversEveryHtmlSpecialCharacter() {
         assertEquals("&lt;a href=&quot;x&quot;&gt;&#39;&amp;", LanPages.escape("<a href=\"x\">'&"))
     }
+
+    @Test
+    fun anUnreadableFolderShowsItsNoticeWithoutNewFolderOrUpload() {
+        val html = pagesAt().filesPage(listOf("Locked"), null)
+        assertTrue(html, html.contains("Android doesn't let apps read this folder."))
+        assertFalse(html, html.contains("""id="new-folder""""))
+        assertFalse(html, html.contains("""id="upload""""))
+        assertFalse(html, html.contains("""id="drop""""))
+    }
+
+    @Test
+    fun aReadableFolderStillOffersNewFolderAndUpload() {
+        val html = pagesAt().filesPage(listOf("Books"), emptyList())
+        assertTrue(html, html.contains("""id="new-folder""""))
+        assertTrue(html, html.contains("""id="upload""""))
+        assertTrue(html, html.contains("""id="drop""""))
+    }
+
+    private fun pagesAt() = LanPages("HiBreak storage", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
 }

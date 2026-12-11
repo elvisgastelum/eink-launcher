@@ -104,6 +104,9 @@ data class DeleteOutcome(val filesDeleted: Int, val filesLeft: Int, val isGone: 
  * [nameProblem], so every write lands inside shared storage. Nothing is ever overwritten: each change
  * checks that its target name is free and makes the change under one lock, and moves never replace. A
  * folder is deleted or zipped without following links, so neither ever reaches outside.
+ *
+ * `Android/data` and `Android/obb` ([isHidden]) are never listed or zipped: Android keeps apps' own files
+ * there and does not let this app read or write them.
  */
 class SharedStorage(root: File, private val random: SecureRandom = SecureRandom()) {
     val root: File = root.canonicalFile
@@ -146,10 +149,11 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
 
     /**
      * Lists [folder]: folders first, then files, each by name ignoring case. Entries whose links lead
-     * outside shared storage, or nowhere, are left out, and so are uploads still arriving. Null when the
-     * folder cannot be read.
+     * outside shared storage, or nowhere, are left out, and so are uploads still arriving and the folders
+     * [isHidden] hides. Null when the folder cannot be read, and for a hidden folder, which reads the same.
      */
     fun list(folder: File): List<StorageEntry>? {
+        if (isHidden(folder)) return null
         val children = folder.listFiles() ?: return null
         return children.mapNotNull { child ->
             if (isUploadTemp(child.name)) return@mapNotNull null
@@ -158,7 +162,7 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
             } catch (e: IOException) {
                 return@mapNotNull null
             }
-            if (!isInside(canonical) || !canonical.exists()) return@mapNotNull null
+            if (!isInside(canonical) || !canonical.exists() || isHiddenPath(canonical.path)) return@mapNotNull null
             val isFolder = canonical.isDirectory
             StorageEntry(
                 name = child.name,
@@ -366,8 +370,8 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
 
     /**
      * Writes [folder] as a .zip to [out] while walking it, so it is never held in memory. Entries are named
-     * `<name>/…`; links, files Android does not let us read and names the path check refuses are left out.
-     * [onProgress] runs after each entry.
+     * `<name>/…`; links, files Android does not let us read, names the path check refuses and the folders
+     * [isHidden] hides are left out. [onProgress] runs after each entry.
      */
     fun writeZip(folder: File, out: OutputStream, name: String = folder.name, onProgress: () -> Unit = {}) =
         zipTo(out) { zip -> addToZip(zip, folder.toPath(), name, onProgress) }
@@ -407,6 +411,9 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
             start,
             object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    // Walked paths need no resolving: the walk starts at a canonical folder or one entry of it and
+                    // follows no link, and names match ignoring case.
+                    if (isHiddenPath(dir.toString())) return FileVisitResult.SKIP_SUBTREE
                     if (dir != start && !isValidRelativePath(dir.fileName.toString())) return FileVisitResult.SKIP_SUBTREE
                     zip.putNextEntry(ZipEntry(entryName(dir) + "/").apply { lastModifiedTime = attrs.lastModifiedTime() })
                     zip.closeEntry()
@@ -416,7 +423,7 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
 
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                     if (!attrs.isRegularFile || !isValidRelativePath(file.fileName.toString())) return FileVisitResult.CONTINUE
-                    if (isUploadTemp(file.fileName.toString())) return FileVisitResult.CONTINUE
+                    if (isUploadTemp(file.fileName.toString()) || isHiddenPath(file.toString())) return FileVisitResult.CONTINUE
                     val input = try {
                         // Opened without following a link, in case the file was swapped for one since the walk
                         // saw it. A swap of a folder above it is not caught; Android's shared storage does not
@@ -444,6 +451,31 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).fileKey()
 
     private fun isInside(canonical: File): Boolean = canonical.path == root.path || canonical.path.startsWith(rootPrefix)
+
+    /**
+     * True for `Android/data` and `Android/obb` and everything in them, which the LAN pages never list or
+     * zip. [file] is matched by where it really leads from [root], ignoring case, so another spelling or a
+     * link that leads there is hidden too. This only hides: every request still gets the same checks.
+     */
+    private fun isHidden(file: File): Boolean {
+        val canonical = try {
+            file.canonicalFile
+        } catch (e: IOException) {
+            return false
+        }
+        return isHiddenPath(canonical.path)
+    }
+
+    /**
+     * [isHidden] for a [path] that needs no resolving: already canonical, or walked without following links
+     * from a canonical folder or one entry of it, whose name may differ only in case.
+     */
+    private fun isHiddenPath(path: String): Boolean {
+        if (!path.startsWith(rootPrefix)) return false
+        val parts = path.substring(rootPrefix.length).split(File.separatorChar)
+        return parts.size >= 2 && parts[0].equals(ANDROID_FOLDER, ignoreCase = true) &&
+            HIDDEN_IN_ANDROID.any { parts[1].equals(it, ignoreCase = true) }
+    }
 
     /** Moves one entry (a link as a link), never replacing; the caller checked [target] is free. */
     private fun moveEntry(source: File, target: File): WriteResult = try {
@@ -550,6 +582,10 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         private const val STALE_UPLOAD_MILLIS = 60 * 60 * 1000L
         private const val ZIP_BUFFER_BYTES = 64 * 1024
         private const val LOW_SPACE_BYTES = 1024L * 1024
+        private const val ANDROID_FOLDER = "Android"
+
+        /** Folders of [ANDROID_FOLDER] that Android keeps to the apps they belong to; see [isHidden]. */
+        private val HIDDEN_IN_ANDROID = listOf("data", "obb")
 
         /** The text check alone, with no disk access: "" (the root) or names joined by single slashes. */
         fun isValidRelativePath(relativePath: String): Boolean {

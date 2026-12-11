@@ -114,7 +114,8 @@ $message
 
     /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
-     * order, or null when Android does not let the app read it. [freeBytes] is how much an upload may
+     * order, or null when Android does not let the app read it, such as `Android/data` ([SharedStorage.list]);
+     * such a folder offers no New folder or Upload files. [freeBytes] is how much an upload may
      * hold, for the page's own check before sending; [notice] is shown once at the top; [dialog], when set,
      * is drawn over the list, which is then dimmed and inert. [selected] are names shown ticked, such as a
      * selection behind its dialog or after its Cancel.
@@ -145,18 +146,21 @@ $message
         val classes = listOfNotNull("files-page", if (dialog != null) "dim" else null, if (dialog != null && ticked > 0) "selecting" else null)
         val inert = if (dialog != null) " inert" else ""
         val bar = if (selectable.isEmpty()) "" else selectionBar(segments, ticked)
+        // Android refuses writes where it refuses reads, so a folder it keeps to itself offers nothing to add.
+        val tools = if (entries == null) "" else """<div class="tools">${toolbar(segments, freeBytes)}</div>"""
+        val drop = if (entries == null) "" else """<div class="drop" id="drop" hidden>Drop files to upload to $folderName</div>"""
         return layout(
             pageTitle = "$folderName · ${escape(title)}",
             body = """
 <main class="${classes.joinToString(" ")}" id="files"$inert>
 <header class="bar">
 <nav class="trail" aria-label="Folder">${trail(segments) { folderHref(it) }}</nav>
-<div class="tools">${toolbar(segments, freeBytes)}</div>$bar
+$tools$bar
 </header>
 <p class="msg" id="upload-msg" role="status" hidden></p>
 ${notice?.let(::noticeBlock).orEmpty()}
 $content
-<div class="drop" id="drop" hidden>Drop files to upload to $folderName</div>
+$drop
 </main>
 ${dialog?.let { dialogBlock(segments, it) }.orEmpty()}
 <script>${LanAssets.FILES_SCRIPT}</script>""",
