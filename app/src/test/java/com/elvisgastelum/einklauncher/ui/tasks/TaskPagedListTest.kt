@@ -11,11 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,9 +89,52 @@ class TaskPagedListTest {
         assertTrue(hasDot(1))
     }
 
+    private fun shows(text: String): Boolean = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `a followed task that moves onto another page brings that page into view`() {
+        var list by mutableStateOf((1..30).map { Task(id = it.toLong(), text = "Task %02d".format(it), order = it.toLong()) })
+        var page by mutableStateOf(0)
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.width(WIDE_DP.dp).height(SHORT_DP.dp)) {
+                    TaskPagedList(
+                        tasks = list,
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = page,
+                        onPageChange = { page = it },
+                        modifier = Modifier.fillMaxSize(),
+                        followId = 1L,
+                    ) { task ->
+                        TaskRow(taskTitle(task), null, checked = false, onToggle = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(shows("Task 01"))
+        assertTrue("30 rows should not fit one short page", hasDots())
+
+        // The followed task moves to the end, as repeated Down steps would take it.
+        compose.runOnIdle { list = list.drop(1) + list.first() }
+        compose.waitForIdle()
+        assertTrue("the page holding the moved task should show", shows("Task 01"))
+        assertTrue(!shows("Task 02"))
+        assertTrue("the new page should be reported", page > 0)
+
+        // Between moves the pages still turn as usual.
+        compose.runOnIdle { page = 0 }
+        compose.waitForIdle()
+        assertEquals(0, page)
+        assertTrue(shows("Task 02"))
+        assertTrue(!shows("Task 01"))
+    }
+
     private companion object {
         const val WIDE_DP = 480
         const val NARROW_DP = 200
         const val AREA_HEIGHT_DP = 1200
+        const val SHORT_DP = 300
     }
 }
