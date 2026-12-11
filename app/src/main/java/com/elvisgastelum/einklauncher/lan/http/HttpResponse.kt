@@ -6,7 +6,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-/** One HTTP response. The writer adds Content-Length and `Connection: close`. */
+/**
+ * One HTTP response. The writer adds Content-Length (or `Transfer-Encoding: chunked` for a [Body.Stream])
+ * and `Connection: close`.
+ */
 class HttpResponse(
     val status: Int,
     val headers: List<Pair<String, String>>,
@@ -19,6 +22,12 @@ class HttpResponse(
 
         /** Streams the first [length] bytes of [file]; the length is fixed when the response is made. */
         class FileContent(val file: File, val length: Long) : Body
+
+        /**
+         * Writes the body with [writeTo] while it is sent. The length is unknown, so it goes out with chunked
+         * transfer coding; used for a folder's .zip, built as it is sent and never held in memory.
+         */
+        class Stream(val writeTo: (OutputStream) -> Unit) : Body
     }
 
     fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
@@ -26,7 +35,7 @@ class HttpResponse(
     fun headerValues(name: String): List<String> =
         headers.filter { it.first.equals(name, ignoreCase = true) }.map { it.second }
 
-    /** The body as UTF-8 text; empty for no body or a file. */
+    /** The body as UTF-8 text; empty for no body, a file or a stream. */
     fun bodyText(): String = (body as? Body.Bytes)?.bytes?.toString(Charsets.UTF_8).orEmpty()
 
     fun withHeaders(extra: List<Pair<String, String>>): HttpResponse = HttpResponse(status, headers + extra, body)
@@ -66,6 +75,7 @@ object HttpWriter {
             HttpResponse.Body.Empty -> 0L
             is HttpResponse.Body.Bytes -> body.bytes.size.toLong()
             is HttpResponse.Body.FileContent -> body.length
+            is HttpResponse.Body.Stream -> -1L
         }
         val head = StringBuilder()
             .append("HTTP/1.1 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
@@ -73,7 +83,11 @@ object HttpWriter {
             require(name.isNotEmpty() && (name + value).all { it.code in 0x20..0x7E }) { "Unsafe header: $name" }
             head.append(name).append(": ").append(value).append("\r\n")
         }
-        head.append("Content-Length: ").append(length).append("\r\n")
+        if (length >= 0) {
+            head.append("Content-Length: ").append(length).append("\r\n")
+        } else {
+            head.append("Transfer-Encoding: chunked\r\n")
+        }
         head.append("Connection: close\r\n\r\n")
 
         val fileInput: InputStream? = (body as? HttpResponse.Body.FileContent)?.let { FileInputStream(it.file) }
@@ -83,10 +97,61 @@ object HttpWriter {
                 HttpResponse.Body.Empty -> Unit
                 is HttpResponse.Body.Bytes -> out.write(body.bytes)
                 is HttpResponse.Body.FileContent -> copy(input!!, out, body.length)
+                is HttpResponse.Body.Stream -> {
+                    val chunks = ChunkedOutputStream(out)
+                    // An exception skips the last chunk, so the browser sees an incomplete download.
+                    body.writeTo(chunks)
+                    chunks.finish()
+                }
             }
             out.flush()
         }
     }
+
+    /** Turns writes into HTTP chunks of at most [BUFFER_BYTES]; close() flushes but leaves [target] open. */
+    private class ChunkedOutputStream(private val target: OutputStream) : OutputStream() {
+        private val buffer = ByteArray(BUFFER_BYTES)
+        private var size = 0
+
+        override fun write(b: Int) {
+            if (size == buffer.size) emit()
+            buffer[size++] = b.toByte()
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var offset = off
+            var remaining = len
+            while (remaining > 0) {
+                if (size == buffer.size) emit()
+                val n = minOf(remaining, buffer.size - size)
+                System.arraycopy(b, offset, buffer, size, n)
+                size += n
+                offset += n
+                remaining -= n
+            }
+        }
+
+        override fun flush() = emit()
+
+        override fun close() = emit()
+
+        /** Sends pending data as a chunk, then the last chunk. */
+        fun finish() {
+            emit()
+            target.write("0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            target.flush()
+        }
+
+        private fun emit() {
+            if (size == 0) return
+            target.write((Integer.toHexString(size) + "\r\n").toByteArray(Charsets.US_ASCII))
+            target.write(buffer, 0, size)
+            target.write(CRLF)
+            size = 0
+        }
+    }
+
+    private val CRLF = "\r\n".toByteArray(Charsets.US_ASCII)
 
     private fun copy(input: InputStream, out: OutputStream, length: Long) {
         val buffer = ByteArray(BUFFER_BYTES)
@@ -107,6 +172,7 @@ object HttpWriter {
         403 -> "Forbidden"
         404 -> "Not Found"
         405 -> "Method Not Allowed"
+        409 -> "Conflict"
         408 -> "Request Timeout"
         413 -> "Content Too Large"
         415 -> "Unsupported Media Type"
@@ -115,6 +181,7 @@ object HttpWriter {
         501 -> "Not Implemented"
         503 -> "Service Unavailable"
         505 -> "HTTP Version Not Supported"
+        507 -> "Insufficient Storage"
         else -> "Status"
     }
 }
