@@ -2,15 +2,19 @@ package com.elvisgastelum.einklauncher.lan
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.net.InetAddress
+import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.capabilities
+import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.connect
+import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.linkProperties
+import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.network
+import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.restrictedWifiCapabilities
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -21,8 +25,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowNetwork
-import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -33,26 +35,6 @@ class AndroidWifiWatcherTest {
     private val watcher = AndroidWifiWatcher(context)
 
     private fun registeredCallbacks() = shadowOf(connectivity).networkCallbacks
-
-    private fun network(id: Int): Network = ShadowNetwork.newInstance(id)
-
-    private fun capabilities(vararg transports: Int): NetworkCapabilities {
-        val capabilities = ShadowNetworkCapabilities.newInstance()
-        transports.forEach { shadowOf(capabilities).addTransportType(it) }
-        return capabilities
-    }
-
-    /** LinkProperties and LinkAddress have no public way to add an address, so build them the way the platform does. */
-    private fun linkProperties(vararg addresses: String): LinkProperties {
-        val properties = LinkProperties()
-        val linkAddress = Class.forName("android.net.LinkAddress")
-        val constructor = linkAddress.getDeclaredConstructor(InetAddress::class.java, Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }
-        val add = LinkProperties::class.java.getDeclaredMethod("addLinkAddress", linkAddress)
-            .apply { isAccessible = true }
-        addresses.forEach { add.invoke(properties, constructor.newInstance(InetAddress.getByName(it), 24)) }
-        return properties
-    }
 
     /** Collects [WifiWatcher.updates] into [values] and returns the collecting job. */
     private fun TestScope.collectInto(values: MutableList<WifiState?>): Job =
@@ -123,5 +105,37 @@ class AndroidWifiWatcherTest {
         callback().onLinkPropertiesChanged(wifi, linkProperties("127.0.0.1", "169.254.1.2", "192.168.1.9"))
 
         assertEquals(mapOf(wifi.toString() to setOf("192.168.1.9")), values.last()?.networks)
+    }
+
+    /**
+     * The callback hears only about networks its request matches (not restricted, trusted, not a VPN): a network outside
+     * it would never be reported lost, so the first read leaves it out too.
+     */
+    @Test
+    fun theFirstReadCountsOnlyNetworksTheCallbackHearsAbout() = runTest {
+        shadowOf(connectivity).clearAllNetworks()
+        val wifi = network(105)
+        connect(connectivity, wifi, capabilities(NetworkCapabilities.TRANSPORT_WIFI), "192.168.1.5")
+        connect(connectivity, network(106), restrictedWifiCapabilities(), "10.0.0.9")
+
+        val expected = mapOf(wifi.toString() to setOf("192.168.1.5"))
+        assertEquals(expected, watcher.current()?.networks)
+        assertEquals(expected, watcher.updates().first()?.networks)
+    }
+
+    @Test
+    fun onlyARestrictedWifiNetworkIsNoWifi() = runTest {
+        shadowOf(connectivity).clearAllNetworks()
+        connect(connectivity, network(107), restrictedWifiCapabilities(), "10.0.0.9")
+
+        assertNull(watcher.current())
+        assertNull(watcher.updates().first())
+    }
+
+    /** Past its limit of callbacks per app Android refuses another; without a watch, sharing must not go on. */
+    @Test
+    @Config(shadows = [RefusingConnectivityManager::class])
+    fun aRefusedRegistrationReportsNoWifiAndEnds() = runTest {
+        assertEquals(listOf<WifiState?>(null), watcher.updates().toList())
     }
 }

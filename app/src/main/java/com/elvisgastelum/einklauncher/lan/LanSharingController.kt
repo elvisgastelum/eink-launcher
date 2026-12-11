@@ -149,7 +149,7 @@ class LanSharingController(
                 return
             }
             when (result) {
-                is LanServerState.Running -> watch(mine, result.host)
+                is LanServerState.Running -> watch(mine, result.host, result.network)
                 is LanServerState.Stopped -> setReasonIfNewest(mine, reasonFor(result.failure))
             }
         } finally {
@@ -157,8 +157,11 @@ class LanSharingController(
         }
     }
 
-    /** Watches the Wi-Fi and the server for the sharing started under [mine], listening on [host]. */
-    private fun watch(mine: Long, host: String) {
+    /**
+     * Watches the Wi-Fi and the server for the sharing started under [mine], listening on [host] of the Wi-Fi network
+     * [network] (null when the server could not tell it).
+     */
+    private fun watch(mine: Long, host: String, network: String?) {
         val job = scope.launch {
             val sharing = this
             launch {
@@ -170,8 +173,8 @@ class LanSharingController(
                     }
                 }
             }
-            // The networks that held the address when sharing started; the first value is read when the watch begins.
-            var bound: Set<String>? = null
+            // The network the socket is bound on. Without it, the networks that held the address in the first value.
+            var bound: Set<String>? = network?.let(::setOf)
             wifi.updates().collect { state ->
                 val holding = state?.networks.orEmpty().filterValues { host in it }.keys
                 val owners = bound ?: holding.also { bound = it }

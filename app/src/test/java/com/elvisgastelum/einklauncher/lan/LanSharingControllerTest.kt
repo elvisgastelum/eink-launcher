@@ -151,6 +151,38 @@ class LanSharingControllerTest {
     }
 
     @Test
+    fun withTwoNetworksHoldingTheAddressAtStartItWatchesTheOneTheServerBoundOn() {
+        val bound = running().copy(network = "100")
+        server.nextStart = { bound }
+        wifi.flow.value = WifiState(name = "Home-5G", networks = mapOf("100" to setOf(HOST), "101" to setOf(HOST)))
+        controller.start()
+        worker.runAll()
+        assertEquals(bound, controller.serverState.value)
+
+        // The phone settles on the other network, which hands out the same address; the socket is on the old one.
+        wifi.flow.value = WifiState(name = "Office", networks = mapOf("101" to setOf(HOST)))
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.WifiChanged, controller.stopReason.value)
+    }
+
+    @Test
+    fun theOtherNetworkGoingAwayKeepsSharingOnTheBoundOne() {
+        val bound = running().copy(network = "100")
+        server.nextStart = { bound }
+        wifi.flow.value = WifiState(name = "Home-5G", networks = mapOf("100" to setOf(HOST), "101" to setOf(HOST)))
+        controller.start()
+        worker.runAll()
+
+        wifi.flow.value = WifiState(name = "Home-5G", networks = mapOf("100" to setOf(HOST)))
+        worker.runAll()
+
+        assertEquals(bound, controller.serverState.value)
+        assertNull(controller.stopReason.value)
+    }
+
+    @Test
     fun aWifiChangeThatKeepsTheAddressKeepsSharing() {
         controller.start()
         worker.runAll()

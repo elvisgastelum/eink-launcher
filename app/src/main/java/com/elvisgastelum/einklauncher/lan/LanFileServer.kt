@@ -40,8 +40,15 @@ sealed interface LanServerState {
     /**
      * Listening on [host]:[port]. [address] is what to type in the browser, with the port unless it is
      * 80 (for example `http://192.168.1.5:8080`). [pin] is the current PIN; it changes after 5 wrong tries.
+     * [network] is the Wi-Fi network [host] belongs to ([WifiBinding.network]), or null when it is not known.
      */
-    data class Running(val address: String, val host: String, val port: Int, val pin: String) : LanServerState
+    data class Running(
+        val address: String,
+        val host: String,
+        val port: Int,
+        val pin: String,
+        val network: String? = null,
+    ) : LanServerState
 }
 
 enum class LanFailure {
@@ -129,12 +136,14 @@ class LanFileServer(
     @Synchronized
     fun start(): LanServerState {
         if (session != null) return mutableState.value
-        val address = addressProvider.wifiAddress() ?: return stopped(LanFailure.NoWifi)
+        val binding = addressProvider.wifiBinding() ?: return stopped(LanFailure.NoWifi)
+        val address = binding.address
         val serverSocket = bindFirstOpenPort(address) ?: return stopped(LanFailure.PortUnavailable)
         val started = Session(serverSocket)
         session = started
         val host = address.hostAddress.orEmpty()
-        mutableState.value = LanServerState.Running(lanAddress(host, serverSocket.localPort), host, serverSocket.localPort, started.auth.pin)
+        val port = serverSocket.localPort
+        mutableState.value = LanServerState.Running(lanAddress(host, port), host, port, started.auth.pin, binding.network)
         started.acceptInBackground()
         return mutableState.value
     }
