@@ -15,11 +15,22 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * The phone's Wi-Fi as LAN sharing sees it. [addresses] are the IPv4 addresses the phone has on every connected
- * Wi-Fi network (two overlap for a moment while it moves from one network to another). [name] is the network's name
- * when Android shares it: Android hides it from apps without location access, which the launcher does not ask for.
+ * The phone's Wi-Fi as LAN sharing sees it. [networks] maps each connected Wi-Fi network (by Android's network id) to
+ * the IPv4 addresses the phone has on it; two overlap for a moment while the phone moves from one network to another,
+ * and the new one may hand out the same address. [name] is the network's name when Android shares it: Android hides it
+ * from apps without location access, which the launcher does not ask for.
  */
-data class WifiState(val name: String?, val addresses: Set<String>)
+data class WifiState(val name: String?, val networks: Map<String, Set<String>>) {
+    /** One Wi-Fi network with [addresses]. */
+    constructor(name: String?, addresses: Set<String>) : this(name, mapOf(ONE_NETWORK to addresses))
+
+    /** The phone's addresses on every connected Wi-Fi network. */
+    val addresses: Set<String> get() = networks.values.flatMapTo(LinkedHashSet()) { it }
+
+    private companion object {
+        const val ONE_NETWORK = "wifi"
+    }
+}
 
 /** Reports the phone's Wi-Fi: null means it is on no Wi-Fi network with an address. */
 interface WifiWatcher {
@@ -39,6 +50,9 @@ internal class WifiNetworks {
 
     private val entries = LinkedHashMap<Any, Entry>()
 
+    /** Networks reported lost; Android never reuses a network id, so none of them comes back. */
+    private val gone = HashSet<Any>()
+
     fun capabilities(network: Any, wifi: Boolean, name: String?) {
         val entry = entries.getOrPut(network, ::Entry)
         entry.wifi = wifi
@@ -51,13 +65,24 @@ internal class WifiNetworks {
 
     fun lost(network: Any) {
         entries.remove(network)
+        gone += network
+    }
+
+    /**
+     * Adds what was read for [network] outside the callbacks, unless a callback already reported it (that is newer) or
+     * reported it lost.
+     */
+    fun seed(network: Any, wifi: Boolean, name: String?, addresses: Set<String>) {
+        if (network in entries || network in gone) return
+        entries[network] = Entry(wifi, name, addresses)
     }
 
     fun state(): WifiState? {
-        val usable = entries.values.filter { it.wifi == true && it.addresses.isNotEmpty() }
+        val usable = entries.filterValues { it.wifi == true && it.addresses.isNotEmpty() }
         if (usable.isEmpty()) return null
         // The newest network is the one the phone is moving to, so its name wins.
-        return WifiState(usable.lastOrNull { it.name != null }?.name, usable.flatMapTo(LinkedHashSet()) { it.addresses })
+        val name = usable.values.lastOrNull { it.name != null }?.name
+        return WifiState(name, usable.entries.associate { (network, entry) -> network.toString() to entry.addresses })
     }
 }
 
@@ -78,14 +103,19 @@ private const val UNKNOWN_SSID = "<unknown ssid>"
 class AndroidWifiWatcher(context: Context) : WifiWatcher {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
-    override fun current(): WifiState? = WifiNetworks().apply(::addEveryNetwork).state()
+    override fun current(): WifiState? = WifiNetworks().apply(::seedEveryNetwork).state()
 
     override fun updates(): Flow<WifiState?> = callbackFlow {
         val networks = WifiNetworks()
         val lock = Any()
+        var seeded = false
+        // Sent under the lock, so the values go out in the order the changes happened.
         fun update(change: WifiNetworks.() -> Unit) {
-            val state = synchronized(lock) { networks.change(); networks.state() }
-            trySend(state)
+            synchronized(lock) {
+                networks.change()
+                // Before the seed, a half-reported network would look like no Wi-Fi.
+                if (seeded) trySend(networks.state())
+            }
         }
         // Wi-Fi of any kind, including a network without internet; the default request would also need internet.
         val request = NetworkRequest.Builder()
@@ -101,8 +131,6 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
 
             override fun onLost(network: Network) = update { lost(network) }
         }
-        // Start from what is connected now, so the first value never claims no Wi-Fi while the callbacks catch up.
-        update { addEveryNetwork(this) }
         try {
             connectivity.registerNetworkCallback(request, callback)
         } catch (e: RuntimeException) {
@@ -111,15 +139,21 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
             close()
             return@callbackFlow
         }
+        // Then add what is connected now. Registering first means a network lost in between is reported lost rather
+        // than kept forever, and the first value never claims no Wi-Fi while the callbacks catch up.
+        update {
+            seedEveryNetwork(this)
+            seeded = true
+        }
         awaitClose { connectivity.unregisterNetworkCallback(callback) }
     }.conflate().distinctUntilChanged()
 
-    private fun addEveryNetwork(networks: WifiNetworks) {
+    private fun seedEveryNetwork(networks: WifiNetworks) {
         @Suppress("DEPRECATION") // No replacement lists every network without registering a callback.
         for (network in connectivity.allNetworks) {
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
-            networks.capabilities(network, capabilities.isWifi(), capabilities.wifiName())
-            connectivity.getLinkProperties(network)?.let { networks.addresses(network, it.ipv4Addresses()) }
+            val addresses = connectivity.getLinkProperties(network)?.ipv4Addresses().orEmpty()
+            networks.seed(network, capabilities.isWifi(), capabilities.wifiName(), addresses)
         }
     }
 }

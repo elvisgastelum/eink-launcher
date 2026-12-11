@@ -17,7 +17,7 @@ class WifiNetworksTest {
         networks.capabilities("wlan", wifi = true, name = "Home-5G")
         networks.addresses("wlan", setOf("192.168.1.5"))
 
-        assertEquals(WifiState(name = "Home-5G", addresses = setOf("192.168.1.5")), networks.state())
+        assertEquals(WifiState(name = "Home-5G", networks = mapOf("wlan" to setOf("192.168.1.5"))), networks.state())
     }
 
     @Test
@@ -29,7 +29,7 @@ class WifiNetworksTest {
         assertNull(networks.state())
 
         networks.addresses("wlan", setOf("10.0.0.7"))
-        assertEquals(WifiState(name = null, addresses = setOf("10.0.0.7")), networks.state())
+        assertEquals(WifiState(name = null, networks = mapOf("wlan" to setOf("10.0.0.7"))), networks.state())
     }
 
     @Test
@@ -66,10 +66,13 @@ class WifiNetworksTest {
         networks.capabilities("new", wifi = true, name = "Office")
         networks.addresses("new", setOf("10.1.2.3"))
 
-        assertEquals(WifiState(name = "Office", addresses = setOf("192.168.1.5", "10.1.2.3")), networks.state())
+        val both = networks.state()
+        assertEquals("Office", both?.name)
+        assertEquals(mapOf("old" to setOf("192.168.1.5"), "new" to setOf("10.1.2.3")), both?.networks)
+        assertEquals(setOf("192.168.1.5", "10.1.2.3"), both?.addresses)
 
         networks.lost("old")
-        assertEquals(WifiState(name = "Office", addresses = setOf("10.1.2.3")), networks.state())
+        assertEquals(WifiState(name = "Office", networks = mapOf("new" to setOf("10.1.2.3"))), networks.state())
     }
 
     @Test
@@ -90,6 +93,48 @@ class WifiNetworksTest {
         networks.addresses("wlan", setOf("192.168.1.77"))
 
         assertEquals(setOf("192.168.1.77"), networks.state()?.addresses)
+    }
+
+    @Test
+    fun twoNetworksWithTheSameAddressStayApart() {
+        networks.capabilities("old", wifi = true, name = null)
+        networks.addresses("old", setOf("192.168.1.5"))
+        networks.capabilities("new", wifi = true, name = null)
+        networks.addresses("new", setOf("192.168.1.5"))
+
+        assertEquals(mapOf("old" to setOf("192.168.1.5"), "new" to setOf("192.168.1.5")), networks.state()?.networks)
+        assertEquals(setOf("192.168.1.5"), networks.state()?.addresses)
+    }
+
+    @Test
+    fun aSeedAddsANetworkNoCallbackReportedYet() {
+        networks.seed("wlan", wifi = true, name = "Home-5G", addresses = setOf("192.168.1.5"))
+
+        assertEquals(WifiState(name = "Home-5G", networks = mapOf("wlan" to setOf("192.168.1.5"))), networks.state())
+    }
+
+    @Test
+    fun aSeedNeverOverwritesWhatACallbackReported() {
+        networks.capabilities("wlan", wifi = true, name = null)
+        networks.addresses("wlan", setOf("192.168.1.77"))
+
+        networks.seed("wlan", wifi = true, name = "Old", addresses = setOf("192.168.1.5"))
+
+        assertEquals(WifiState(name = null, networks = mapOf("wlan" to setOf("192.168.1.77"))), networks.state())
+    }
+
+    @Test
+    fun aSeedNeverBringsBackALostNetwork() {
+        networks.lost("wlan")
+
+        networks.seed("wlan", wifi = true, name = null, addresses = setOf("192.168.1.5"))
+
+        assertNull(networks.state())
+    }
+
+    @Test
+    fun oneNetworkStateListsItsAddresses() {
+        assertEquals(setOf("10.0.0.7"), WifiState(name = null, addresses = setOf("10.0.0.7")).addresses)
     }
 
     @Test

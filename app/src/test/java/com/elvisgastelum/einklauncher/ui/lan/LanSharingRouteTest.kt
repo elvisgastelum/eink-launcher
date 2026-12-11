@@ -371,6 +371,17 @@ class LanSharingRouteTest {
     }
 
     @Test
+    fun tooManyWrongPinsStopsSharingAndShowsWhy() {
+        startSharing()
+
+        // The server stops by itself at the 15th wrong PIN.
+        fake.server.state.value = LanServerState.Stopped(LanFailure.TooManyWrongPins)
+
+        assertShown("Sharing stopped after too many wrong PINs. Start again for a new PIN.", "Start sharing")
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
     fun accessTurnedOffWhileSharingShowsNeedsAccessAndStops() {
         startSharing()
         fake.access = false

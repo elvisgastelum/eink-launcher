@@ -133,6 +133,24 @@ class LanSharingControllerTest {
     }
 
     @Test
+    fun movingToANetworkThatHandsOutTheSameAddressStopsIt() {
+        wifi.flow.value = WifiState(name = "Home-5G", networks = mapOf("100" to setOf(HOST)))
+        controller.start()
+        worker.runAll()
+
+        // Both networks for a moment, the new one with the same address: still the network the server bound on.
+        wifi.flow.value = WifiState(name = "Office", networks = mapOf("100" to setOf(HOST), "101" to setOf(HOST)))
+        worker.runAll()
+        assertEquals(running(), controller.serverState.value)
+
+        wifi.flow.value = WifiState(name = "Office", networks = mapOf("101" to setOf(HOST)))
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.WifiChanged, controller.stopReason.value)
+    }
+
+    @Test
     fun aWifiChangeThatKeepsTheAddressKeepsSharing() {
         controller.start()
         worker.runAll()
@@ -200,6 +218,46 @@ class LanSharingControllerTest {
 
         assertEquals(LanStopReason.ServerError, controller.stopReason.value)
         assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun aStartThatThrowsAfterSayingRunningStopsTheServer() {
+        server.nextStart = {
+            server.state.value = running()
+            throw java.util.concurrent.RejectedExecutionException("no accept thread")
+        }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.ServerError, controller.stopReason.value)
+        assertFalse(controller.busy.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun tooManyWrongPinsIsReported() {
+        controller.start()
+        worker.runAll()
+
+        server.state.value = LanServerState.Stopped(LanFailure.TooManyWrongPins)
+
+        assertEquals(LanStopReason.TooManyWrongPins, controller.stopReason.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun aReasonFromAnEarlierStopNeverOverwritesALaterStop() {
+        controller.start()
+        worker.runAll()
+
+        wifi.flow.value = null
+        controller.stop()
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertNull(controller.stopReason.value)
     }
 
     @Test
