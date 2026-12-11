@@ -3,6 +3,9 @@ package com.elvisgastelum.einklauncher.ui.settings.hidden
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,6 +15,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
@@ -138,33 +143,104 @@ class HiddenAppsTest {
         assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
     }
 
-    @Test
-    fun unhidingTheOnlyItemOnLastPageClampsBackToPreviousPage() {
-        val extra = ('a'..'l').map { it.toString() }
+    private fun assertNoPagingText() {
+        assertFalse(host.exists("Previous"))
+        assertFalse(host.exists("Next"))
+        assertFalse(host.exists(" / "))
+    }
+
+    /** Restarts the host with twelve hidden apps, enough for two or more pages. */
+    private fun showManyHidden(extra: List<String> = ('a'..'l').map { it.toString() }) {
         host.stop()
         host = SettingsFlowHarness(compose, tmp.root, extra.map(::app))
         host.start()
         host.show { extra.forEach { setHidden(key(it), true) } }
         host.openSettingsScreen("Hidden apps")
-        assertTrue(host.existsClickable("Next"))
+    }
+
+    @Test
+    fun pagesBySwipeAndDotsWithoutPreviousNextOrIndicator() {
+        showManyHidden()
+        val (start, count) = host.position()
+        assertEquals(0, start)
+        assertTrue(count > 1)
+        assertNoPagingText()
+        val firstPage = host.appLabels()
+
+        host.swipeUpOnPage()
+        assertEquals(1 to count, host.position())
+        assertFalse(host.exists(firstPage.first()))
+        assertNoPagingText()
+        host.swipeDownOnPage()
+        assertEquals(0 to count, host.position())
+        assertEquals(firstPage, host.appLabels())
+
+        compose.onNodeWithTag("pageDot:1").performClick()
+        host.settle()
+        assertEquals(1 to count, host.position())
+        assertFalse(host.exists(firstPage.first()))
+        compose.onNodeWithTag("pageDot:0").performClick()
+        host.settle()
+        assertEquals(0 to count, host.position())
+
+        host.swipeUpOnPage()
+        host.click("Back")
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
+    }
+
+    @Test
+    fun rightToLeftSwipeOpensTheList() {
+        showHidden("a")
+        host.swipeLeftOn(HIDDEN_APPS_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
+    }
+
+    @Test
+    fun leftToRightSwipeOpensTheListWithSearch() {
+        showHidden("a")
+        host.swipeRightOn(HIDDEN_APPS_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        host.awaitUi {
+            compose.onAllNodes(hasTestTag(SEARCH_FIELD_TAG)).fetchSemanticsNodes()
+                .firstOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
+        }
+    }
+
+    @Test
+    fun doubleTapRunsItsBinding() {
+        host.show {
+            setHidden(key("a"), true)
+            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
+        }
+        host.openSettingsScreen("Hidden apps")
+        compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
+        host.doubleTapOn(HIDDEN_APPS_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun unhidingTheOnlyItemOnLastPageClampsBackToPreviousPage() {
+        val extra = ('a'..'l').map { it.toString() }
+        showManyHidden(extra)
+        assertTrue(host.position().second > 1)
         val firstPage = host.appLabels()
         // Page sizes are measured at runtime, so size the data to leave exactly one item on the last page.
         val perPage = firstPage.size
         val total = perPage + 1
-        extra.drop(total).forEach { name ->
-            host.reveal("Next")
-            runBlockingUnhide(name)
-        }
+        extra.drop(total).forEach { name -> runBlockingUnhide(name) }
         host.await { hiddenApps.first().size == total }
-        host.reveal("1 / 2")
-        assertTrue(host.exists("1 / 2"))
-        host.click("Next")
-        assertTrue(host.exists("2 / 2"))
+        host.awaitUi { host.position() == (0 to 2) }
+        host.swipeUpOnPage()
+        assertEquals(1 to 2, host.position())
         val last = host.appLabels().single()
         unhideButtons()[0].performClick()
         host.await { hiddenApps.first().size == perPage }
-        assertFalse(host.existsClickable("Previous"))
-        assertFalse(host.exists("2 / "))
+        host.awaitUi { host.position() == (0 to 1) && host.exists(firstPage.first()) }
+        assertNoPagingText()
         assertEquals(firstPage, host.appLabels())
         assertFalse(host.appLabels().contains(last))
     }

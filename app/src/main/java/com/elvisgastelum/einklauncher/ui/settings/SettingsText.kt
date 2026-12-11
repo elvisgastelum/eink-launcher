@@ -3,7 +3,9 @@ package com.elvisgastelum.einklauncher.ui.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -11,14 +13,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
+import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
+import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Screen title shared by the settings screens. */
@@ -92,6 +100,25 @@ internal fun settingsWrappedRowHeightPx(measurer: TextMeasurer, label: String, w
 }
 
 /**
+ * Pixel width [TextAction] lays out for [text]: its uppercase label on one line in the action style plus
+ * horizontal padding on both sides, at least the touch target. Keep in step with TextAction's layout.
+ */
+@Composable
+internal fun settingsTextActionWidthPx(measurer: TextMeasurer, text: String): Int {
+    val density = LocalDensity.current
+    val textWidth = measurer.measure(
+        text = text.uppercase(),
+        style = EInkTheme.typography.action,
+        maxLines = 1,
+        softWrap = false,
+        density = density,
+    ).size.width
+    return with(density) {
+        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textWidth + 2 * EInkTheme.spacing.S.roundToPx())
+    }
+}
+
+/**
  * Splits rows of [heightsPx] into pages that each fit [areaHeightPx], in order. A row taller than the
  * area (only on a screen too short for one wrapped row) still gets a page of its own, so paging always
  * reaches every row.
@@ -151,6 +178,60 @@ internal fun SettingsHeader(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { controls(Modifier.weight(1f)) }
         } else {
             Column(Modifier.fillMaxWidth()) { controls(Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+/**
+ * The top bar of a settings screen: [title] (wrapping, never ellipsized) with the [exitLabel] text action
+ * at the end, which calls [onExit].
+ */
+@Composable
+internal fun SettingsTopBar(title: String, exitLabel: String, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SettingsTitle(title) }
+        TextAction(text = exitLabel, onClick = onExit)
+    }
+}
+
+/**
+ * The shared look of paged settings screens: a [SettingsTopBar], an optional [status], and the [rows] of the
+ * current page, paged by swipe up/down and page dots (the gestures cover the whole screen). The caller
+ * measures the row area through [onAreaSizeChanged] and computes [pageCount] from it.
+ */
+@Composable
+internal fun SettingsPagedLayout(
+    title: String,
+    exitLabel: String,
+    onExit: () -> Unit,
+    pageCount: Int,
+    currentPage: Int,
+    onPageChange: (Int) -> Unit,
+    onAreaSizeChanged: (IntSize) -> Unit,
+    modifier: Modifier = Modifier,
+    status: @Composable ColumnScope.() -> Unit = {},
+    rows: @Composable ColumnScope.(page: Int) -> Unit,
+) {
+    Box(modifier.fillMaxSize()) {
+        PagedScreen(pageCount, currentPage, onPageChange) { page ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsAndImeFinalPadding()
+                    .padding(EInkTheme.spacing.M),
+            ) {
+                SettingsTopBar(title, exitLabel, onExit)
+                status()
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .onSizeChanged(onAreaSizeChanged),
+                ) {
+                    Column { rows(page) }
+                }
+            }
         }
     }
 }

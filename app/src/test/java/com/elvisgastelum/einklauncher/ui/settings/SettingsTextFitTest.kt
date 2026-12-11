@@ -71,7 +71,11 @@ class SettingsTextFitTest {
         runBlocking { job.cancelAndJoin() }
     }
 
-    private fun show(textSize: TextSize, favorites: List<AppEntry> = emptyList()) {
+    private fun show(
+        textSize: TextSize,
+        favorites: List<AppEntry> = emptyList(),
+        shownApps: List<AppEntry> = apps,
+    ) {
         runBlocking {
             repository.setTextSize(textSize)
             repository.setTypeface(LauncherTypeface.ATKINSON_HYPERLEGIBLE)
@@ -83,7 +87,7 @@ class SettingsTextFitTest {
                 LauncherSettings(textSize = textSize, typeface = LauncherTypeface.ATKINSON_HYPERLEGIBLE),
             )
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
-                SettingsNavigation(repository = repository, settings = settings, apps = apps, onClose = { })
+                SettingsNavigation(repository = repository, settings = settings, apps = shownApps, onClose = { })
             }
         }
         settle()
@@ -112,10 +116,7 @@ class SettingsTextFitTest {
         settle()
     }
 
-    private fun toFirstPage() {
-        var guard = 0
-        while (existsClickable("Previous") && guard++ < 20) click("Previous")
-    }
+    private fun toFirstPage() = compose.toFirstPage(::settle)
 
     /** Fails (collecting every problem) when any text on screen is cut or any tap target is under 48 dp. */
     private fun assertNothingCut(context: String, size: TextSize, failures: MutableList<String>) {
@@ -155,8 +156,9 @@ class SettingsTextFitTest {
         var page = 0
         while (true) {
             onPage(page)
-            if (!existsClickable("Next") || page++ > 20) break
-            click("Next")
+            val (index, count) = compose.pagePosition()
+            if (index >= count - 1 || page++ > 30) break
+            compose.swipeToNextPage(::settle)
         }
     }
 
@@ -186,9 +188,7 @@ class SettingsTextFitTest {
 
     private fun favoritesPagesFitAtSize(size: TextSize) {
         show(size, favorites = apps)
-        toFirstPage()
-        var guard = 0
-        while (!shownTexts().contains("Favorites order") && existsClickable("Next") && guard++ < 10) click("Next")
+        compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
         val failures = mutableListOf<String>()
         val seenClickable = mutableSetOf<String>()
@@ -201,6 +201,52 @@ class SettingsTextFitTest {
         assertTrue(failures.joinToString("\n", prefix = "Favorites text problems:\n"), failures.isEmpty())
     }
 
+    /** The repository cap of 24 favorites: every name shows up on some page and nothing is cut on any of them. */
+    private fun fullFavoritesListFitsAtSize(size: TextSize) {
+        val many = (1..23).map { app("Favorite %02d".format(it)) } + app(LONG_NAME)
+        show(size, favorites = many, shownApps = many)
+        compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
+        click("Favorites order")
+        val failures = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        var pages = 0
+        forEachPage { page ->
+            pages = page + 1
+            assertNothingCut("favorites page $page", size, failures)
+            seen += shownTexts()
+        }
+        assertTrue("24 favorites should need several pages @$size, saw $pages", pages > 1)
+        many.map { it.label }.filterNot { it in seen }.forEach { failures += "MISSING favorite \"$it\" @$size" }
+        // The long name is laid out in full (wrapped, never ellipsized): its whole text exists on some page.
+        if (LONG_NAME !in seen) failures += "LONG favorite not shown in full @$size"
+        assertTrue(failures.joinToString("\n", prefix = "Favorites (24) problems:\n"), failures.isEmpty())
+    }
+
+    /** Several hidden apps, one with a long name: every label shows in full and every Unhide is reachable. */
+    private fun hiddenAppsFitAtSize(size: TextSize) {
+        val hiddenApps = listOf("Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta").map(::app) + app(LONG_NAME)
+        runBlocking { hiddenApps.forEach { repository.setHidden(it.key, true) } }
+        show(size, shownApps = hiddenApps)
+        compose.revealOnPagedScreen(::settle) { shownTexts().contains("Hidden apps") }
+        click("Hidden apps")
+        val failures = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        var unhide = false
+        forEachPage { page ->
+            assertNothingCut("hidden page $page", size, failures)
+            seen += shownTexts()
+            if (existsClickable("Unhide")) unhide = true
+        }
+        if (!unhide) failures += "NEVER CLICKABLE \"Unhide\" @$size"
+        hiddenApps.map { it.label }.filterNot { it in seen }.forEach { failures += "MISSING hidden app \"$it\" @$size" }
+        assertTrue(failures.joinToString("\n", prefix = "Hidden apps problems:\n"), failures.isEmpty())
+    }
+
+    @Test fun hiddenAppsFitAtS() = hiddenAppsFitAtSize(TextSize.S)
+    @Test fun hiddenAppsFitAtM() = hiddenAppsFitAtSize(TextSize.M)
+    @Test fun hiddenAppsFitAtL() = hiddenAppsFitAtSize(TextSize.L)
+    @Test fun hiddenAppsFitAtXL() = hiddenAppsFitAtSize(TextSize.XL)
+
     @Test fun mainPagesFitAtS() = mainPagesFitAtSize(TextSize.S)
     @Test fun mainPagesFitAtM() = mainPagesFitAtSize(TextSize.M)
     @Test fun mainPagesFitAtL() = mainPagesFitAtSize(TextSize.L)
@@ -210,4 +256,13 @@ class SettingsTextFitTest {
     @Test fun favoritesPagesFitAtM() = favoritesPagesFitAtSize(TextSize.M)
     @Test fun favoritesPagesFitAtL() = favoritesPagesFitAtSize(TextSize.L)
     @Test fun favoritesPagesFitAtXL() = favoritesPagesFitAtSize(TextSize.XL)
+
+    @Test fun allFavoritesFitAtS() = fullFavoritesListFitsAtSize(TextSize.S)
+    @Test fun allFavoritesFitAtM() = fullFavoritesListFitsAtSize(TextSize.M)
+    @Test fun allFavoritesFitAtL() = fullFavoritesListFitsAtSize(TextSize.L)
+    @Test fun allFavoritesFitAtXL() = fullFavoritesListFitsAtSize(TextSize.XL)
+
+    private companion object {
+        const val LONG_NAME = "A very long application name that needs at least two lines to show"
+    }
 }

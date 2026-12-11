@@ -44,7 +44,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -138,18 +140,8 @@ class SettingsScreenTest {
     private fun existsClickable(text: String) =
         compose.onAllNodes(clickable(text)).fetchSemanticsNodes().isNotEmpty()
 
-    /** Pages back to the first page, then forward until a node containing [text] is on screen. */
-    private fun reveal(text: String) {
-        while (existsClickable("Previous")) {
-            compose.onNode(clickable("Previous")).performClick()
-            settle()
-        }
-        var guard = 0
-        while (!exists(text) && existsClickable("Next") && guard++ < 10) {
-            compose.onNode(clickable("Next")).performClick()
-            settle()
-        }
-    }
+    /** Swipes back to the first page, then forward until a node containing [text] is on screen. */
+    private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
     /** Taps the row whose text starts with [prefix] and waits until [condition] holds. */
     private fun tap(prefix: String, condition: (LauncherSettings) -> Boolean) {
@@ -235,9 +227,9 @@ class SettingsScreenTest {
         var page = 0
         while (true) {
             assertEquals("Invert tap zones on settings page $page", false, exists("Invert tap zones"))
-            if (!existsClickable("Next") || page++ > 20) break
-            compose.onNode(clickable("Next")).performClick()
-            settle()
+            val (index, count) = compose.pagePosition()
+            if (index >= count - 1 || page++ > 20) break
+            compose.swipeToNextPage(::settle)
         }
     }
 
@@ -350,6 +342,44 @@ class SettingsScreenTest {
     @Test
     fun closeRowCallsOnClose() {
         show()
+        compose.onNodeWithText("Close").performClick()
+        settle()
+        assertEquals(1, closed)
+    }
+
+    private fun assertNoPagingText(context: String) {
+        assertFalse("Previous on $context", exists("Previous"))
+        assertFalse("Next on $context", exists("Next"))
+        assertFalse("n / N indicator on $context", exists(" / "))
+    }
+
+    @Test
+    fun pagesBySwipeAndDotsWithoutPreviousNextOrIndicator() {
+        show()
+        val count = compose.pagePosition().second
+        assertTrue("the settings need several pages at the default size", count > 1)
+        assertEquals(0 to count, compose.pagePosition())
+
+        // Swipe up walks forward through every page, swipe down walks back; no page shows paging text.
+        for (page in 0 until count) {
+            assertEquals(page to count, compose.pagePosition())
+            assertNoPagingText("settings page $page")
+            if (page < count - 1) compose.swipeToNextPage(::settle)
+        }
+        for (page in count - 1 downTo 0) {
+            assertEquals(page to count, compose.pagePosition())
+            if (page > 0) compose.swipeToPreviousPage(::settle)
+        }
+
+        // A dot jumps straight to its page.
+        compose.onNodeWithTag("pageDot:1").performClick()
+        settle()
+        assertEquals(1 to count, compose.pagePosition())
+        assertNoPagingText("settings page 1 after a dot tap")
+        compose.onNodeWithTag("pageDot:0").performClick()
+        settle()
+        assertEquals(0 to count, compose.pagePosition())
+
         compose.onNodeWithText("Close").performClick()
         settle()
         assertEquals(1, closed)

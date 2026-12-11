@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -25,6 +28,10 @@ import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavHost
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
+import com.elvisgastelum.einklauncher.ui.settings.pagePosition
+import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.swipeToNextPage
+import com.elvisgastelum.einklauncher.ui.settings.swipeToPreviousPage
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,11 +147,29 @@ internal class SettingsFlowHarness(
         settle()
     }
 
-    /** Pages back to the first page, then forward until a node containing [text] is on screen. */
-    fun reveal(text: String) {
-        while (existsClickable("Previous")) click("Previous")
-        var guard = 0
-        while (!exists(text) && existsClickable("Next") && guard++ < 10) click("Next")
+    /** Swipes back to the first page, then forward until a node containing [text] is on screen. */
+    fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
+
+    fun swipeUpOnPage() = compose.swipeToNextPage(::settle)
+
+    fun swipeDownOnPage() = compose.swipeToPreviousPage(::settle)
+
+    /** Current page (0-based) and page count; (0, 1) without dots. */
+    fun position(): Pair<Int, Int> = compose.pagePosition()
+
+    fun swipeLeftOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { swipeLeft() }
+        settle()
+    }
+
+    fun swipeRightOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { swipeRight() }
+        settle()
+    }
+
+    fun doubleTapOn(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { doubleClick(Offset(5f, centerY)) }
+        settle()
     }
 
     fun pressBack() {
