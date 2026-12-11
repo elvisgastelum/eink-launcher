@@ -6,6 +6,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
@@ -15,6 +18,7 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.pagePosition
 import com.elvisgastelum.einklauncher.ui.settings.swipeToNextPage
 import com.elvisgastelum.einklauncher.ui.settings.toFirstPage
@@ -95,24 +99,42 @@ class ActionPickersFitTest {
         return seen to pages
     }
 
+    /** Like [walk] for a screen without page dots: swipes up until a swipe changes nothing on screen. */
+    private fun walkByRows(failures: MutableList<String>): Pair<Set<String>, Int> {
+        val seen = mutableSetOf<String>()
+        var pages = 0
+        var before: List<String>? = null
+        while (pages <= 30) {
+            assertNothingCut("page $pages", failures)
+            val shown = shownTexts()
+            if (shown == before) break
+            seen += shown
+            before = shown
+            pages++
+            compose.onNodeWithTag(APP_PICKER_SCREEN_TAG).performTouchInput { swipeUp() }
+            settle()
+        }
+        return seen to pages
+    }
+
     private fun actionPickerFitsAt(size: TextSize) {
         show(size) {
-            ActionPickerScreen("Double tap", LauncherAction.RefreshScreen, apps, onPick = {}, onBack = {})
+            PopUpHost { ActionPickerScreen("Double tap", LauncherAction.RefreshScreen, apps, onPick = {}, onBack = {}) }
         }
         val failures = mutableListOf<String>()
         val (seen, pages) = walk(failures)
         listOf(
-            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
-            "Open notifications panel", "Lock screen", "Nothing",
+            "Refresh screen", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
+            "Notifications panel", "Lock screen", "Nothing",
         ).filterNot { it in seen }.forEach { failures += "MISSING \"$it\" @$size" }
         if (size == TextSize.XL) assertTrue("XL should page the ten actions, saw $pages page(s)", pages > 1)
         assertTrue(failures.joinToString("\n", prefix = "Action picker problems @$size:\n"), failures.isEmpty())
     }
 
     private fun appPickerFitsAt(size: TextSize) {
-        show(size) { AppPickerScreen("Open app", apps, onPick = {}, onBack = {}) }
+        show(size) { PopUpHost { AppPickerScreen("Open app", apps, onPick = {}, onBack = {}) } }
         val failures = mutableListOf<String>()
-        val (seen, pages) = walk(failures)
+        val (seen, pages) = walkByRows(failures)
         apps.map { it.label }.filterNot { it in seen }.forEach { failures += "MISSING \"$it\" @$size" }
         assertTrue("13 apps should need several pages @$size, saw $pages", pages > 1)
         assertTrue(failures.joinToString("\n", prefix = "App picker problems @$size:\n"), failures.isEmpty())

@@ -15,19 +15,19 @@ import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.settings.SettingsPagedLayout
-import com.elvisgastelum.einklauncher.ui.settings.SettingsWrappedRow
+import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
 import com.elvisgastelum.einklauncher.ui.settings.settingsPages
-import com.elvisgastelum.einklauncher.ui.settings.settingsWrappedRowHeightPx
 
 /** Test tag of the action picker root. */
 const val ACTION_PICKER_SCREEN_TAG = "action_picker_screen"
 
 /**
- * Pages [PICKER_ACTIONS] under [title] with page dots and no scrolling; the [current] action is marked
- * " (current)". Tapping an action calls [onPick]; "Open app" shows the app picker in place instead, and
- * its pick calls [onPick] with the OpenApp action. Back (the exit row or the system) leaves the app picker
- * first and then calls [onBack]. [apps] resolves app names.
+ * Pages [PICKER_ACTIONS] under [title] with page dots and no scrolling; the [current] action's row is selected
+ * (underlined), "Open app" reads "Open app · <app>" when it is current, and an action that needs the
+ * accessibility service says so in a note under it. Tapping an action calls [onPick]; "Open app" shows the
+ * app picker in place instead, and its pick calls [onPick] with the OpenApp action. Back (the exit row or the
+ * system) leaves the app picker first and then calls [onBack]. [apps] resolves app names.
  */
 @Composable
 fun ActionPickerScreen(
@@ -58,15 +58,16 @@ fun ActionPickerScreen(
     val measurer = rememberTextMeasurer()
     val rowHeightPx = settingsRowHeightPx()
     val labels = PICKER_ACTIONS.map { action ->
-        val base = if (action == null) {
-            (current as? LauncherAction.OpenApp)?.let { "Open app: ${it.displayName(apps)}" } ?: "Open app"
+        if (action == null) {
+            (current as? LauncherAction.OpenApp)?.let { "Open app \u00B7 ${it.displayName(apps)}" } ?: "Open app"
         } else {
             action.displayName(apps)
         }
-        val isCurrent = if (action == null) current is LauncherAction.OpenApp else action == current
-        if (isCurrent) "$base (current)" else base
     }
-    val heights = labels.map { settingsWrappedRowHeightPx(measurer, it, areaWidthPx) }
+    val notes = PICKER_ACTIONS.map { action ->
+        if (action?.requiredService == OptInService.ACCESSIBILITY) "Needs the accessibility service" else null
+    }
+    val heights = labels.indices.map { pickerRowHeightPx(measurer, labels[it], notes[it], areaWidthPx) }
     val pages = settingsPages(heights, areaHeightPx)
     val fitsRow = areaHeightPx >= rowHeightPx
     val pageCount = if (fitsRow) maxOf(1, pages.size) else 1
@@ -88,7 +89,12 @@ fun ActionPickerScreen(
     ) { _ ->
         visible.forEach { index ->
             val action = PICKER_ACTIONS[index]
-            SettingsWrappedRow(labels[index], onClick = { if (action == null) showingApps = true else onPick(action) })
+            PickerRow(
+                label = labels[index],
+                onClick = { if (action == null) showingApps = true else onPick(action) },
+                selected = if (action == null) current is LauncherAction.OpenApp else action == current,
+                note = notes[index],
+            )
         }
     }
 }

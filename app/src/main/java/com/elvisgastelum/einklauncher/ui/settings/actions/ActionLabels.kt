@@ -15,7 +15,7 @@ fun LauncherAction.displayName(apps: List<AppEntry>): String = when (this) {
     LauncherAction.Settings -> "Settings"
     LauncherAction.Tasks -> "Tasks"
     LauncherAction.RecentApps -> "Recent apps"
-    LauncherAction.NotificationsPanel -> "Open notifications panel"
+    LauncherAction.NotificationsPanel -> "Notifications panel"
     LauncherAction.LockScreen -> "Lock screen"
     LauncherAction.DoNothing -> "Nothing"
 }

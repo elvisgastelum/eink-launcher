@@ -14,10 +14,15 @@ import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -47,6 +52,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -66,10 +72,10 @@ class AboutScreenTest {
     private var rightToLeft = 0
 
     private val licences = listOf(
-        "Apache-2.0 (this app)" to "Apache-2.0.txt",
-        "Inter font (OFL)" to "inter-OFL.txt",
-        "Public Sans font (OFL)" to "public-sans-OFL.txt",
-        "Atkinson Hyperlegible font (OFL)" to "atkinson-hyperlegible-OFL.txt",
+        "E-Ink Launcher \u00B7 Apache-2.0" to "Apache-2.0.txt",
+        "Inter \u00B7 OFL" to "inter-OFL.txt",
+        "Public Sans \u00B7 OFL" to "public-sans-OFL.txt",
+        "Atkinson Hyperlegible \u00B7 OFL" to "atkinson-hyperlegible-OFL.txt",
     )
 
     @Before
@@ -205,9 +211,107 @@ class AboutScreenTest {
         openAbout()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-        compose.onNode(hasText("Version $version")).assertIsDisplayed()
+        compose.onNode(hasText("E-Ink Launcher \u00B7 Version $version")).assertIsDisplayed()
         compose.onNode(hasText("No network access", substring = true)).assertIsDisplayed()
         compose.onNode(hasText("No analytics or crash reporting", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutPageHasTitleBackVersionLineAndSections() {
+        show()
+        openAbout()
+        compose.onNode(hasText("About")).assertIsDisplayed()
+        assertTrue(existsClickable("Back"))
+        assertTrue(exists("E-Ink Launcher \u00B7 Version "))
+        compose.onNode(hasText("READ")).assertIsDisplayed()
+        // The Licences header is paged together with its first row; reveal it by paging.
+        var guard = 0
+        while (!exists("LICENCES") && dotCount() > 0 && guard++ < 10) swipeUp()
+        assertTrue(exists("LICENCES"))
+        assertTrue(existsClickable("E-Ink Launcher \u00B7 Apache-2.0"))
+    }
+
+    @Test
+    fun tappingTheApacheRowOpensItsTextWithBackAtTheTop() {
+        show()
+        openAbout()
+        openLicence("E-Ink Launcher \u00B7 Apache-2.0")
+        compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG).assertIsDisplayed()
+        assertTrue(exists("Apache-2.0 licence"))
+        assertTrue(existsClickable("Back"))
+    }
+
+    /** Every text node in the About list area on the current page, with its bounds. */
+    private fun listNodes() = compose.onAllNodes(
+        hasAnyAncestor(hasTestTag(ABOUT_LIST_AREA_TAG)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+    ).fetchSemanticsNodes().map { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text } to node.boundsInRoot
+    }
+
+    /** Each text under [tag] (unmerged tree) with whether its layout overflowed its height, i.e. a line was cut. */
+    private fun textOverflows(tag: String): List<Pair<String, Boolean>> = compose.onAllNodes(
+        hasAnyAncestor(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().map { node ->
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+        layout.layoutInput.text.text to layout.didOverflowHeight
+    }
+
+    private fun assertListPagesFit(size: TextSize) {
+        show(size)
+        openAbout()
+        var page = 0
+        var seenRows = 0
+        while (page < 10) {
+            val nodes = listNodes()
+            val texts = nodes.map { it.first }
+            seenRows += nodes.size
+            val overflows = textOverflows(ABOUT_LIST_AREA_TAG)
+            assertTrue("no texts found at $size page $page", overflows.isNotEmpty())
+            // A Column squeezes a row that does not fit, so a cut row is seen as a text with an overflowing layout.
+            overflows.filter { it.second }.let { assertTrue("cut text ${it.map { t -> t.first }} at $size page $page", it.isEmpty()) }
+            if ("READ" in texts) assertTrue("Privacy with READ at $size page $page", "Privacy" in texts)
+            if ("LICENCES" in texts) {
+                assertTrue("row with LICENCES at $size page $page", "E-Ink Launcher \u00B7 Apache-2.0" in texts)
+            }
+            page++
+            if (!hasDot(page)) break
+            swipeUp()
+        }
+        assertTrue("no rows found at $size", seenRows > 0)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyAboutPageFitsItsAreaAndKeepsHeadersWithTheirRowAtSmallestSize() = assertListPagesFit(TextSize.S)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyAboutPageFitsItsAreaAndKeepsHeadersWithTheirRowAtDefaultSize() = assertListPagesFit(TextSize.DEFAULT)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyAboutPageFitsItsAreaAndKeepsHeadersWithTheirRowAtLargestSize() = assertListPagesFit(TextSize.XL)
+
+    @Test
+    fun aboutRowsAreNotChoicesSoTheyCarryNoSelectedState() {
+        show()
+        openAbout()
+        listOf("Privacy").forEach { label ->
+            val node = compose.onNode(clickable(label)).fetchSemanticsNode()
+            assertFalse("$label has Selected", node.config.contains(SemanticsProperties.Selected))
+        }
+        openLicenceRowSelectedCheck()
+    }
+
+    private fun openLicenceRowSelectedCheck() {
+        val label = "E-Ink Launcher \u00B7 Apache-2.0"
+        var guard = 0
+        while (!existsClickable(label) && dotCount() > 0 && guard++ < 10) swipeUp()
+        val node = compose.onNode(clickable(label)).fetchSemanticsNode()
+        assertFalse("licence row has Selected", node.config.contains(SemanticsProperties.Selected))
     }
 
     @Test
@@ -324,11 +428,11 @@ class AboutScreenTest {
     fun backStepsLicenceToAboutToSettings() {
         show()
         openAbout()
-        openLicence("Inter font (OFL)")
+        openLicence("Inter \u00B7 OFL")
         compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG).assertIsDisplayed()
         pressBack()
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(exists("Apache-2.0 (this app)"))
+        assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
         assertTrue(compose.onAllNodes(hasText("No network access", substring = true)).fetchSemanticsNodes().isNotEmpty())
         pressBack()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
@@ -338,10 +442,10 @@ class AboutScreenTest {
     fun onScreenBackInLicenceReturnsToAboutMain() {
         show()
         openAbout()
-        openLicence("Apache-2.0 (this app)")
+        openLicence("E-Ink Launcher \u00B7 Apache-2.0")
         click("Back")
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(exists("Apache-2.0 (this app)"))
+        assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
     }
 
     @Test
@@ -355,7 +459,7 @@ class AboutScreenTest {
     fun licenceViewHasNoPreviousNextOrIndicatorAndShowsDots() {
         show()
         openAbout()
-        openLicence("Apache-2.0 (this app)")
+        openLicence("E-Ink Launcher \u00B7 Apache-2.0")
         assertNoOldPagingControls()
         assertEquals(1, dotCount())
         assertTrue(hasDot(0))
@@ -370,7 +474,7 @@ class AboutScreenTest {
     fun tappingADotJumpsToThatPage() {
         show()
         openAbout()
-        openLicence("Apache-2.0 (this app)")
+        openLicence("E-Ink Launcher \u00B7 Apache-2.0")
         val first = pageSlice()
         compose.onNodeWithTag("pageDot:1").performClick()
         settle()
@@ -399,7 +503,7 @@ class AboutScreenTest {
     fun gesturesReachTheProvidedActionsOnAnOpenLicence() {
         show()
         openAbout()
-        openLicence("Inter font (OFL)")
+        openLicence("Inter \u00B7 OFL")
         doubleTapEmptySpace(LICENCE_TEXT_AREA_TAG, Offset(px(120), px(100)))
         assertEquals(1, doubleTaps)
         swipeSideways(leftToRight = true)
@@ -415,10 +519,10 @@ class AboutScreenTest {
     fun backActionStepsLicenceToMainToSettings() {
         show()
         openAbout()
-        openLicence("Inter font (OFL)")
+        openLicence("Inter \u00B7 OFL")
         click("Back")
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(exists("Apache-2.0 (this app)"))
+        assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
         click("Back")
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
     }

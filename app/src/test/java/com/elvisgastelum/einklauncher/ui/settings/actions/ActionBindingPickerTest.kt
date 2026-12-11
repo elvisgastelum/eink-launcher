@@ -2,6 +2,10 @@ package com.elvisgastelum.einklauncher.ui.settings.actions
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,12 +62,57 @@ class ActionBindingPickerTest {
         host.openSettingsRow("Double tap")
         host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
         val expected = listOf(
-            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
-            "Open notifications panel", "Lock screen", "Nothing",
+            "Refresh screen", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
+            "Notifications panel", "Lock screen", "Nothing",
         )
         expected.forEach { label ->
             host.reveal(label)
             assertTrue("missing $label", host.exists(label))
+        }
+    }
+
+    /** The tappable row showing exactly [label], paged into view. */
+    private fun row(label: String): SemanticsNodeInteraction {
+        host.reveal(label)
+        return host.compose.onNode(hasText(label) and hasClickAction())
+    }
+
+    private val allLabels = listOf(
+        "Refresh screen", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
+        "Notifications panel", "Lock screen", "Nothing",
+    )
+
+    @Test
+    fun onlyTheCurrentActionIsSelectedAndNothingSaysCurrent() {
+        start()
+        host.openSettingsRow("Double tap")
+        allLabels.forEach { label ->
+            val node = row(label)
+            if (label == "Refresh screen") node.assertIsSelected() else node.assertIsNotSelected()
+            assertFalse("\"$label\" must not say (current)", host.exists("$label (current)"))
+        }
+        assertFalse(host.compose.onAllNodes(hasText("(current)", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun theOpenAppRowNamesTheCurrentAppAndIsSelected() {
+        start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.OpenApp(key("a"))) }
+        host.openSettingsRow("Double tap")
+        row("Open app \u00B7 App a").assertIsSelected()
+        assertFalse(host.exists("Open app"))
+        row("Refresh screen").assertIsNotSelected()
+    }
+
+    @Test
+    fun onlyTheAccessibilityActionsShowTheServiceNote() {
+        start()
+        host.openSettingsRow("Double tap")
+        val note = "Needs the accessibility service"
+        allLabels.forEach { label ->
+            host.reveal(label)
+            val withNote = host.compose.onAllNodes(hasText(label) and hasText(note)).fetchSemanticsNodes().isNotEmpty()
+            val expected = label in listOf("Recent apps", "Notifications panel", "Lock screen")
+            assertEquals("note under \"$label\"", expected, withNote)
         }
     }
 
@@ -108,8 +157,8 @@ class ActionBindingPickerTest {
         host.awaitUi { shows("Double tap", "com.example.a (not installed)") }
         host.click("Double tap")
         host.awaitUi { host.tagExists(ACTION_PICKER_SCREEN_TAG) }
-        host.reveal("Open app: com.example.a (not installed) (current)")
-        assertTrue(host.exists("Open app: com.example.a (not installed) (current)"))
+        host.reveal("Open app \u00B7 com.example.a (not installed)")
+        assertTrue(host.exists("Open app \u00B7 com.example.a (not installed)"))
     }
 
     @Test
@@ -157,7 +206,7 @@ class ActionBindingPickerTest {
 
     @Test
     fun notificationsPanelWithTheServiceOffSavesAndShowsTheExplanationPage() =
-        serviceActionWithTheServiceOffSavesAndExplains("Open notifications panel", LauncherAction.NotificationsPanel)
+        serviceActionWithTheServiceOffSavesAndExplains("Notifications panel", LauncherAction.NotificationsPanel)
 
     @Test
     fun serviceActionsWithTheServiceOnSaveAndAskNothing() {
@@ -219,7 +268,8 @@ class ActionBindingPickerTest {
     @Test
     fun appPickerRightToLeftSwipeOpensTheList() {
         openAppPicker()
-        host.swipeLeftOn(APP_PICKER_SCREEN_TAG)
+        // Start left of the A-Z index at the right edge: the index keeps its own touches, as on the app list.
+        host.swipeLeftOn(APP_PICKER_SCREEN_TAG, startFraction = 0.75f)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
         assertFalse(host.tagExists(APP_PICKER_SCREEN_TAG))
     }
