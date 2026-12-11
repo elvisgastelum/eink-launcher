@@ -56,7 +56,6 @@ class PagedScreenTest {
 
     private var page by mutableIntStateOf(0)
     private val changes = mutableListOf<Int>()
-    private var downOnFirst = 0
     private var rowClicks = 0
 
     @Before
@@ -79,7 +78,6 @@ class PagedScreenTest {
     private fun show(
         pageCount: Int,
         startPage: Int = 0,
-        withHandler: Boolean = false,
         content: @Composable BoxScope.(page: Int) -> Unit = { Box(Modifier.fillMaxSize().testTag(CONTENT)) },
     ) {
         page = startPage
@@ -89,12 +87,10 @@ class PagedScreenTest {
                     changes += it
                     page = it
                 }
-                val handler: (() -> Unit)? = if (withHandler) ({ downOnFirst++ }) else null
                 PagedScreen(
                     pageCount = pageCount,
                     currentPage = page,
                     onPageChange = onChange,
-                    onSwipeDownOnFirstPage = handler,
                     content = content,
                 )
             }
@@ -285,10 +281,10 @@ class PagedScreenTest {
     }
 
     @Test
-    fun `swipe down on the first page calls the optional handler only`() {
-        show(3, withHandler = true)
+    fun `swipe down on the first page does nothing`() {
+        show(3)
         swipeContent(80)
-        assertEquals(1, downOnFirst)
+        assertEquals(0, page)
         assertEquals(emptyList<Int>(), changes)
     }
 

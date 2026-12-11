@@ -16,8 +16,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 /**
  * A screen of [pageCount] pages showing [content] for [currentPage] with [PageDots] at the right edge.
  * State is hoisted: [onPageChange] is called once per real change (never past either end). Page turns
- * go through the `launcherGestures` arbiter: swipe up is the next page, swipe down the previous one,
- * and swipe down on the first page calls [onSwipeDownOnFirstPage] when given.
+ * go through the `launcherGestures` arbiter, which asks `resolveSwipe` what each swipe means on the
+ * screen: swipe up is the next page and swipe down the previous one.
  *
  * The content always fills the whole screen, with one page or several. The dots are drawn over its
  * right edge, in a strip as wide as the screen edge margin (`EInkTheme.spacing.M`): every caller pads
@@ -32,7 +32,6 @@ fun PagedScreen(
     currentPage: Int,
     onPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onSwipeDownOnFirstPage: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable BoxScope.(page: Int) -> Unit,
 ) {
@@ -43,10 +42,9 @@ fun PagedScreen(
             .testTag("pagedScreen")
             .launcherGestures(
                 onNextPage = { if (page < pageCount - 1) onPageChange(page + 1) },
-                onPreviousPage = {
-                    if (page > 0) onPageChange(page - 1) else onSwipeDownOnFirstPage?.invoke()
-                },
+                onPreviousPage = { if (page > 0) onPageChange(page - 1) },
                 onLongPress = onLongPress,
+                isFirstPage = { page == 0 },
             ),
     ) {
         Box(Modifier.fillMaxSize()) { content(page) }

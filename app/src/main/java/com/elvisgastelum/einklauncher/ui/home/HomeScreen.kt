@@ -51,6 +51,9 @@ import com.elvisgastelum.einklauncher.ui.components.LAUNCHER_APP_ROW_BADGE_TAG
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_ICON_DESCRIPTION
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingIcon
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
@@ -67,6 +70,9 @@ private const val ROW_PROBE_SLOT = "rowProbe"
 private const val HEADER_SLOT = "header"
 private const val ROWS_SLOT = "rows"
 private const val FOOTER_SLOT = "footer"
+
+/** Home's gestures: `resolveSwipe` gives every sideways swipe to its saved binding here. */
+private val HomeGestures = ScreenGestures(GestureScreen.Home)
 
 /**
  * A favorite being moved on home (screen 5a), started from Move in its menu: [key]'s row is underlined, and Up, Down
@@ -144,139 +150,141 @@ fun HomeScreen(
     // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
 
-    PagedScreen(
-        pageCount = pageCount,
-        currentPage = shownPage,
-        onPageChange = { target ->
-            if (moving == null && target != Paging.clampPage(page, pageCountState.intValue)) {
-                page = target
-                onPageFlip()
-            }
-        },
-        modifier = modifier.testTag(HOME_SCREEN_TAG),
-        onLongPress = { if (moving == null) onOpenSettings() },
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(EInkTheme.spacing.M),
+    ProvideScreenGestures(HomeGestures) {
+        PagedScreen(
+            pageCount = pageCount,
+            currentPage = shownPage,
+            onPageChange = { target ->
+                if (moving == null && target != Paging.clampPage(page, pageCountState.intValue)) {
+                    page = target
+                    onPageFlip()
+                }
+            },
+            modifier = modifier.testTag(HOME_SCREEN_TAG),
+            onLongPress = { if (moving == null) onOpenSettings() },
         ) {
-            SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-                val width = constraints.maxWidth
-                val height = constraints.maxHeight
-                val loose = Constraints(maxWidth = width)
-                val spacerPx = headerGap.roundToPx()
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(EInkTheme.spacing.M),
+            ) {
+                SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
+                    val loose = Constraints(maxWidth = width)
+                    val spacerPx = headerGap.roundToPx()
 
-                val rowHeight = subcompose(ROW_PROBE_SLOT) {
-                    Box(Modifier.clearAndSetSemantics {}) {
-                        LauncherAppRow(
-                            label = "Ag",
-                            layout = settings.appRowLayout,
-                            onClick = {},
-                            textStyle = rowStyle,
-                            verticalPadding = rowPadding,
-                        )
-                    }
-                }.maxOfOrNull { it.measure(loose).height } ?: 0
-
-                val headerPlaceables = subcompose(HEADER_SLOT) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth()) {
-                            HomeClock(
-                                clockFormat = settings.clockFormat,
-                                onMinuteChange = onClockMinute,
-                                modifier = Modifier.weight(1f),
+                    val rowHeight = subcompose(ROW_PROBE_SLOT) {
+                        Box(Modifier.clearAndSetSemantics {}) {
+                            LauncherAppRow(
+                                label = "Ag",
+                                layout = settings.appRowLayout,
+                                onClick = {},
+                                textStyle = rowStyle,
+                                verticalPadding = rowPadding,
                             )
-                            // Screen 5a: the icon hides during a move, but its slot stays so the clock keeps its size.
-                            Box(Modifier.width(topRightIconSlot), contentAlignment = Alignment.TopEnd) {
-                                if (moving == null) {
-                                    IconAction(
-                                        contentDescription = LAN_SHARING_ICON_DESCRIPTION,
-                                        onClick = onOpenLanSharing,
-                                        modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
-                                    ) {
-                                        LanSharingIcon()
+                        }
+                    }.maxOfOrNull { it.measure(loose).height } ?: 0
+
+                    val headerPlaceables = subcompose(HEADER_SLOT) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth()) {
+                                HomeClock(
+                                    clockFormat = settings.clockFormat,
+                                    onMinuteChange = onClockMinute,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                // Screen 5a: the icon hides during a move, but its slot stays so the clock keeps its size.
+                                Box(Modifier.width(topRightIconSlot), contentAlignment = Alignment.TopEnd) {
+                                    if (moving == null) {
+                                        IconAction(
+                                            contentDescription = LAN_SHARING_ICON_DESCRIPTION,
+                                            onClick = onOpenLanSharing,
+                                            modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
+                                        ) {
+                                            LanSharingIcon()
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (moving != null) {
-                            HomeMovingLine(favorites[movingIndex].label)
-                        } else {
-                            HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
-                        }
-                    }
-                }.map { it.measure(loose) }
-                val headerHeight = headerPlaceables.maxOfOrNull { it.height } ?: 0
-
-                val footerPlaceables = subcompose(FOOTER_SLOT) {
-                    if (moving != null) {
-                        MoveControls(moving, canUp = movingIndex > 0, canDown = movingIndex < favorites.lastIndex)
-                    } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
-                            Box(Modifier.weight(1f)) { HomeFooter(settings) }
-                            HomeActionButton(settings)
-                        }
-                    }
-                }.map { it.measure(loose) }
-                val footerHeight = footerPlaceables.maxOfOrNull { it.height } ?: 0
-                val footerGapPx = if (footerHeight > 0) footerGap.roundToPx() else 0
-
-                val available = (height - headerHeight - spacerPx - footerGapPx - footerHeight).coerceAtLeast(0)
-                val availableDp = available.toDp()
-                val rows = maxOf(Paging.rowsPerPage(available, rowHeight), 1)
-                val count = favoritePageCount(favorites.size, rows)
-                if (pageCountState.intValue != count) {
-                    pageCountState.intValue = count
-                    // Keep the saved page in range so a later growth does not jump back without a page flip.
-                    if (page > count - 1) page = count - 1
-                }
-                if (rowsPerPageState.intValue != rows) rowsPerPageState.intValue = rows
-                // The move fit its own rows per page (Up, Down and Done replace the bottom row, "Moving" the status
-                // line), which can differ from these: once it ends, show the page that holds the moved favorite now.
-                val ended = endedMove
-                if (moving == null && ended != null) {
-                    val index = favorites.indexOfFirst { it.key == ended }
-                    if (index >= 0) page = index / rows
-                    endedMove = null
-                }
-                val current = if (moving != null) movingIndex / rows else Paging.clampPage(page, count)
-
-                val rowsPlaceables = subcompose(ROWS_SLOT) {
-                    Column(Modifier.fillMaxWidth()) {
-                        if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
-                        favoritesOnPage(favorites, current, rows).forEach { app ->
-                            if (moving != null && app.key == moving.key) {
-                                MovingFavoriteRow(
-                                    label = app.label,
-                                    layout = settings.appRowLayout,
-                                    onClick = moving.onDone,
-                                    badgeDescription = badgeFor(app),
-                                    textStyle = rowStyle,
-                                    verticalPadding = rowPadding,
-                                )
+                            if (moving != null) {
+                                HomeMovingLine(favorites[movingIndex].label)
                             } else {
-                                LauncherAppRow(
-                                    label = app.label,
-                                    layout = settings.appRowLayout,
-                                    onClick = { if (moving != null) moving.onDone() else onLaunch(app) },
-                                    // Stays set during a move (see noMotionClickable), but does nothing then.
-                                    onLongClick = { if (moving == null) onLongPress(app) },
-                                    badgeDescription = badgeFor(app),
-                                    textStyle = rowStyle,
-                                    verticalPadding = rowPadding,
-                                    fillWidth = false,
-                                )
+                                HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
                             }
                         }
-                    }
-                }.map { it.measure(Constraints(maxWidth = width, maxHeight = available)) }
+                    }.map { it.measure(loose) }
+                    val headerHeight = headerPlaceables.maxOfOrNull { it.height } ?: 0
 
-                layout(width, height) {
-                    headerPlaceables.forEach { it.place(0, 0) }
-                    rowsPlaceables.forEach { it.place(0, headerHeight + spacerPx) }
-                    footerPlaceables.forEach { it.place(0, height - footerHeight) }
+                    val footerPlaceables = subcompose(FOOTER_SLOT) {
+                        if (moving != null) {
+                            MoveControls(moving, canUp = movingIndex > 0, canDown = movingIndex < favorites.lastIndex)
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
+                                Box(Modifier.weight(1f)) { HomeFooter(settings) }
+                                HomeActionButton(settings)
+                            }
+                        }
+                    }.map { it.measure(loose) }
+                    val footerHeight = footerPlaceables.maxOfOrNull { it.height } ?: 0
+                    val footerGapPx = if (footerHeight > 0) footerGap.roundToPx() else 0
+
+                    val available = (height - headerHeight - spacerPx - footerGapPx - footerHeight).coerceAtLeast(0)
+                    val availableDp = available.toDp()
+                    val rows = maxOf(Paging.rowsPerPage(available, rowHeight), 1)
+                    val count = favoritePageCount(favorites.size, rows)
+                    if (pageCountState.intValue != count) {
+                        pageCountState.intValue = count
+                        // Keep the saved page in range so a later growth does not jump back without a page flip.
+                        if (page > count - 1) page = count - 1
+                    }
+                    if (rowsPerPageState.intValue != rows) rowsPerPageState.intValue = rows
+                    // The move fit its own rows per page (Up, Down and Done replace the bottom row, "Moving" the status
+                    // line), which can differ from these: once it ends, show the page that holds the moved favorite now.
+                    val ended = endedMove
+                    if (moving == null && ended != null) {
+                        val index = favorites.indexOfFirst { it.key == ended }
+                        if (index >= 0) page = index / rows
+                        endedMove = null
+                    }
+                    val current = if (moving != null) movingIndex / rows else Paging.clampPage(page, count)
+
+                    val rowsPlaceables = subcompose(ROWS_SLOT) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
+                            favoritesOnPage(favorites, current, rows).forEach { app ->
+                                if (moving != null && app.key == moving.key) {
+                                    MovingFavoriteRow(
+                                        label = app.label,
+                                        layout = settings.appRowLayout,
+                                        onClick = moving.onDone,
+                                        badgeDescription = badgeFor(app),
+                                        textStyle = rowStyle,
+                                        verticalPadding = rowPadding,
+                                    )
+                                } else {
+                                    LauncherAppRow(
+                                        label = app.label,
+                                        layout = settings.appRowLayout,
+                                        onClick = { if (moving != null) moving.onDone() else onLaunch(app) },
+                                        // Stays set during a move (see noMotionClickable), but does nothing then.
+                                        onLongClick = { if (moving == null) onLongPress(app) },
+                                        badgeDescription = badgeFor(app),
+                                        textStyle = rowStyle,
+                                        verticalPadding = rowPadding,
+                                        fillWidth = false,
+                                    )
+                                }
+                            }
+                        }
+                    }.map { it.measure(Constraints(maxWidth = width, maxHeight = available)) }
+
+                    layout(width, height) {
+                        headerPlaceables.forEach { it.place(0, 0) }
+                        rowsPlaceables.forEach { it.place(0, headerHeight + spacerPx) }
+                        footerPlaceables.forEach { it.place(0, height - footerHeight) }
+                    }
                 }
             }
         }

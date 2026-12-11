@@ -230,6 +230,95 @@ class LauncherGesturesTest {
         assertEquals(emptyList<String>(), events)
     }
 
+    @Test
+    fun `app list screen sends left-to-right home and first-page down to the search field`() {
+        var home = 0
+        var focus = 0
+        var next = 0
+        var previous = 0
+        var ltr = 0
+        var rtl = 0
+        var firstPage = true
+        val counting = LauncherGestureActions(
+            onSwipeLeftToRight = { ltr++ },
+            onSwipeRightToLeft = { rtl++ },
+        )
+        compose.setContent {
+            EInkTheme {
+                ProvideLauncherGestures(counting) {
+                    ProvideScreenGestures(
+                        ScreenGestures(GestureScreen.AppList, onGoHome = { home++ }, onFocusSearch = { focus++ }),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .testTag(SCREEN)
+                                .launcherGestures(
+                                    onNextPage = { next++ },
+                                    onPreviousPage = { previous++ },
+                                    isFirstPage = { firstPage },
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+        settle()
+        dragEmpty(60, 0)
+        assertEquals(1, home)
+        assertEquals(0, ltr)
+        dragEmpty(-60, 0)
+        assertEquals(1, rtl)
+        dragEmpty(0, 60)
+        assertEquals(1, focus)
+        assertEquals(0, previous)
+        firstPage = false
+        dragEmpty(0, 60)
+        assertEquals(1, previous)
+        assertEquals(1, focus)
+        dragEmpty(0, -60)
+        assertEquals(1, next)
+    }
+
+    @Test
+    fun `tasks screen sends right-to-left home and keeps left-to-right on its binding`() {
+        var home = 0
+        var focus = 0
+        var previous = 0
+        var ltr = 0
+        var rtl = 0
+        val counting = LauncherGestureActions(
+            onSwipeLeftToRight = { ltr++ },
+            onSwipeRightToLeft = { rtl++ },
+        )
+        compose.setContent {
+            EInkTheme {
+                ProvideLauncherGestures(counting) {
+                    ProvideScreenGestures(
+                        ScreenGestures(GestureScreen.Tasks, onGoHome = { home++ }, onFocusSearch = { focus++ }),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .testTag(SCREEN)
+                                .launcherGestures(onPreviousPage = { previous++ }),
+                        )
+                    }
+                }
+            }
+        }
+        settle()
+        dragEmpty(-60, 0)
+        assertEquals(1, home)
+        assertEquals(0, rtl)
+        dragEmpty(60, 0)
+        assertEquals(1, ltr)
+        assertEquals(1, home)
+        dragEmpty(0, 60)
+        assertEquals(1, previous)
+        assertEquals(0, focus)
+    }
+
     private companion object {
         const val SCREEN = "screen"
         const val ROW = "row"

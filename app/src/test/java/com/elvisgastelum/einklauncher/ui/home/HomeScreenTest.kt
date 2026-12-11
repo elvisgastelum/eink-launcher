@@ -184,9 +184,10 @@ class HomeScreenTest {
         layout: AppRowLayout = AppRowLayout.DEFAULT,
         bindDoubleTap: Boolean = false,
         footerNote: String = "",
+        gestures: LauncherGestureActions? = null,
     ) {
         settings = LauncherSettings(textSize = textSize, appRowLayout = layout, firstRunDone = true, footerNote = footerNote)
-        val actions = if (bindDoubleTap) LauncherGestureActions(onDoubleTap = { doubleTaps++ }) else LauncherGestureActions()
+        val actions = if (gestures != null) gestures else if (bindDoubleTap) LauncherGestureActions(onDoubleTap = { doubleTaps++ }) else LauncherGestureActions()
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
                 favoritesRole = EInkTheme.typography.favorites
@@ -217,6 +218,38 @@ class HomeScreenTest {
         .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") }
 
     private fun hasDots() = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `sideways swipes and double tap run the saved bindings and swipe down on the first page does nothing`() {
+        var ltr = 0
+        var rtl = 0
+        var taps = 0
+        show(
+            favorites(3),
+            gestures = LauncherGestureActions(
+                onSwipeLeftToRight = { ltr++ },
+                onSwipeRightToLeft = { rtl++ },
+                onDoubleTap = { taps++ },
+            ),
+        )
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
+            val y = px(450f)
+            swipe(Offset(px(100f), y), Offset(px(220f), y), durationMillis = 200)
+        }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
+            val y = px(450f)
+            swipe(Offset(px(220f), y), Offset(px(100f), y), durationMillis = 200)
+        }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { doubleClick(Offset(px(180f), px(550f))) }
+        settle()
+        swipePage(up = false)
+        assertEquals(1, ltr)
+        assertEquals(1, rtl)
+        assertEquals(1, taps)
+        assertEquals(0, pageFlips)
+    }
 
     private fun swipePage(up: Boolean) {
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {

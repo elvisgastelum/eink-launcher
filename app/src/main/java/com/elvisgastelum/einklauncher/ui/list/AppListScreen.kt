@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +34,9 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.domain.index.LetterIndex
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.index.LetterIndexBar
 import com.elvisgastelum.einklauncher.ui.paging.PageDots
@@ -68,10 +72,12 @@ private const val PAGE_SLOT = "page"
  * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
  * row layout. Only the rows that fit the screen are composed, followed by a "Settings" row that ends the last page
  * (with no matching app, only when the query matches Settings itself). Pages turn instantly: swipe up is the next
- * page and swipe down the previous one; swipe down on the first page closes the list through [onClose] and discards a
- * typed query. Sideways swipes and double tap on empty space run the
- * saved gesture bindings. There are no tap zones and no "n / N" text: with a blank query the right edge shows the A-Z
- * index (the current letter is marked; tap or slide to jump), and while a query is typed it shows page dots instead,
+ * page and swipe down the previous one; swipe down on the first page focuses the search field and brings up the
+ * keyboard, keeping a typed query. A left-to-right swipe returns home: it closes the list through [onClose] and
+ * discards a typed query. A right-to-left swipe and double tap on empty space run the saved gesture bindings
+ * (`resolveSwipe` holds these rules for every screen). There are no tap zones and no "n / N" text: with a blank
+ * query the right edge shows the A-Z index (the current letter is marked; tap or slide to jump), and while a query
+ * is typed it shows page dots instead,
  * drawn where the design draws them. With no app matching, the page says "No apps match", aligned like the rows; the
  * Settings row follows it only when the query matches Settings itself.
  * [onPageFlip] is called once per real page change (the refresh controller counts it), never when nothing changed.
@@ -136,8 +142,9 @@ fun AppListScreen(
     }
 
     val next = { flip(1) }
+    val previous = { flip(-1) }
 
-    // Swipe down on the first page closes the list and discards a typed query.
+    // A left-to-right swipe closes the list to home and discards a typed query.
     fun close() {
         if (query.isNotEmpty()) {
             query = ""
@@ -146,7 +153,18 @@ fun AppListScreen(
         onClose()
     }
 
-    val previous = { if (Paging.clampPage(page, latest[1]) == 0) close() else flip(-1) }
+    // Swipe down on the first page: the keyboard is asked for too, as the field may already hold focus with it hidden.
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun focusSearchField() {
+        searchFocus.requestFocus()
+        keyboard?.show()
+    }
+
+    val screenGestures = ScreenGestures(
+        GestureScreen.AppList,
+        onGoHome = { close() },
+        onFocusSearch = { focusSearchField() },
+    )
 
     // Launching clears the search so the launcher returns to the unfiltered first page.
     fun launch(app: AppEntry) {
@@ -157,109 +175,115 @@ fun AppListScreen(
         onLaunch(app)
     }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .testTag(APP_LIST_SCREEN_TAG)
-            .padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.M),
-    ) {
-        SearchField(
-            modifier = Modifier.padding(end = EInkTheme.spacing.M),
-            focusRequester = searchFocus,
-            query = query,
-            onQueryChange = { text ->
-                if (text != query) {
-                    query = text
-                    page = 0
-                }
-            },
-            onGo = {
-                when (val action = search.enter) {
-                    is EnterAction.Launch -> launch(action.app)
-                    EnterAction.OpenSettings -> onOpenSettings()
-                    EnterAction.None -> Unit
-                }
-            },
-        )
-        Spacer(Modifier.height(EInkTheme.spacing.S))
-        SubcomposeLayout(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { constraints ->
-            val width = constraints.maxWidth
-            val height = constraints.maxHeight
-            val rowHeight = subcompose(ROW_PROBE_SLOT) {
-                Box(Modifier.clearAndSetSemantics {}) { LauncherAppRow(label = "Ag", layout = settings.appRowLayout, onClick = {}) }
-            }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
-            val rows = Paging.rowsPerPage(height, rowHeight)
-            val firstRowHeight = rowHeight.toDp()
-            val pageCount = Paging.pageCount(shown.size, rows)
-            val currentPage = Paging.clampPage(page, pageCount)
-            latest[1] = pageCount
-            if (latest[0] != rows) {
-                latest[0] = rows
-                measuredRowsState.intValue = rows
-            }
-
-            val pagePlaceables = subcompose(PAGE_SLOT) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .testTag(APP_LIST_PAGE_TAG)
-                        .launcherGestures(onNextPage = next, onPreviousPage = previous),
-                ) {
-                    val noMatch = query.isNotBlank() && shown.isEmpty()
-                    PageRows(
-                        // Design 04: with no match the page holds only the message, unless Settings itself matches.
-                        entries = if (noMatch && !search.matchesSettings) {
-                            emptyList()
-                        } else {
-                            Paging.pageEntries(shown, currentPage, rows)
-                        },
-                        showNoMatch = noMatch,
-                        layout = settings.appRowLayout,
-                        onLaunch = { launch(it) },
-                        onLongPress = onLongPress,
-                        onOpenSettings = onOpenSettings,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(end = EInkTheme.spacing.M),
-                    )
-                    if (query.isBlank()) {
-                        val labels = shown.map { it.label }
-                        LetterIndexBar(
-                            letters = LetterIndex.letters(labels),
-                            currentLetter = selectedLetter
-                                ?.takeIf { LetterIndex.pageForLetter(labels, it, rows) == currentPage }
-                                ?: LetterIndex.currentLetter(labels, currentPage, rows),
-                            onLetterSelected = { letter ->
-                                selectedLetter = letter
-                                LetterIndex.pageForLetter(labels, letter, rows)?.let { jumpTo(it) }
-                            },
-                            modifier = Modifier.testTag(APP_LIST_LETTER_INDEX_TAG),
-                            firstRowHeight = firstRowHeight,
-                        )
-                    } else {
-                        // The dots keep the index's 48 dp column, so the rows keep their width; their targets fill
-                        // its outer part, which puts every dot's centre where the design draws it.
-                        PageDots(
-                            currentPage,
-                            pageCount,
-                            onPageSelected = { jumpTo(it) },
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(start = EInkTheme.sizes.MinTouchTarget - DOT_CENTRE_FROM_EDGE * 2)
-                                .testTag(APP_LIST_PAGE_DOTS_TAG),
-                            targetWidth = DOT_CENTRE_FROM_EDGE * 2,
-                        )
+    ProvideScreenGestures(screenGestures) {
+        Column(
+            modifier
+                .fillMaxSize()
+                .testTag(APP_LIST_SCREEN_TAG)
+                .padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.M),
+        ) {
+            SearchField(
+                modifier = Modifier.padding(end = EInkTheme.spacing.M),
+                focusRequester = searchFocus,
+                query = query,
+                onQueryChange = { text ->
+                    if (text != query) {
+                        query = text
+                        page = 0
                     }
+                },
+                onGo = {
+                    when (val action = search.enter) {
+                        is EnterAction.Launch -> launch(action.app)
+                        EnterAction.OpenSettings -> onOpenSettings()
+                        EnterAction.None -> Unit
+                    }
+                },
+            )
+            Spacer(Modifier.height(EInkTheme.spacing.S))
+            SubcomposeLayout(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val rowHeight = subcompose(ROW_PROBE_SLOT) {
+                    Box(Modifier.clearAndSetSemantics {}) { LauncherAppRow(label = "Ag", layout = settings.appRowLayout, onClick = {}) }
+                }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
+                val rows = Paging.rowsPerPage(height, rowHeight)
+                val firstRowHeight = rowHeight.toDp()
+                val pageCount = Paging.pageCount(shown.size, rows)
+                val currentPage = Paging.clampPage(page, pageCount)
+                latest[1] = pageCount
+                if (latest[0] != rows) {
+                    latest[0] = rows
+                    measuredRowsState.intValue = rows
                 }
-            }.map { it.measure(Constraints.fixed(width, height)) }
 
-            layout(width, height) {
-                pagePlaceables.forEach { it.place(0, 0) }
+                val pagePlaceables = subcompose(PAGE_SLOT) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .testTag(APP_LIST_PAGE_TAG)
+                            .launcherGestures(
+                                onNextPage = next,
+                                onPreviousPage = previous,
+                                isFirstPage = { Paging.clampPage(page, latest[1]) == 0 },
+                            ),
+                    ) {
+                        val noMatch = query.isNotBlank() && shown.isEmpty()
+                        PageRows(
+                            // Design 04: with no match the page holds only the message, unless Settings itself matches.
+                            entries = if (noMatch && !search.matchesSettings) {
+                                emptyList()
+                            } else {
+                                Paging.pageEntries(shown, currentPage, rows)
+                            },
+                            showNoMatch = noMatch,
+                            layout = settings.appRowLayout,
+                            onLaunch = { launch(it) },
+                            onLongPress = onLongPress,
+                            onOpenSettings = onOpenSettings,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(end = EInkTheme.spacing.M),
+                        )
+                        if (query.isBlank()) {
+                            val labels = shown.map { it.label }
+                            LetterIndexBar(
+                                letters = LetterIndex.letters(labels),
+                                currentLetter = selectedLetter
+                                    ?.takeIf { LetterIndex.pageForLetter(labels, it, rows) == currentPage }
+                                    ?: LetterIndex.currentLetter(labels, currentPage, rows),
+                                onLetterSelected = { letter ->
+                                    selectedLetter = letter
+                                    LetterIndex.pageForLetter(labels, letter, rows)?.let { jumpTo(it) }
+                                },
+                                modifier = Modifier.testTag(APP_LIST_LETTER_INDEX_TAG),
+                                firstRowHeight = firstRowHeight,
+                            )
+                        } else {
+                            // The dots keep the index's 48 dp column, so the rows keep their width; their targets fill
+                            // its outer part, which puts every dot's centre where the design draws it.
+                            PageDots(
+                                currentPage,
+                                pageCount,
+                                onPageSelected = { jumpTo(it) },
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(start = EInkTheme.sizes.MinTouchTarget - DOT_CENTRE_FROM_EDGE * 2)
+                                    .testTag(APP_LIST_PAGE_DOTS_TAG),
+                                targetWidth = DOT_CENTRE_FROM_EDGE * 2,
+                            )
+                        }
+                    }
+                }.map { it.measure(Constraints.fixed(width, height)) }
+
+                layout(width, height) {
+                    pagePlaceables.forEach { it.place(0, 0) }
+                }
             }
         }
     }
