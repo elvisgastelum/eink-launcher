@@ -27,7 +27,10 @@ internal class MdnsHost(val name: String, val address: Inet4Address) {
     }
 }
 
-/** A question of a query. [type] and [questionClass] are as sent, without the unicast-response bit. */
+/**
+ * A question of a query. [labels] are its name's first [MdnsMessages.MAX_KEPT_LABELS] labels, lowercase; [type] and
+ * [questionClass] are as sent, without the unicast-response bit.
+ */
 internal data class MdnsQuestion(
     val labels: List<String>,
     val type: Int,
@@ -35,7 +38,7 @@ internal data class MdnsQuestion(
     val unicastResponse: Boolean,
 )
 
-/** A resource record. [recordClass] is without the cache-flush bit; [data] is the raw RDATA. */
+/** A resource record. [labels] are as in [MdnsQuestion]; [recordClass] is without the cache-flush bit; [data] is the raw RDATA. */
 internal class MdnsRecord(
     val labels: List<String>,
     val type: Int,
@@ -59,8 +62,9 @@ internal class MdnsMessage(
 /**
  * Reads and writes the few Multicast DNS messages that answering for one [MdnsHost] needs. The parser takes
  * datagrams from anyone on the Wi-Fi, so it never trusts a count or a length: every read is checked against the
- * datagram's end, a name is at most 255 bytes, and following at most [MAX_POINTER_JUMPS] compression pointers
- * stops any loop. A message it cannot read is null, never an exception.
+ * datagram's end, a name is at most 255 bytes, following at most [MAX_POINTER_JUMPS] compression pointers stops any
+ * loop, and only a name's first [MAX_KEPT_LABELS] labels are kept, so a packet of pointers to long chains of short
+ * labels costs reading, not memory. A message it cannot read is null, never an exception.
  */
 internal object MdnsMessages {
     const val PORT = 5353
@@ -84,6 +88,12 @@ internal object MdnsMessages {
     const val TYPE_ANY = 255
     const val CLASS_IN = 1
     const val CLASS_ANY = 255
+
+    /**
+     * How many labels of a name are kept. The phone's name has two (`<name>`, `local`), so a name cut at three can
+     * never be mistaken for it.
+     */
+    const val MAX_KEPT_LABELS = 3
 
     private const val HEADER_BYTES = 12
     private const val FLAG_RESPONSE = 0x8000
@@ -157,7 +167,8 @@ internal object MdnsMessages {
 
     /**
      * The answer to a legacy resolver that asked from a port other than 5353 (RFC 6762 section 6.7): sent to it
-     * alone, with its [id] and its [questions] repeated, a TTL of at most 10 seconds and no cache-flush bit.
+     * alone, with its [id] and its [questions] repeated, a TTL of at most 10 seconds and no cache-flush bit. Each
+     * distinct question is repeated once, so a query of many copies of one question gets a small answer.
      */
     fun legacyResponse(
         host: MdnsHost,
@@ -165,7 +176,8 @@ internal object MdnsMessages {
         questions: List<MdnsQuestion>,
         answerA: Boolean,
         answerNsec: Boolean,
-    ): ByteArray = responseMessage(host, answerA, answerNsec, LEGACY_TTL_SECONDS, id, questions, cacheFlush = false)
+    ): ByteArray =
+        responseMessage(host, answerA, answerNsec, LEGACY_TTL_SECONDS, id, questions.distinct(), cacheFlush = false)
 
     /**
      * A probe (RFC 6762 section 8.1): a query for any record of [host]'s name that asks for unicast answers, with
@@ -236,7 +248,9 @@ internal object MdnsMessages {
                         if (at + 1 + length > end) return null
                         nameBytes += length + 1
                         if (nameBytes > MAX_NAME_BYTES) return null
-                        labels += String(CharArray(length) { asciiLowercase(u8(at + 1 + it)) })
+                        if (labels.size < MAX_KEPT_LABELS) {
+                            labels += String(CharArray(length) { asciiLowercase(u8(at + 1 + it)) })
+                        }
                         at += 1 + length
                     }
                     0xC0 -> {
