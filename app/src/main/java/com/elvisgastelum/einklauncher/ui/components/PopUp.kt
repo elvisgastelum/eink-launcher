@@ -52,6 +52,9 @@ const val MAX_POP_UP_CHOICES = 6
 /** The pop-up's heavy border and the underline under the current choice, as in the design. */
 private val HeavyLine = 4.dp
 
+/** How much of the background colour the veil behind a pop-up or a dimmed [Overlay] lays over the screen. */
+internal const val VEIL_ALPHA = 0.55f
+
 /**
  * The one pop-up drawn over the whole screen by [PopUpHost]; showing another replaces it. Screens open pop-ups
  * through [LocalPopUps], so the pop-up is never confined to a padded screen.
@@ -68,15 +71,25 @@ class PopUpState {
      * with the option at [current] underlined (null underlines none). Tapping an option closes the pop-up, then calls
      * [onChoose] with its index. Cancel, Back or a tap on the veil closes it without calling [onChoose].
      */
-    fun showChoice(title: String, options: List<String>, current: Int?, onChoose: (Int) -> Unit) {
+    fun showChoice(title: String, options: List<String>, current: Int?, onChoose: (Int) -> Unit) =
+        showChoice(title, options, current, greyed = emptySet(), onChoose = onChoose)
+
+    /**
+     * As the other [showChoice], with the options whose index is in [greyed] drawn in grey (as Low is in the Priority
+     * pop-up, screen C4). Greyed options stay choosable.
+     */
+    fun showChoice(title: String, options: List<String>, current: Int?, greyed: Set<Int>, onChoose: (Int) -> Unit) {
         require(options.size in 1..MAX_POP_UP_CHOICES) {
             "A choice pop-up lists 1 to $MAX_POP_UP_CHOICES options, not ${options.size}"
         }
         require(current == null || current in options.indices) {
             "current $current is not an index of the ${options.size} options"
         }
+        require(greyed.all { it in options.indices }) {
+            "greyed $greyed are not all indices of the ${options.size} options"
+        }
         content = {
-            ChoicePopUp(title, options, current, onChoose = { dismiss(); onChoose(it) }, onCancel = ::dismiss)
+            ChoicePopUp(title, options, current, greyed, onChoose = { dismiss(); onChoose(it) }, onCancel = ::dismiss)
         }
     }
 
@@ -87,6 +100,15 @@ class PopUpState {
      */
     fun show(content: @Composable ColumnScope.() -> Unit) {
         this.content = { PopUpFrame(onDismiss = ::dismiss, content = content) }
+    }
+
+    /**
+     * Shows [content] in a [PopUpSheet] at the bottom of the screen, replacing any pop-up already shown: the look of the
+     * app menu (screen 5) over a dimmed screen, as the task menu (screen C) has. Back or a tap on the dimmed screen
+     * closes it; the caller closes it with [dismiss] from its own rows and its Cancel.
+     */
+    fun showSheet(content: @Composable ColumnScope.() -> Unit) {
+        this.content = { PopUpSheet(onDismiss = ::dismiss, content = content) }
     }
 
     /** Closes the pop-up, if any, without a choice. */
@@ -139,7 +161,7 @@ fun PopUpFrame(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @C
             // accessible ways out.
             Modifier.fillMaxSize()
                 .clearAndSetSemantics { testTag = POP_UP_VEIL_TAG }
-                .background(colors.background.copy(alpha = 0.55f))
+                .background(colors.background.copy(alpha = VEIL_ALPHA))
                 .noMotionClickable(onClickLabel = "Cancel", onClick = onDismiss),
         )
         Column(
@@ -156,12 +178,33 @@ fun PopUpFrame(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @C
     }
 }
 
-/** Screen 8: [title] in uppercase, one row per option (the [current] one underlined and selected), and Cancel. */
+/**
+ * The sheet a pop-up can be instead of a centred box (screen C): the app menu's [Overlay] (a black rule above a panel
+ * at the bottom holding [content]) over the screen dimmed as behind [PopUpFrame]. A tap on the dimmed screen or Back
+ * calls [onDismiss]. Nothing animates.
+ */
+@Composable
+fun PopUpSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Overlay(
+        visible = true,
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag(POP_UP_TAG),
+        dismissLabel = "Cancel",
+        dimmed = true,
+        content = content,
+    )
+}
+
+/**
+ * Screen 8: [title] in uppercase, one row per option (the [current] one underlined and selected, those in [greyed]
+ * drawn in grey), and Cancel.
+ */
 @Composable
 internal fun ChoicePopUp(
     title: String,
     options: List<String>,
     current: Int?,
+    greyed: Set<Int>,
     onChoose: (Int) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -175,6 +218,7 @@ internal fun ChoicePopUp(
         )
         options.forEachIndexed { index, label ->
             val selected = index == current
+            val color = if (index in greyed) colors.divider else colors.content
             Box(
                 Modifier.fillMaxWidth().heightIn(min = EInkTheme.sizes.MinTouchTarget)
                     .noMotionClickable(role = Role.RadioButton) { onChoose(index) }
@@ -185,8 +229,8 @@ internal fun ChoicePopUp(
                 Text(
                     label,
                     style = EInkTheme.typography.appRow,
-                    color = colors.content,
-                    modifier = Modifier.underline(if (selected) colors.content else null, EInkTheme.spacing.XS),
+                    color = color,
+                    modifier = Modifier.underline(if (selected) color else null, EInkTheme.spacing.XS),
                 )
             }
         }

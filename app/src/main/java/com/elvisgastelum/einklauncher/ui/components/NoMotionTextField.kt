@@ -8,13 +8,26 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
-/** Text field with a static, non-blinking cursor. */
+/**
+ * Text field with a static, non-blinking cursor.
+ *
+ * By default a [value] the caller sets (rather than one typed) keeps the cursor where it was, as a plain
+ * [BasicTextField] does. With [cursorAtEndWhenSet] the cursor goes to the end of such a value instead, so text put
+ * back in the field for editing (the task Edit) continues where it ends; typing and moving the cursor work as usual.
+ */
 @Composable
 fun NoMotionTextField(
     value: String,
@@ -24,27 +37,58 @@ fun NoMotionTextField(
     placeholder: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    cursorAtEndWhenSet: Boolean = false,
 ) {
     val colors = EInkTheme.colors
     val body = EInkTheme.typography.body
+    val fieldModifier = modifier.heightIn(min = EInkTheme.sizes.MinTouchTarget)
+    val textStyle = body.copy(color = colors.content)
+    val cursorBrush = SolidColor(colors.content)
+    val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+        Box(contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty() && placeholder != null) {
+                BasicText(placeholder, style = body.copy(color = colors.secondaryContent))
+            }
+            inner()
+        }
+    }
     CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier.heightIn(min = EInkTheme.sizes.MinTouchTarget),
-            singleLine = singleLine,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            textStyle = body.copy(color = colors.content),
-            cursorBrush = SolidColor(colors.content),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder != null) {
-                        BasicText(placeholder, style = body.copy(color = colors.secondaryContent))
-                    }
-                    inner()
-                }
-            },
-        )
+        if (!cursorAtEndWhenSet) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = fieldModifier,
+                singleLine = singleLine,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                textStyle = textStyle,
+                cursorBrush = cursorBrush,
+                decorationBox = decorationBox,
+            )
+        } else {
+            // As BasicTextField's String overload, except that a text it did not type moves the cursor to its end.
+            var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+            val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+            SideEffect {
+                if (shown != field) field = shown
+            }
+            var lastText by remember(value) { mutableStateOf(value) }
+            BasicTextField(
+                value = shown,
+                onValueChange = { next ->
+                    field = next
+                    val changed = lastText != next.text
+                    lastText = next.text
+                    if (changed) onValueChange(next.text)
+                },
+                modifier = fieldModifier,
+                singleLine = singleLine,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                textStyle = textStyle,
+                cursorBrush = cursorBrush,
+                decorationBox = decorationBox,
+            )
+        }
     }
 }

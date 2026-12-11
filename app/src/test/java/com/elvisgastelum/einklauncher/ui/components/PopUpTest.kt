@@ -10,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
@@ -35,6 +38,7 @@ import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -283,5 +287,115 @@ class PopUpTest {
         compose.onNodeWithTag(POP_UP_TAG).assertDoesNotExist()
         assertEquals(0, clicks)
         assertEquals(0, drags)
+    }
+
+    private var content = Color.Unspecified
+    private var grey = Color.Unspecified
+
+    private fun setHostWithColours(state: PopUpState) = setHost(state, beforeHost = {
+        content = EInkTheme.colors.content
+        grey = EInkTheme.colors.divider
+    })
+
+    private fun colorOf(text: String): Color {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single().layoutInput.style.color
+    }
+
+    @Test
+    fun optionsAreDrawnInTheContentColourByDefault() {
+        val state = PopUpState()
+        setHostWithColours(state)
+        showSizes(state)
+        sizes.forEach { assertEquals(it, content, colorOf(it)) }
+    }
+
+    @Test
+    fun greyedOptionsAreDrawnInTheDividerGreyAndStayChoosable() {
+        val state = PopUpState()
+        val chosen = mutableListOf<Int>()
+        setHostWithColours(state)
+        compose.runOnIdle {
+            state.showChoice("Priority", listOf("! High", "Medium", "Low"), current = 2, onChoose = { chosen += it }, greyed = setOf(2))
+        }
+        compose.waitForIdle()
+        assertEquals(grey, colorOf("Low"))
+        assertEquals(content, colorOf("Medium"))
+        assertEquals(content, colorOf("! High"))
+        compose.onNodeWithText("Low").assertIsSelected().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(2), chosen)
+        assertFalse(state.isVisible)
+    }
+
+    @Test
+    fun showChoiceRejectsGreyedIndicesOutsideTheOptions() {
+        val state = PopUpState()
+        setHost(state)
+        assertThrows(IllegalArgumentException::class.java) {
+            state.showChoice("Priority", listOf("High", "Low"), current = null, onChoose = {}, greyed = setOf(2))
+        }
+        assertFalse(state.isVisible)
+    }
+
+    private fun showSheet(state: PopUpState) {
+        compose.runOnIdle {
+            state.showSheet {
+                Text("Buy coffee filters")
+                Text("Edit")
+                TextAction("Cancel", onClick = state::dismiss)
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun showSheetDrawsCallerContentAtTheBottomOverTheWholeHost() {
+        val state = PopUpState()
+        setHost(state, content = { Box(Modifier.fillMaxSize().padding(40.dp)) { Text("Beneath") } })
+        showSheet(state)
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        assertEquals(root, compose.onNodeWithTag(POP_UP_TAG).getUnclippedBoundsInRoot())
+        compose.onNode(hasText("Buy coffee filters").and(hasAnyAncestor(hasTestTag(POP_UP_TAG)))).assertIsDisplayed()
+        // Anchored to the bottom: the last row sits in the lower half of the screen.
+        assertTrue(compose.onNodeWithText("Cancel").getUnclippedBoundsInRoot().top > root.bottom / 2)
+        compose.onNodeWithText("Beneath").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(POP_UP_TAG).assertDoesNotExist()
+        assertFalse(state.isVisible)
+    }
+
+    @Test
+    fun aTapOnTheDimmedScreenOrBackClosesASheetButATapInsideDoesNot() {
+        val state = PopUpState()
+        setHost(state)
+        showSheet(state)
+        compose.onNodeWithText("Buy coffee filters").performClick()
+        compose.waitForIdle()
+        assertTrue(state.isVisible)
+        compose.onNodeWithTag(POP_UP_TAG).performTouchInput { click(Offset(10f, 10f)) }
+        compose.waitForIdle()
+        assertFalse(state.isVisible)
+
+        showSheet(state)
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertFalse(state.isVisible)
+    }
+
+    @Test
+    fun aSheetAndAFrameReplaceEachOther() {
+        val state = PopUpState()
+        setHost(state)
+        showSheet(state)
+        showSizes(state)
+        compose.onNodeWithText("Buy coffee filters").assertDoesNotExist()
+        compose.onAllNodesWithTag(POP_UP_TAG).assertCountEquals(1)
+        showSheet(state)
+        compose.onNodeWithText("TEXT SIZE").assertDoesNotExist()
+        compose.onAllNodesWithTag(POP_UP_TAG).assertCountEquals(1)
     }
 }
