@@ -32,6 +32,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.Overlay
 import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
@@ -116,7 +117,7 @@ fun ActionSheet(
                         repository.setCustomLabel(key, text.trim())
                         null
                     }
-                })
+                }, style = TextActionStyle.Main)
             }
         } else {
             if (isFavorite) {

@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -46,6 +48,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.launcheractions.LauncherActionRunner
@@ -236,6 +240,21 @@ class FirstRunTest {
         assertEquals(0, done)
     }
 
+    private fun assertStyle(text: String, style: TextActionStyle) {
+        compose.onNode(hasText(text) and androidx.compose.ui.test.hasClickAction())
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, style))
+    }
+
+    @Test
+    fun stepActionsUseMainForTheForwardActionAndPlainForTheOther() {
+        show()
+        assertStyle("Set as default home", TextActionStyle.Main)
+        assertStyle("Skip", TextActionStyle.Plain)
+        click("Skip")
+        assertStyle("Done", TextActionStyle.Main)
+        assertStyle("Back", TextActionStyle.Plain)
+    }
+
     @Test
     fun nullRequestIntentLaunchesHomeSettings() {
         role.intent = null
@@ -411,23 +430,21 @@ class FirstRunTest {
     }
 
     /** Asserts every label is laid out whole (no ellipsis, no clipped lines) and inside the root bounds. */
-    private fun assertActionsFit(vararg labels: String, layoutRequired: Set<String> = emptySet()) {
+    private fun assertActionsFit(vararg labels: String) {
         labels.forEach { label ->
             compose.waitUntil(5000) { compose.onAllNodes(hasText(label) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasClickAction()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             val node = compose.onAllNodes(hasText(label) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasClickAction()), useUnmergedTree = true).fetchSemanticsNodes().first()
             val getter = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)
-            // TextAction hides its text layout behind clearAndSetSemantics; only the bounds check applies to it.
-            assertTrue("$label must expose its text layout", getter != null || label !in layoutRequired)
-            if (getter != null) {
-                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                assertTrue("$label exposes a text layout", getter.action?.invoke(results) == true)
-                val layout = results.first()
-                // hasVisualOverflow is true for every node under Robolectric, so judge by the real signals.
-                val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
-                val tooWide = (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 0.5f }
-                val tooShort = layout.size.height < layout.multiParagraph.height
-                assertFalse("$label is cut: ellipsized=$ellipsized tooWide=$tooWide tooShort=$tooShort exceedMax=${layout.multiParagraph.didExceedMaxLines}", ellipsized || tooWide || tooShort || layout.multiParagraph.didExceedMaxLines)
-            }
+            // Every action exposes its text layout, so each is checked for cut-off text and bounds.
+            assertTrue("$label must expose its text layout", getter != null)
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            assertTrue("$label exposes a text layout", getter!!.action?.invoke(results) == true)
+            val layout = results.first()
+            // hasVisualOverflow is true for every node under Robolectric, so judge by the real signals.
+            val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+            val tooWide = (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 0.5f }
+            val tooShort = layout.size.height < layout.multiParagraph.height
+            assertFalse("$label is cut: ellipsized=$ellipsized tooWide=$tooWide tooShort=$tooShort exceedMax=${layout.multiParagraph.didExceedMaxLines}", ellipsized || tooWide || tooShort || layout.multiParagraph.didExceedMaxLines)
             val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
             val bounds = node.boundsInRoot
             assertTrue("$label $bounds lies within $root", bounds.left >= root.left && bounds.top >= root.top && bounds.right <= root.right && bounds.bottom <= root.bottom)
@@ -454,11 +471,11 @@ class FirstRunTest {
             size = it
             settle()
             // Default outcome.
-            assertActionsFit("Set as default home", "Skip", layoutRequired = setOf("Set as default home"))
+            assertActionsFit("Set as default home", "Skip")
             // Denied outcome.
             compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
             settle()
-            assertActionsFit("Open home settings", "Skip", layoutRequired = setOf("Open home settings"))
+            assertActionsFit("Open home settings", "Skip")
             // Favorites step.
             click("Skip")
             assertActionsFit("Back", "Done")

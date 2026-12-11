@@ -20,11 +20,11 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.textActionSizePx
 import com.elvisgastelum.einklauncher.ui.settings.SettingsPagedLayout
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsWrappedRow
 import com.elvisgastelum.einklauncher.ui.settings.settingsPages
-import com.elvisgastelum.einklauncher.ui.settings.settingsTextActionWidthPx
 import com.elvisgastelum.einklauncher.ui.settings.settingsWrappedRowHeightPx
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsEntryLabel
@@ -61,15 +61,10 @@ fun HiddenAppsScreen(
             .map { it to settingsEntryLabel(it, apps) }
             .sortedWith(compareBy({ it.second.lowercase() }, { it.first.serialized }))
     }
-    // The label wraps in the width left of the Unhide action.
-    val labelWidthPx = areaWidthPx - settingsTextActionWidthPx(measurer, "Unhide")
-    // Height of the Unhide TextAction: the touch target, or its one-line action text when that is taller.
-    val unhideHeightPx = with(LocalDensity.current) {
-        maxOf(
-            EInkTheme.sizes.MinTouchTarget.roundToPx(),
-            measurer.measure("UNHIDE", EInkTheme.typography.action, maxLines = 1, softWrap = false, density = this).size.height,
-        )
-    }
+    // The Unhide action's one-line size: the label wraps in the width left of it, and a stacked row adds its height.
+    val unhideSizePx = textActionSizePx(measurer, "Unhide")
+    val labelWidthPx = areaWidthPx - unhideSizePx.width
+    val unhideHeightPx = unhideSizePx.height
     // Beside Unhide while the label fits one line; a longer label takes the full width and Unhide drops under it,
     // so the name is never cut and never squeezed into a narrow column.
     val density = LocalDensity.current

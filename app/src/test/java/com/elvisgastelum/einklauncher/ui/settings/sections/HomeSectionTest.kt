@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -18,6 +20,8 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -130,6 +134,15 @@ class HomeSectionTest {
         click("Save")
         waitFor { stored().footerNote == "Stay inspired" }
         waitFor { reveal("Footer note: Stay inspired"); exists("Footer note: Stay inspired") }
+    }
+
+    @Test
+    fun footerEditorSaveIsMainAndClearIsPlain() {
+        openFooterEditor()
+        compose.onAllNodes(hasText("Save") and hasClickAction()).onFirst()
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+        compose.onAllNodes(hasText("Clear") and hasClickAction()).onFirst()
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
     }
 
     @Test
