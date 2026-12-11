@@ -141,7 +141,7 @@ These three need the launcher's accessibility service, which is off after instal
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 6.17 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and an "Open accessibility settings" row. | ☐ Pass ☐ Fail |
-| 6.18 | Tap "Open accessibility settings" and turn on "E-ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
+| 6.18 | Tap "Open accessibility settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
 | 6.19 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
 | 6.20 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
 | 6.21 | Set "Double tap" to "Open notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
