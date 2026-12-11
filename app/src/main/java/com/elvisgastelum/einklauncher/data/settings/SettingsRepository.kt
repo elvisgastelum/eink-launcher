@@ -65,6 +65,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setAppRowLayout(value: AppRowLayout) = edit { it[Keys.APP_ROW_LAYOUT] = value.storageId }
     suspend fun setShowNotificationCount(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_COUNT] = value }
     suspend fun setShowNotificationBadges(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_BADGES] = value }
+    suspend fun setTasksOnHome(value: TasksOnHome) = edit { it[Keys.TASKS_ON_HOME] = value.storageId }
 
     /** Stored as a single line; an empty result removes the key. Not trimmed (called per keystroke). */
     suspend fun setFooterNote(value: String) = edit {
@@ -174,6 +175,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         footerNote = LauncherSettings.singleLineFooter(prefs[Keys.FOOTER_NOTE] ?: ""),
         showNotificationCount = prefs[Keys.SHOW_NOTIFICATION_COUNT] ?: true,
         showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
+        // Added with Tasks; stores written before it load as This week.
+        tasksOnHome = TasksOnHome.fromStorageId(prefs[Keys.TASKS_ON_HOME]),
         actionBindings = ActionBinding.entries.associateWith { it.decode(prefs[Keys.action(it)]) },
     )
 
@@ -220,6 +223,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val FOOTER_NOTE = stringPreferencesKey("footer_note")
         val SHOW_NOTIFICATION_COUNT = booleanPreferencesKey("show_notification_count")
         val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
+        val TASKS_ON_HOME = stringPreferencesKey("tasks_on_home")
 
         fun action(binding: ActionBinding) = stringPreferencesKey("action:" + binding.storageId)
     }

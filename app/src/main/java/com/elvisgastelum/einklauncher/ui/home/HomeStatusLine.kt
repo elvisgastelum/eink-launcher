@@ -23,13 +23,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import com.elvisgastelum.einklauncher.ui.clock.rememberBatteryPercent
 import com.elvisgastelum.einklauncher.ui.clock.formatClockDate
 import com.elvisgastelum.einklauncher.ui.clock.rememberClockReading
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.time.ZonedDateTime
@@ -37,20 +43,25 @@ import java.time.ZonedDateTime
 const val HOME_STATUS_DATE_TAG = "home_status_date"
 const val HOME_STATUS_BATTERY_TAG = "home_status_battery"
 const val HOME_STATUS_NOTIFICATIONS_TAG = "home_status_notifications"
+const val HOME_STATUS_TASKS_TAG = "home_status_tasks"
 
 private const val SEPARATOR = " · "
 
 /**
- * The status line under the home clock: date (when Date is on), battery percent and, when the
- * notification count is on and access is available, the total with a bell. Segments that are absent are
- * skipped; with none the line renders nothing and takes no space. It reads only state, so it never
- * triggers a refresh by itself. Any spacing it needs goes inside itself. [now] is a seam for tests.
+ * The status line under the home clock: date (when Date is on), battery percent, when the notification
+ * count is on and access is available the total with a bell, and last the open task count of the period
+ * chosen in Tasks on home ([taskCounts]; null while it loads). Segments that are absent are skipped; with
+ * none the line renders nothing and takes no space. It reads only state, so it never triggers a refresh by
+ * itself. Any spacing it needs goes inside itself. Tapping the task count calls [onOpenTasks] with the
+ * Tasks tab it opens. [now] is a seam for tests.
  */
 @Composable
 fun HomeStatusLine(
     settings: LauncherSettings,
     modifier: Modifier = Modifier,
     now: () -> ZonedDateTime = { ZonedDateTime.now() },
+    taskCounts: TaskCounts? = null,
+    onOpenTasks: (TaskFilter) -> Unit = {},
 ) {
     val battery by rememberBatteryPercent()
     val total by rememberNotificationTotal()
@@ -58,12 +69,16 @@ fun HomeStatusLine(
     val showDate = settings.showDate
     val batteryText = battery?.let { "$it%" }
     val count = if (settings.showNotificationCount && total > 0) total else null
+    val period = settings.tasksOnHome
+    val taskCount = period.filter?.let { taskCounts?.get(it) } ?: 0
+    val tasksText = homeTaskCountText(period, taskCount)
 
-    if (!showDate && batteryText == null && count == null) return
+    if (!showDate && batteryText == null && count == null && tasksText == null) return
 
     val style = EInkTheme.typography.body
     val color = EInkTheme.colors.content
-    // One row, one text line high whichever segments show; only the date gives way when space runs out.
+    // One row, one text line high whichever segments show; when space runs out the date gives way first, then the
+    // task count ellipsizes.
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (showDate) StatusDate(now, style, color, Modifier.weight(1f, fill = false))
         if (batteryText != null) {
@@ -90,6 +105,50 @@ fun HomeStatusLine(
                 Bell(color)
             }
         }
+        if (tasksText != null) {
+            if (showDate || batteryText != null || count != null) Separator(style, color)
+            val description = homeTaskCountDescription(period, taskCount)
+            Text(
+                tasksText,
+                style = style,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .testTag(HOME_STATUS_TASKS_TAG)
+                    .noMotionClickable(onClickLabel = "Open Tasks", role = Role.Button) { onOpenTasks(period.tab) }
+                    .semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+/**
+ * The task count as the status line shows it: "4 tasks" ("1 task") for All, then "2 today", "3 this week",
+ * "4 this sprint" or "9 this month". Null with Off or with nothing to do, so the line shows nothing.
+ */
+internal fun homeTaskCountText(period: TasksOnHome, count: Int): String? {
+    if (count <= 0) return null
+    return when (period) {
+        TasksOnHome.OFF -> null
+        TasksOnHome.ALL -> if (count == 1) "1 task" else "$count tasks"
+        TasksOnHome.TODAY -> "$count today"
+        TasksOnHome.THIS_WEEK -> "$count this week"
+        TasksOnHome.THIS_SPRINT -> "$count this sprint"
+        TasksOnHome.THIS_MONTH -> "$count this month"
+    }
+}
+
+/** What TalkBack says for the count, which alone would not say what is counted: "3 open tasks this week". */
+private fun homeTaskCountDescription(period: TasksOnHome, count: Int): String {
+    val tasks = if (count == 1) "1 open task" else "$count open tasks"
+    return when (period) {
+        TasksOnHome.OFF, TasksOnHome.ALL -> tasks
+        TasksOnHome.TODAY -> "$tasks today"
+        TasksOnHome.THIS_WEEK -> "$tasks this week"
+        TasksOnHome.THIS_SPRINT -> "$tasks this sprint"
+        TasksOnHome.THIS_MONTH -> "$tasks this month"
     }
 }
 

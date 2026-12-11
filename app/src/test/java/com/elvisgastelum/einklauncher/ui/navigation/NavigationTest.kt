@@ -2,11 +2,16 @@ package com.elvisgastelum.einklauncher.ui.navigation
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -23,11 +28,19 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.ui.tasks.TASK_ROW_TAG
+import kotlinx.coroutines.flow.first
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
@@ -108,22 +121,26 @@ class NavigationTest {
         apps: List<AppEntry>? = listOf(app("a"), app("b"), app("c")),
         favorites: List<AppKey> = listOf(key("a"), key("b")),
         nav: LauncherNavigator = navigator,
+        lifecycleOwner: LifecycleOwner? = null,
     ) {
         currentSettings = settings
         compose.setContent {
-            EInkTheme {
-                LauncherNavHost(
-                    navigator = nav,
-                    settings = currentSettings,
-                    apps = apps,
-                    favorites = favorites,
-                    repository = repository,
-                    tasksRepository = tasksRepository,
-                    onLaunch = { launched += it },
-                    onRefreshEvent = { events += it },
-                    onFlash = { flashes++ },
-                )
+            val host = @androidx.compose.runtime.Composable {
+                EInkTheme {
+                    LauncherNavHost(
+                        navigator = nav,
+                        settings = currentSettings,
+                        apps = apps,
+                        favorites = favorites,
+                        repository = repository,
+                        tasksRepository = tasksRepository,
+                        onLaunch = { launched += it },
+                        onRefreshEvent = { events += it },
+                        onFlash = { flashes++ },
+                    )
+                }
             }
+            if (lifecycleOwner == null) host() else CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { host() }
         }
         settle()
     }
@@ -277,6 +294,148 @@ class NavigationTest {
         compose.onNodeWithText("Tasks").assertIsDisplayed()
         assertEquals(Destination.TASKS, navigator.destination.value)
         assertFalse(tagExists(HOME_SCREEN_TAG))
+    }
+
+    private fun tab(label: String) =
+        compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    private fun waitForText(text: String) {
+        var guard = 0
+        while (!tagText(text) && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertTrue("missing: $text", tagText(text))
+    }
+
+    private fun waitForLastTab(expected: TaskFilter) {
+        var guard = 0
+        while (runBlocking { tasksRepository.lastTab.first() } != expected && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertEquals(expected, runBlocking { tasksRepository.lastTab.first() })
+    }
+
+    @Test
+    fun tappingTheHomeCountOpensTasksOnTheTodayTab() {
+        runBlocking {
+            repository.setFirstRunDone(true)
+            repository.setTasksOnHome(TasksOnHome.TODAY)
+            tasksRepository.add("Water plants", tasksRepository.calendar().today)
+            tasksRepository.add("Someday")
+        }
+        show(settings = null)
+        currentSettings = runBlocking { repository.settings.first() }
+        settle()
+        waitForText("1 today")
+        compose.onNodeWithText("1 today").performClick()
+        waitForTasksLoaded()
+        tab("Today").assertIsSelected()
+        assertTrue(tagText("Water plants"))
+        assertFalse(tagText("Someday"))
+        assertEquals(1, compose.onAllNodesWithTag(TASK_ROW_TAG).fetchSemanticsNodes().size)
+        assertEquals(Destination.TASKS, navigator.destination.value)
+        waitForLastTab(TaskFilter.TODAY)
+    }
+
+    @Test
+    fun tappingASprintCountOpensTasksOnTheAllTab() {
+        runBlocking {
+            repository.setFirstRunDone(true)
+            repository.setTasksOnHome(TasksOnHome.THIS_SPRINT)
+            tasksRepository.setLastTab(TaskFilter.TODAY)
+            tasksRepository.add("Water plants", tasksRepository.calendar().today)
+            tasksRepository.add("Someday")
+        }
+        show(settings = null)
+        currentSettings = runBlocking { repository.settings.first() }
+        settle()
+        waitForText("1 this sprint")
+        compose.onNodeWithText("1 this sprint").performClick()
+        waitForTasksLoaded()
+        tab("All").assertIsSelected()
+        assertTrue(tagText("Someday"))
+        waitForLastTab(TaskFilter.ALL)
+    }
+
+    /** Steps one frame at a time until [fresh] shows, failing if [stale] shows on any frame before or with it. */
+    private fun assertNeverShowsUntil(stale: String, fresh: String) {
+        var guard = 0
+        while (!tagText(fresh) && guard++ < 250) {
+            assertFalse("showed the stale count $stale", tagText(stale))
+            Thread.sleep(20)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        assertFalse("showed the stale count $stale", tagText(stale))
+        assertTrue("missing: $fresh", tagText(fresh))
+    }
+
+    /** Lets background store reads land, without waiting for anything on screen. */
+    private fun letStoresCatchUp() = repeat(15) {
+        Thread.sleep(20)
+        settle()
+    }
+
+    @Test
+    fun aTaskFinishedInTasksShowsInTheHomeCountFromTheFirstFrameBack() {
+        val today = tasksRepository.calendar().today
+        val watering = runBlocking {
+            tasksRepository.add("Feed cat", today)
+            tasksRepository.add("Water plants", today)!!
+        }
+        show(settings = LauncherSettings(firstRunDone = true, tasksOnHome = TasksOnHome.TODAY))
+        waitForText("2 today")
+        compose.onNodeWithText("2 today").performClick()
+        waitForTasksLoaded()
+        runBlocking { tasksRepository.setDone(watering, true) }
+        waitForText("Completed · 1")
+        letStoresCatchUp()
+
+        compose.runOnUiThread { navigator.back() }
+
+        assertNeverShowsUntil(stale = "2 today", fresh = "1 today")
+    }
+
+    @Test
+    fun turningTheCountOffAndOnAgainNeverShowsTheOldCount() {
+        val today = tasksRepository.calendar().today
+        runBlocking { tasksRepository.add("Water plants", today) }
+        val thisWeek = LauncherSettings(firstRunDone = true, tasksOnHome = TasksOnHome.THIS_WEEK)
+        show(settings = thisWeek)
+        waitForText("1 this week")
+        currentSettings = thisWeek.copy(tasksOnHome = TasksOnHome.OFF)
+        settle()
+        assertFalse(tagText("1 this week"))
+        runBlocking { tasksRepository.add("Feed cat", today) }
+        letStoresCatchUp()
+
+        currentSettings = thisWeek
+
+        assertNeverShowsUntil(stale = "1 this week", fresh = "2 this week")
+    }
+
+    @Test
+    fun theHomeCountWaitsWhileTheLauncherIsStoppedAndCatchesUpWhenItStarts() {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        val today = tasksRepository.calendar().today
+        runBlocking { tasksRepository.add("Water plants", today) }
+        show(settings = LauncherSettings(firstRunDone = true, tasksOnHome = TasksOnHome.TODAY), lifecycleOwner = owner)
+        waitForText("1 today")
+
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.CREATED }
+        settle()
+        runBlocking { tasksRepository.add("Feed cat", today) }
+        letStoresCatchUp()
+        assertTrue("a stopped launcher keeps the last count", tagText("1 today"))
+        assertFalse(tagText("2 today"))
+
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        waitForText("2 today")
     }
 
     @Test

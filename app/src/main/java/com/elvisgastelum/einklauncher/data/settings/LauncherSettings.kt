@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.data.settings
 
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 
 /**
  * Persisted setting enums. Each value carries an explicit [storageId] so renaming a Kotlin
@@ -72,6 +73,33 @@ enum class AppRowLayout(val storageId: String) {
     }
 }
 
+/**
+ * "Tasks on home": the open task count at the end of the home status line, Off or the open tasks of one
+ * period ([filter]; overdue tasks count in every period).
+ */
+enum class TasksOnHome(val storageId: String, val filter: TaskFilter?) {
+    OFF("off", null),
+    ALL("all", TaskFilter.ALL),
+    TODAY("today", TaskFilter.TODAY),
+    THIS_WEEK("this_week", TaskFilter.THIS_WEEK),
+    THIS_SPRINT("this_sprint", TaskFilter.THIS_SPRINT),
+    THIS_MONTH("this_month", TaskFilter.THIS_MONTH),
+    ;
+
+    /** The Tasks tab the count opens: Today and This week have their own tabs; every other period opens All. */
+    val tab: TaskFilter
+        get() = when (this) {
+            TODAY -> TaskFilter.TODAY
+            THIS_WEEK -> TaskFilter.THIS_WEEK
+            OFF, ALL, THIS_SPRINT, THIS_MONTH -> TaskFilter.ALL
+        }
+
+    companion object {
+        val DEFAULT = THIS_WEEK
+        fun fromStorageId(id: String?): TasksOnHome = entries.firstOrNull { it.storageId == id } ?: DEFAULT
+    }
+}
+
 /** Global launcher settings. Per-app data (favorites, labels, hidden) lives in its own flows. */
 data class LauncherSettings(
     val textSize: TextSize = TextSize.DEFAULT,
@@ -88,6 +116,7 @@ data class LauncherSettings(
     val footerNote: String = "",
     val showNotificationCount: Boolean = true,
     val showNotificationBadges: Boolean = true,
+    val tasksOnHome: TasksOnHome = TasksOnHome.DEFAULT,
     val actionBindings: Map<ActionBinding, LauncherAction> = DEFAULT_ACTION_BINDINGS,
 ) {
     fun action(binding: ActionBinding): LauncherAction = actionBindings[binding] ?: binding.default
