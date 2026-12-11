@@ -62,8 +62,25 @@ private var SemanticsPropertyReceiver.licencePageOverflow by LicencePageOverflow
 internal val LicencePageSlice = SemanticsPropertyKey<String>("LicencePageSlice")
 private var SemanticsPropertyReceiver.licencePageSlice by LicencePageSlice
 
-/** A bundled licence: the row [label], the view [title] and the [file] under assets/licenses. */
-internal data class Licence(val label: String, val title: String, val file: String)
+/**
+ * An About document: the row [label], the view [title] and the [file] under assets/licenses (also the
+ * unique saveable key). When [text] is set it is shown instead of reading the asset.
+ */
+internal data class Licence(val label: String, val title: String, val file: String, val text: String? = null)
+
+/** The privacy statement shown by the Privacy row, paged like a licence. */
+internal const val PRIVACY_TEXT =
+    "No network access: the app has no internet permission and sends nothing anywhere. " +
+        "No analytics or crash reporting.\n\n" +
+        "Notification access is optional and off until you turn it on. It is used only to know which apps " +
+        "have notifications and how many. The app never reads a notification's title, text or contents, " +
+        "and keeps the count only in memory.\n\n" +
+        "The accessibility service is optional and off until you turn it on. It is used only for Recent " +
+        "apps, Lock screen and the notifications panel, when you ask for them. It reads no screen content " +
+        "and receives no accessibility events.\n\n" +
+        "Settings, favorites, hidden apps, renamed apps and the footer note are stored only on this phone."
+
+internal val PRIVACY = Licence("Privacy", "Privacy", "privacy", PRIVACY_TEXT)
 
 internal val LICENCES = listOf(
     Licence("Apache-2.0 (this app)", "Apache-2.0 licence", "Apache-2.0.txt"),
@@ -72,10 +89,14 @@ internal val LICENCES = listOf(
     Licence("Atkinson Hyperlegible font (OFL)", "Atkinson Hyperlegible font licence", "atkinson-hyperlegible-OFL.txt"),
 )
 
+/** The About rows in order: Privacy first, then the licences. */
+private val ABOUT_ENTRIES = listOf(PRIVACY) + LICENCES
+
 /**
- * About & licences: app version, the no-network and no-analytics statements, and the bundled licence
- * texts read from assets/licenses. Opens from the settings screen; [onBack] returns to it. Opening a
- * licence shows its text paged by measured lines; Back (system or row) goes licence -> about -> settings.
+ * About & licences: app version, the no-network and no-analytics statements, the Privacy text and the
+ * bundled licence texts read from assets/licenses. Opens from the settings screen; [onBack] returns to
+ * it. Opening Privacy or a licence shows its text paged by measured lines; Back (system or row) goes
+ * text -> about -> settings.
  * Both views page by swipe up/down and the page dots of [PagedScreen]. Text only, no scrolling and no
  * animations.
  */
@@ -93,7 +114,7 @@ fun AboutScreen(
     // Composed after SettingsNavigation's handler, so it wins while a licence is open.
     BackHandler(enabled = openLicence != null) { openLicence = null }
 
-    val licence = LICENCES.firstOrNull { it.file == openLicence }
+    val licence = ABOUT_ENTRIES.firstOrNull { it.file == openLicence }
     // The root keeps the About tag; PagedScreen keeps its own `pagedScreen` tag one level down.
     Box(modifier.fillMaxSize().testTag(ABOUT_SCREEN_TAG)) {
         PagedScreen(
@@ -158,7 +179,7 @@ private fun AboutMain(
     }
 
     val rows = Paging.rowsPerPage(areaHeightPx, rowHeightPx)
-    val pages = LICENCES.chunked(rows)
+    val pages = ABOUT_ENTRIES.chunked(rows)
     val fitsRow = areaHeightPx >= rowHeightPx
     val pageCount = if (fitsRow) maxOf(1, pages.size) else 1
     val current = Paging.clampPage(page, pageCount)
@@ -194,7 +215,7 @@ private fun LicenceTextView(
 ) {
     val context = LocalContext.current
     val text = remember(licence.file) {
-        runCatching { context.assets.open("licenses/${licence.file}").bufferedReader().use { it.readText() } }
+        licence.text ?: runCatching { context.assets.open("licenses/${licence.file}").bufferedReader().use { it.readText() } }
             .getOrDefault("Licence text unavailable.")
     }
     var area by remember { mutableStateOf(IntSize.Zero) }
