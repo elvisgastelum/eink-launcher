@@ -379,6 +379,9 @@ class AboutScreenTest {
             "only to know which apps have notifications and how many",
             "only for Recent apps, Lock screen and the notifications panel",
             "reads no screen content",
+            "may ask for location access with Android's own dialog",
+            "only to show the Wi-Fi network's name on that screen",
+            "The launcher reads no location, and never stores or sends the name.",
         ).forEach { assertTrue("missing '$it'", text.contains(it)) }
     }
 

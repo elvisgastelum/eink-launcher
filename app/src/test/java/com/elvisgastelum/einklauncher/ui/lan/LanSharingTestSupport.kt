@@ -1,5 +1,10 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
+import android.os.Looper
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.lan.LanServerControl
 import com.elvisgastelum.einklauncher.lan.LanServerState
@@ -14,6 +19,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 
 /** A server that opens no socket: [start] answers with [nextStart] and both calls are counted. */
 internal class FakeLanServer : LanServerControl {
@@ -46,13 +54,71 @@ internal class FakeLanServer : LanServerControl {
     }
 }
 
-/** Wi-Fi that the test sets through [flow]; null is no Wi-Fi. */
+/**
+ * Wi-Fi that the test sets through [flow]; null is no Wi-Fi. When [nameVisible] is set it follows Android's rule for the
+ * name: a watch started while it returns false never sees the name, and [current] never has it. Null (the default)
+ * shows the name everywhere.
+ */
 internal class FakeWifiWatcher(initial: WifiState?) : WifiWatcher {
     val flow = MutableStateFlow(initial)
+    var nameVisible: (() -> Boolean)? = null
 
-    override fun current(): WifiState? = flow.value
+    override fun current(): WifiState? = if (nameVisible != null) flow.value?.copy(name = null) else flow.value
 
-    override fun updates(): Flow<WifiState?> = flow
+    override fun updates(): Flow<WifiState?> {
+        if (nameVisible == null) return flow
+        return flow {
+            val hide = nameVisible?.invoke() == false
+            emitAll(if (hide) this@FakeWifiWatcher.flow.map { it?.copy(name = null) } else this@FakeWifiWatcher.flow)
+        }
+    }
+}
+
+/** The Wi-Fi name access the test sets: [allowed] is the permission, [asks] is whether Android still lets the screen ask. */
+internal class FakeWifiNameAccess : WifiNameAccess {
+    var allowed = false
+    var asks = false
+    val answers = mutableListOf<Boolean>()
+
+    override fun granted() = allowed
+
+    override fun shouldAsk() = asks && !allowed
+
+    override fun answered(askAgain: Boolean) {
+        answers += askAgain
+    }
+}
+
+/**
+ * Stands in for Android's permission dialog: a launch is recorded in [requests] and stays unanswered until the test
+ * calls [answer]. Provide it through LocalActivityResultRegistryOwner. Main thread only. It does not pause the
+ * activity, so a test that needs Android's real order moves the activity to STARTED after the launch and back to
+ * RESUMED after [answer].
+ */
+internal class FakePermissionDialog : ActivityResultRegistry(), ActivityResultRegistryOwner {
+    val requests = mutableListOf<List<String>>()
+    private var pending: Int? = null
+
+    override val activityResultRegistry: ActivityResultRegistry get() = this
+
+    override fun <I, O> onLaunch(
+        requestCode: Int,
+        contract: ActivityResultContract<I, O>,
+        input: I,
+        options: ActivityOptionsCompat?,
+    ) {
+        @Suppress("UNCHECKED_CAST")
+        requests += (input as Array<String>).toList()
+        pending = requestCode
+    }
+
+    /** Answers the open request: every permission in [granted] is allowed, the rest refused. */
+    fun answer(vararg granted: String) {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "answer on the main thread" }
+        val code = checkNotNull(pending) { "no permission request is open" }
+        pending = null
+        dispatchResult(code, requests.last().associateWith { it in granted })
+    }
 }
 
 /**
@@ -67,6 +133,7 @@ internal class FakeLanSharing(
 ) {
     val server = FakeLanServer()
     val wifi = FakeWifiWatcher(wifi)
+    val wifiNameAccess = FakeWifiNameAccess()
     var clock = 0L
     var accessPageAvailable = true
     var accessPagesOpened = 0
@@ -94,6 +161,7 @@ internal class FakeLanSharing(
         },
         now = { clock },
         lanName = lanName,
+        wifiNameAccess = wifiNameAccess,
     )
 
     /** Moves [clock] past the main button's double-tap window. */

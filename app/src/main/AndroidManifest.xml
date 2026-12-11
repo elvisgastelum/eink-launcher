@@ -21,6 +21,13 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- LAN sharing: show the Wi-Fi network's name. Android gives it only to an app with precise location access
+         (FINE), and an app that targets Android 12 or later must ask for approximate location (COARSE) with it.
+         The LAN sharing screen asks for them with Android's own dialog; the launcher reads no location and never
+         asks for background location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- LauncherApps results are filtered by package visibility; this makes every launchable
          app visible without QUERY_ALL_PACKAGES. -->
     <queries>

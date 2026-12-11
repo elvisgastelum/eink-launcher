@@ -84,6 +84,12 @@ internal const val PRIVACY_TEXT =
         "so the phone can accept these connections.\n\n" +
         "LAN sharing needs All files access, which is off until you turn it on in Android's settings. The " +
         "launcher reads your files only to serve them while sharing.\n\n" +
+        "When you open LAN sharing, the launcher may ask for location access with Android's own dialog. It is used " +
+        "only to show the Wi-Fi network's name on that screen, because Android gives the name only to apps with " +
+        "precise location access, and only while location is on. The launcher reads no location, and never stores " +
+        "or sends the name. Android may still list the launcher among apps that used location, because it " +
+        "counts giving out the name as a location access. If you refuse, the screen shows \"Connected\" and " +
+        "sharing works the same.\n\n" +
         "Notification access is optional and off until you turn it on. It is used only to know which apps " +
         "have notifications and how many. The launcher never reads a notification's title, text or contents, " +
         "and keeps the count only in memory. Nothing it reads leaves the phone.\n\n" +

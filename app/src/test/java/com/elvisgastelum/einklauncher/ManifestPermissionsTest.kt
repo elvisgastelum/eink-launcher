@@ -68,12 +68,20 @@ class ManifestPermissionsTest {
         assertFalse(requestedPermissions().contains("android.permission.QUERY_ALL_PACKAGES"))
     }
 
-    /** Sharing never reads the Wi-Fi name through location access: the screen shows it only when Android gives it. */
+    /**
+     * The LAN sharing screen shows the Wi-Fi name (MVP-90), which Android gives only to apps with precise location
+     * access; apps targeting Android 12 or later must ask for approximate location with it. This deliberately replaces
+     * the old "no location" check. There is no background location, and the name comes from ConnectivityManager, so
+     * neither ACCESS_WIFI_STATE nor NEARBY_WIFI_DEVICES is needed.
+     */
     @Test
-    fun doesNotRequestLocation() {
+    fun requestsPreciseLocationOnlyForTheWifiName() {
         val requested = requestedPermissions()
-        assertFalse(requested.contains("android.permission.ACCESS_FINE_LOCATION"))
-        assertFalse(requested.contains("android.permission.ACCESS_COARSE_LOCATION"))
+        assertTrue(requested.contains("android.permission.ACCESS_FINE_LOCATION"))
+        assertTrue(requested.contains("android.permission.ACCESS_COARSE_LOCATION"))
+        assertFalse(requested.contains("android.permission.ACCESS_BACKGROUND_LOCATION"))
+        assertFalse(requested.contains("android.permission.NEARBY_WIFI_DEVICES"))
+        assertFalse(requested.contains("android.permission.ACCESS_WIFI_STATE"))
     }
 
     @Test
@@ -131,6 +139,8 @@ class ManifestPermissionsTest {
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.MANAGE_EXTERNAL_STORAGE",
             "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }
