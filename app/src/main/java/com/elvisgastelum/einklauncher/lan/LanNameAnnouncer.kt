@@ -1,0 +1,236 @@
+package com.elvisgastelum.einklauncher.lan
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.SystemClock
+import java.io.Closeable
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.MulticastSocket
+import java.net.NetworkInterface
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** How announcing the page's `<name>.local` went when sharing started. */
+enum class LanNameStatus {
+    /** The phone answers for the name on the Wi-Fi it shares on. */
+    Announced,
+
+    /** Another device on the Wi-Fi already answers for the name, so only the IP address works. */
+    InUse,
+
+    /** The name could not be announced on this Wi-Fi, so only the IP address works. */
+    Unavailable,
+}
+
+/** One start's announcement: its [status], and [close], which stops it. Closing twice stops it once. */
+class LanAnnouncement(val status: LanNameStatus, private val stop: () -> Unit = {}) : Closeable {
+    private val closed = AtomicBoolean(false)
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) stop()
+    }
+}
+
+/** Makes `<name>.local` lead to the phone while sharing runs. */
+fun interface LanNameAnnouncer {
+    /**
+     * Starts answering for [name]`.local` (a valid, lowercase LanName) with [binding]'s address, on that Wi-Fi only.
+     * It may take about a second, because it first checks that no other device uses the name, so call it off the
+     * main thread. An [LanNameStatus.Announced] result keeps answering until [LanAnnouncement.close]; any other
+     * result holds nothing. Never throws.
+     */
+    fun announce(name: String, binding: WifiBinding): LanAnnouncement
+
+    companion object {
+        /** Announces nothing, so only the IP address works. */
+        val None = LanNameAnnouncer { _, _ -> LanAnnouncement(LanNameStatus.Unavailable) }
+    }
+}
+
+/**
+ * Announces the name with the phone's own Multicast DNS responder ([MdnsResponder]) on the Wi-Fi interface.
+ * Android's NsdManager cannot do this: it publishes services under the phone's own host name, and choosing another
+ * host name is not public API.
+ *
+ * While announcing it holds a [WifiManager.MulticastLock] (the CHANGE_WIFI_MULTICAST_STATE permission, granted at
+ * install): without it the Wi-Fi drops the questions computers send to the Multicast DNS group. The lock costs some
+ * battery, and only while sharing runs, when the screen is kept on anyway. Every failure (no lock, port 5353 taken,
+ * no such interface) releases the lock and the socket and leaves only the IP address.
+ */
+class MdnsNameAnnouncer(
+    context: Context,
+    private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
+) : LanNameAnnouncer {
+    private val wifi: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java)
+
+    override fun announce(name: String, binding: WifiBinding): LanAnnouncement {
+        val host = try {
+            MdnsHost(name, binding.address)
+        } catch (e: IllegalArgumentException) {
+            return LanAnnouncement(LanNameStatus.Unavailable)
+        }
+        var lock: WifiManager.MulticastLock? = null
+        var transport: MulticastTransport? = null
+        try {
+            val heldLock = (wifi ?: return LanAnnouncement(LanNameStatus.Unavailable)).createMulticastLock(LOCK_TAG)
+            lock = heldLock
+            heldLock.setReferenceCounted(false)
+            heldLock.acquire()
+            val opened = MulticastTransport.open(binding)
+            transport = opened
+            val responder = MdnsResponder(host, opened::isOnLink, opened, nowMillis)
+            if (!responder.probe()) {
+                responder.close()
+                releaseQuietly(heldLock)
+                return LanAnnouncement(LanNameStatus.InUse)
+            }
+            val thread = Thread({ serveQuietly(responder) }, THREAD_NAME).apply { isDaemon = true }
+            thread.start()
+            return LanAnnouncement(LanNameStatus.Announced) {
+                try {
+                    responder.close()
+                    thread.join(STOP_TIMEOUT_MILLIS)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } finally {
+                    releaseQuietly(heldLock)
+                }
+            }
+        } catch (e: IOException) {
+            return failed(transport, lock)
+        } catch (e: SecurityException) {
+            return failed(transport, lock)
+        } catch (e: RuntimeException) {
+            return failed(transport, lock)
+        }
+    }
+
+    private fun failed(transport: MulticastTransport?, lock: WifiManager.MulticastLock?): LanAnnouncement {
+        transport?.close()
+        lock?.let(::releaseQuietly)
+        return LanAnnouncement(LanNameStatus.Unavailable)
+    }
+
+    private fun serveQuietly(responder: MdnsResponder) {
+        try {
+            responder.serve()
+        } catch (e: Exception) {
+            // A bug must cost the name, never the launcher's process. Sharing by IP address goes on.
+            responder.close()
+        }
+    }
+
+    private fun releaseQuietly(lock: WifiManager.MulticastLock) {
+        try {
+            if (lock.isHeld) lock.release()
+        } catch (e: RuntimeException) {
+            // Released already; nothing is held.
+        }
+    }
+
+    private companion object {
+        const val LOCK_TAG = "einklauncher:lan-name"
+        const val THREAD_NAME = "lan-mdns"
+        const val STOP_TIMEOUT_MILLIS = 2_000L
+    }
+}
+
+/**
+ * The Multicast DNS socket on the Wi-Fi interface: port 5353 shared with Android's own responder (reuse address),
+ * joined to 224.0.0.251 on that interface only, sending only through it with the hop limit of 255 that RFC 6762
+ * asks for, and not hearing its own messages. Only computers on the Wi-Fi subnet count ([isOnLink]).
+ */
+internal class MulticastTransport private constructor(
+    private val socket: MulticastSocket,
+    private val phone: Inet4Address,
+    private val prefixLength: Int,
+) : MdnsTransport {
+    private val buffer = ByteArray(MdnsMessages.MAX_MESSAGE_BYTES)
+    private val group = InetSocketAddress(MdnsMessages.GROUP, MdnsMessages.PORT)
+
+    /** True for another address on the phone's Wi-Fi subnet. */
+    fun isOnLink(address: InetAddress): Boolean =
+        address is Inet4Address && address != phone && sameSubnet(address, phone, prefixLength)
+
+    override fun receive(timeoutMillis: Int): MdnsDatagram? {
+        socket.soTimeout = timeoutMillis.coerceAtLeast(1)
+        val packet = DatagramPacket(buffer, buffer.size)
+        return try {
+            socket.receive(packet)
+            val source = packet.socketAddress as? InetSocketAddress ?: return null
+            MdnsDatagram(packet.data.copyOf(packet.length), packet.length, source)
+        } catch (e: SocketTimeoutException) {
+            null
+        }
+    }
+
+    override fun sendMulticast(message: ByteArray) = socket.send(DatagramPacket(message, message.size, group))
+
+    override fun sendUnicast(message: ByteArray, target: InetSocketAddress) =
+        socket.send(DatagramPacket(message, message.size, target))
+
+    override fun close() = socket.close()
+
+    companion object {
+        /** The smallest subnet prefix taken as a home or office Wi-Fi; anything shorter is not trusted. */
+        private const val MIN_PREFIX_LENGTH = 8
+        private const val HOP_LIMIT = 255
+
+        /** Opens the socket for [binding]'s interface, or throws [IOException] and holds nothing. */
+        fun open(binding: WifiBinding): MulticastTransport {
+            val phone = binding.address
+            val wifiInterface = NetworkInterface.getByInetAddress(phone)
+                ?: throw IOException("No network interface has the Wi-Fi address")
+            val prefixLength = binding.prefixLength
+                ?: wifiInterface.interfaceAddresses.firstOrNull { it.address == phone }?.networkPrefixLength?.toInt()
+            if (prefixLength == null || prefixLength !in MIN_PREFIX_LENGTH..32) {
+                throw IOException("Unknown Wi-Fi subnet")
+            }
+            val socket = MulticastSocket(null as SocketAddress?)
+            try {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(MdnsMessages.PORT))
+                socket.timeToLive = HOP_LIMIT
+                socket.networkInterface = wifiInterface
+                @Suppress("DEPRECATION") // setOption(IP_MULTICAST_LOOP) needs API 33; true turns loopback off.
+                socket.loopbackMode = true
+                socket.joinGroup(InetSocketAddress(MdnsMessages.GROUP, MdnsMessages.PORT), wifiInterface)
+                bindToWifi(socket, binding)
+                return MulticastTransport(socket, phone, prefixLength)
+            } catch (e: IOException) {
+                socket.close()
+                throw e
+            } catch (e: RuntimeException) {
+                socket.close()
+                throw e
+            }
+        }
+
+        /**
+         * Sends answers meant for one computer through the Wi-Fi even when mobile data is the default network.
+         * Multicast already leaves through the Wi-Fi interface, so a failure here only costs those few answers.
+         */
+        private fun bindToWifi(socket: MulticastSocket, binding: WifiBinding) {
+            try {
+                binding.androidNetwork?.bindSocket(socket)
+            } catch (e: IOException) {
+                // The network is going away; sharing stops with it.
+            } catch (e: RuntimeException) {
+                // Not supported on this phone; answers to one computer follow the default route.
+            }
+        }
+
+        internal fun sameSubnet(a: Inet4Address, b: Inet4Address, prefixLength: Int): Boolean {
+            val mask = if (prefixLength == 0) 0 else -1 shl (32 - prefixLength)
+            return (a.toInt() and mask) == (b.toInt() and mask)
+        }
+
+        private fun Inet4Address.toInt(): Int =
+            address.fold(0) { value, byte -> (value shl 8) or (byte.toInt() and 0xFF) }
+    }
+}
