@@ -1,7 +1,23 @@
 package com.elvisgastelum.einklauncher.lan
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Where a `?path=` value leads. */
 sealed interface StoragePath {
@@ -22,13 +38,78 @@ sealed interface StoragePath {
 data class StorageEntry(val name: String, val isFolder: Boolean, val size: Long, val modifiedMillis: Long)
 
 /**
+ * An existing file or folder to change. [file] is the entry itself in its real (canonical) folder: when the
+ * entry is a link, it is the link, never what the link points to, so deleting or moving a link changes only
+ * the link. [isFolder] is true only for a real folder, not for a link to one.
+ */
+data class StorageItem(val file: File, val segments: List<String>, val isFolder: Boolean) {
+    val name: String get() = segments.last()
+}
+
+/** Why a name cannot be used for a new or renamed file or folder. */
+enum class NameProblem {
+    Empty,
+
+    /** `/`, `\` or a control character. */
+    BadCharacter,
+
+    /** `.`, `..` or a name kept for unfinished uploads. */
+    NotAllowed,
+
+    /** More than [SharedStorage.MAX_NAME_BYTES] bytes in UTF-8, more than the phone's file system takes. */
+    TooLong,
+}
+
+/** The result of a change to shared storage. Only [Done] changed anything. */
+sealed interface WriteResult {
+    data object Done : WriteResult
+
+    /** The name is taken (by a file or a folder, in any letter case the file system ignores). */
+    data object AlreadyExists : WriteResult
+
+    /** The item, or the folder to put something in, is no longer there. */
+    data object Missing : WriteResult
+
+    /** A folder cannot go into itself or a folder inside it. */
+    data object IntoItself : WriteResult
+
+    /** The item is already in that folder. */
+    data object SameFolder : WriteResult
+
+    /** The phone ran out of space. */
+    data object NoSpace : WriteResult
+
+    /** Android refused the change, for example for lack of permission. */
+    data object Failed : WriteResult
+
+    data class BadName(val problem: NameProblem) : WriteResult
+}
+
+/**
+ * What a delete did. [filesLeft] counts files (and folders that could not be read) Android refused to
+ * delete; [isGone] is true when the item no longer exists.
+ */
+data class DeleteOutcome(val filesDeleted: Int, val filesLeft: Int, val isGone: Boolean)
+
+/**
  * The phone's shared storage as the LAN page sees it. Every path is checked twice: by its text (no `..`,
  * `.`, leading `/`, empty parts, backslashes or control characters) and by where it really leads after
  * links are resolved, which must be the root or below it.
+ *
+ * Changes go through the same check: [item] and [folder] are built on [resolve], and new names must pass
+ * [nameProblem], so every write lands inside shared storage. Nothing is ever overwritten: each change
+ * checks that its target name is free and makes the change under one lock, and moves never replace. A
+ * folder is deleted or zipped without following links, so neither ever reaches outside.
  */
-class SharedStorage(root: File) {
+class SharedStorage(root: File, private val random: SecureRandom = SecureRandom()) {
     val root: File = root.canonicalFile
     private val rootPrefix = this.root.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+
+    /** Held while a change checks that a name is free and takes it, so two browsers cannot both take it. */
+    private val writeLock = Any()
+
+    /** Temporary files of uploads still arriving; the sweep of stale leftovers never touches them. */
+    private val activeUploads: MutableSet<File> = ConcurrentHashMap.newKeySet()
 
     /** Resolves a decoded `?path=` value; "" is the root. */
     fun resolve(relativePath: String): StoragePath {
@@ -42,13 +123,32 @@ class SharedStorage(root: File) {
         return if (isInside(canonical)) StoragePath.Inside(canonical, relativePath.split('/')) else StoragePath.Outside
     }
 
+    /** The existing folder at [relativePath] ("" is the root), canonical; null for anything else. */
+    fun folder(relativePath: String): File? =
+        (resolve(relativePath) as? StoragePath.Inside)?.file?.takeIf { it.isDirectory }
+
+    /**
+     * The existing file or folder at [relativePath] to change, or null when the path is the root, is not
+     * valid, leads outside shared storage or does not exist. See [StorageItem] for how links are treated.
+     */
+    fun item(relativePath: String): StorageItem? {
+        if (relativePath.isEmpty() || resolve(relativePath) !is StoragePath.Inside) return null
+        val segments = relativePath.split('/')
+        val parent = folder(segments.dropLast(1).joinToString("/")) ?: return null
+        val file = File(parent, segments.last())
+        if (!exists(file)) return null
+        return StorageItem(file, segments, Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+    }
+
     /**
      * Lists [folder]: folders first, then files, each by name ignoring case. Entries whose links lead
-     * outside shared storage, or nowhere, are left out. Null when the folder cannot be read.
+     * outside shared storage, or nowhere, are left out, and so are uploads still arriving. Null when the
+     * folder cannot be read.
      */
     fun list(folder: File): List<StorageEntry>? {
         val children = folder.listFiles() ?: return null
         return children.mapNotNull { child ->
+            if (isUploadTemp(child.name)) return@mapNotNull null
             val canonical = try {
                 child.canonicalFile
             } catch (e: IOException) {
@@ -69,14 +169,344 @@ class SharedStorage(root: File) {
         )
     }
 
+    /** Makes the folder [name] in [folder]. */
+    fun createFolder(folder: File, name: String): WriteResult {
+        nameProblem(name)?.let { return WriteResult.BadName(it) }
+        synchronized(writeLock) {
+            if (!folder.isDirectory) return WriteResult.Missing
+            val target = File(folder, name)
+            if (exists(target)) return WriteResult.AlreadyExists
+            return try {
+                Files.createDirectory(target.toPath())
+                WriteResult.Done
+            } catch (e: FileAlreadyExistsException) {
+                WriteResult.AlreadyExists
+            } catch (e: IOException) {
+                failure(folder)
+            }
+        }
+    }
+
+    /**
+     * Gives [item] the name [newName] in the same folder. The same name is done without change; a name that
+     * differs only in letter case renames even where the file system ignores case.
+     */
+    fun rename(item: StorageItem, newName: String): WriteResult {
+        nameProblem(newName)?.let { return WriteResult.BadName(it) }
+        if (newName == item.name) return if (exists(item.file)) WriteResult.Done else WriteResult.Missing
+        synchronized(writeLock) {
+            if (!exists(item.file)) return WriteResult.Missing
+            val target = File(item.file.parentFile, newName)
+            if (exists(target)) {
+                // On a file system that ignores case, "dune.epub" is "Dune.epub" itself: only the case changes.
+                // Files.move would see one file and do nothing, so rename it directly.
+                // Compared without following links, so a link renamed to its target's name is refused, never
+                // put in the target's place.
+                val sameEntry = try {
+                    val key = entryKey(item.file)
+                    key != null && key == entryKey(target) && item.file.parentFile?.list()?.contains(newName) == false
+                } catch (e: IOException) {
+                    false
+                }
+                if (!sameEntry) return WriteResult.AlreadyExists
+                return if (item.file.renameTo(target)) WriteResult.Done else WriteResult.Failed
+            }
+            return moveEntry(item.file, target)
+        }
+    }
+
+    /** Moves [item] into the folder [destination], keeping its name. */
+    fun move(item: StorageItem, destination: File): WriteResult = synchronized(writeLock) {
+        if (!exists(item.file) || !destination.isDirectory) return WriteResult.Missing
+        val target = destination.canonicalFile
+        if (item.isFolder) {
+            val itself = item.file.canonicalPath
+            if (target.path == itself || target.path.startsWith(itself + File.separator)) return WriteResult.IntoItself
+        }
+        if (item.file.parentFile == target) return WriteResult.SameFolder
+        val moved = File(target, item.name)
+        if (exists(moved)) return WriteResult.AlreadyExists
+        moveEntry(item.file, moved)
+    }
+
+    /**
+     * Deletes [item]; a folder with everything in it. Links are deleted as links and never followed. A file
+     * Android refuses is skipped and counted, and the rest is still deleted. [onProgress] runs after each
+     * step, so a long delete is not taken for a stalled connection.
+     */
+    fun delete(item: StorageItem, onProgress: () -> Unit = {}): DeleteOutcome {
+        val start = item.file.toPath()
+        if (!exists(item.file)) return DeleteOutcome(0, 0, isGone = true)
+        var deleted = 0
+        var left = 0
+        Files.walkFileTree(
+            start,
+            object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    try {
+                        Files.delete(file)
+                        deleted++
+                    } catch (e: IOException) {
+                        left++
+                    }
+                    onProgress()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    left++
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                    try {
+                        Files.delete(dir)
+                    } catch (e: IOException) {
+                        // Something inside was refused; it is already counted.
+                    }
+                    onProgress()
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
+        return DeleteOutcome(deleted, left, isGone = !exists(item.file))
+    }
+
+    /** The files in [item] (1 for a file), counting at most [limit]; links count as files. */
+    fun countFiles(item: StorageItem, limit: Int = MAX_COUNTED_FILES): Int {
+        if (!item.isFolder) return 1
+        var count = 0
+        try {
+            Files.walkFileTree(
+                item.file.toPath(),
+                object : SimpleFileVisitor<Path>() {
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        count++
+                        return if (count >= limit) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                    }
+
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                },
+            )
+        } catch (e: IOException) {
+            // Counted as far as Android let us.
+        }
+        return minOf(count, limit)
+    }
+
+    /**
+     * Saves an uploaded file [name] into [folder] from [content]. It is written to a hidden temporary file
+     * in the same folder and renamed into place only once complete, so a dropped connection never leaves a
+     * partial file under the real name. A name that is taken, before or during the upload, is refused and
+     * nothing is replaced.
+     *
+     * @throws IOException when reading [content] fails (the browser went away); nothing is left behind.
+     */
+    fun saveUpload(folder: File, name: String, content: InputStream): WriteResult {
+        nameProblem(name)?.let { return WriteResult.BadName(it) }
+        if (!folder.isDirectory) return WriteResult.Missing
+        if (exists(File(folder, name))) return WriteResult.AlreadyExists
+        sweepStaleUploads(folder)
+        val temp = try {
+            newUploadTemp(folder)
+        } catch (e: IOException) {
+            return failure(folder)
+        }
+        activeUploads += temp
+        var committed = false
+        try {
+            copyToTemp(content, temp, folder)?.let { return it }
+            synchronized(writeLock) {
+                if (exists(File(folder, name))) return WriteResult.AlreadyExists
+                val result = moveEntry(temp, File(folder, name))
+                committed = result == WriteResult.Done
+                return result
+            }
+        } finally {
+            activeUploads -= temp
+            if (!committed) temp.delete()
+        }
+    }
+
+    /**
+     * Writes [folder] as a .zip to [out] while walking it, so it is never held in memory. Entries are named
+     * `<name>/…`; links, files Android does not let us read and names the path check refuses are left out.
+     * [onProgress] runs after each entry.
+     */
+    fun writeZip(folder: File, out: OutputStream, name: String = folder.name, onProgress: () -> Unit = {}) {
+        val start = folder.toPath()
+        // Closed even when the browser goes away, so its Deflater's native memory is freed at once. Closing
+        // only flushes [out]: the connection stays the caller's.
+        val sink = KeepOpenOutputStream(out)
+        ZipOutputStream(sink).use { zip ->
+            try {
+                zip.setLevel(Deflater.BEST_SPEED)
+
+                fun entryName(path: Path): String {
+                    val relative = start.relativize(path).toString().replace(File.separatorChar, '/')
+                    return if (relative.isEmpty()) name else "$name/$relative"
+                }
+
+                Files.walkFileTree(
+                    start,
+                    object : SimpleFileVisitor<Path>() {
+                        override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                            if (dir != start && !isValidRelativePath(dir.fileName.toString())) return FileVisitResult.SKIP_SUBTREE
+                            zip.putNextEntry(ZipEntry(entryName(dir) + "/").apply { lastModifiedTime = attrs.lastModifiedTime() })
+                            zip.closeEntry()
+                            onProgress()
+                            return FileVisitResult.CONTINUE
+                        }
+
+                        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                            if (!attrs.isRegularFile || !isValidRelativePath(file.fileName.toString())) return FileVisitResult.CONTINUE
+                            if (isUploadTemp(file.fileName.toString())) return FileVisitResult.CONTINUE
+                            val input = try {
+                                Files.newInputStream(file)
+                            } catch (e: IOException) {
+                                return FileVisitResult.CONTINUE
+                            }
+                            input.use {
+                                zip.putNextEntry(ZipEntry(entryName(file)).apply { lastModifiedTime = attrs.lastModifiedTime() })
+                                it.copyTo(zip, ZIP_BUFFER_BYTES)
+                                zip.closeEntry()
+                            }
+                            onProgress()
+                            return FileVisitResult.CONTINUE
+                        }
+
+                        override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                    },
+                )
+                zip.finish()
+            } catch (e: Throwable) {
+                sink.discard = true
+                throw e
+            }
+        }
+    }
+
+    /** The file system's identity of the entry itself, a link as a link, or null where it has none. */
+    private fun entryKey(file: File): Any? =
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).fileKey()
+
     private fun isInside(canonical: File): Boolean = canonical.path == root.path || canonical.path.startsWith(rootPrefix)
 
+    /** Moves one entry (a link as a link), never replacing; the caller checked [target] is free. */
+    private fun moveEntry(source: File, target: File): WriteResult = try {
+        Files.move(source.toPath(), target.toPath())
+        WriteResult.Done
+    } catch (e: FileAlreadyExistsException) {
+        WriteResult.AlreadyExists
+    } catch (e: IOException) {
+        if (exists(source)) failure(target.parentFile ?: source) else WriteResult.Missing
+    }
+
+    /** Copies [content] into [temp]; null when done, or why writing to the phone failed. */
+    private fun copyToTemp(content: InputStream, temp: File, folder: File): WriteResult? {
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        FileOutputStream(temp).use { out ->
+            while (true) {
+                // A read failure is the browser's and propagates; a write failure is the phone's.
+                val n = content.read(buffer)
+                if (n < 0) break
+                try {
+                    out.write(buffer, 0, n)
+                } catch (e: IOException) {
+                    return failure(folder)
+                }
+            }
+            try {
+                out.fd.sync()
+            } catch (e: IOException) {
+                return failure(folder)
+            }
+        }
+        return null
+    }
+
+    private fun newUploadTemp(folder: File): File {
+        while (true) {
+            val suffix = ByteArray(UPLOAD_ID_BYTES).also(random::nextBytes).joinToString("") { hex(it) }
+            val temp = File(folder, "$UPLOAD_PREFIX$suffix$UPLOAD_SUFFIX")
+            try {
+                Files.createFile(temp.toPath())
+                return temp
+            } catch (e: FileAlreadyExistsException) {
+                // Another upload drew the same name; draw again.
+            }
+        }
+    }
+
+    /** Deletes leftovers of uploads cut off by a crash: only names this class makes, none still arriving. */
+    private fun sweepStaleUploads(folder: File) {
+        folder.listFiles()?.forEach { child ->
+            if (UPLOAD_TEMP.matches(child.name) && child !in activeUploads && child.isFile) child.delete()
+        }
+    }
+
+    private fun failure(folder: File): WriteResult =
+        if (folder.usableSpace < LOW_SPACE_BYTES) WriteResult.NoSpace else WriteResult.Failed
+
+    /** Lets a [ZipOutputStream] finish without closing the connection under it. */
+    private class KeepOpenOutputStream(out: OutputStream) : FilterOutputStream(out) {
+        /**
+         * Set when writing the zip failed: everything after is dropped, so closing the zip cannot fail again
+         * (its Deflater is then always freed) and a cut-off zip never gets the ending that makes it look whole.
+         */
+        var discard = false
+
+        override fun write(b: Int) {
+            if (!discard) out.write(b)
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (!discard) out.write(b, off, len)
+        }
+
+        override fun flush() {
+            if (!discard) out.flush()
+        }
+
+        override fun close() = flush()
+    }
+
     companion object {
+        /** The longest name most Android file systems take, in UTF-8 bytes. */
+        const val MAX_NAME_BYTES = 255
+        const val MAX_COUNTED_FILES = 100_000
+        private const val UPLOAD_PREFIX = ".lan-upload-"
+        private const val UPLOAD_SUFFIX = ".part"
+        private const val UPLOAD_ID_BYTES = 8
+        private val UPLOAD_TEMP = Regex("""\.lan-upload-[0-9a-f]{16}\.part""")
+        private const val COPY_BUFFER_BYTES = 64 * 1024
+        private const val ZIP_BUFFER_BYTES = 64 * 1024
+        private const val LOW_SPACE_BYTES = 1024L * 1024
+
         /** The text check alone, with no disk access: "" (the root) or names joined by single slashes. */
         fun isValidRelativePath(relativePath: String): Boolean {
             if (relativePath.isEmpty()) return true
             if (relativePath.any { it == '\\' || it.code < 0x20 || it.code == 0x7F }) return false
             return relativePath.split('/').none { it.isEmpty() || it == "." || it == ".." }
         }
+
+        /**
+         * Why [name] cannot be a new name for a file or folder, or null when it can: one part the path
+         * check accepts ([isValidRelativePath]), not kept for uploads, at most [MAX_NAME_BYTES] bytes.
+         */
+        fun nameProblem(name: String): NameProblem? = when {
+            name.isEmpty() -> NameProblem.Empty
+            name.any { it == '/' || it == '\\' || it.code < 0x20 || it.code == 0x7F } -> NameProblem.BadCharacter
+            name == "." || name == ".." || name.startsWith(UPLOAD_PREFIX) -> NameProblem.NotAllowed
+            name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES -> NameProblem.TooLong
+            !isValidRelativePath(name) -> NameProblem.NotAllowed
+            else -> null
+        }
+
+        private fun hex(byte: Byte): String = Integer.toHexString((byte.toInt() and 0xFF) or 0x100).substring(1)
+
+        private fun isUploadTemp(name: String): Boolean = name.startsWith(UPLOAD_PREFIX) && name.endsWith(UPLOAD_SUFFIX)
+
+        private fun exists(file: File): Boolean = Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
     }
 }
