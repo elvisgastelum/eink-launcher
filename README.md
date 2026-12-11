@@ -18,7 +18,7 @@ v1 includes:
 - LAN sharing: while its screen is open, a computer on the same Wi-Fi opens the address shown on the phone (for example `http://hibreak.local`, with `:8080` added when port 80 cannot be opened), enters the PIN and can browse, download, upload, create folders, rename, move and delete files in the phone's shared storage, and can tick several items to download them as one .zip, move them or delete them; the sharing screen shows the Wi-Fi network's name once you allow location access when it asks, and "Connected" without it
 - configurable actions on double tap, on the left-to-right and right-to-left swipes and on the home button; long-press on home opens settings
 - paging by swipe and by page dots on the right edge instead of scrolling
-- settings with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash
+- settings in six sections, each on its own page (Display, Home, Gestures, Notifications, LAN sharing and More), with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash
 
 ## Out of scope for v1
 

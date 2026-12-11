@@ -118,7 +118,7 @@ Also, at "Text size: XL":
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 4.1 | Look at home. | A large clock; under it one status line with the short date, the battery percent (for example "87%"), when you have notifications the count with a bell, and last the task count (for example "3 this week"), separated by " · ". | ☐ Pass ☐ Fail |
+| 4.1 | Look at home. | A large clock; under it the status line with the short date, the battery percent (for example "87%"), when you have notifications the count with a bell, and last the task count (for example "3 this week"), separated by " · ". At text size XL, a part that does not fit moves to a second line without its " · ", and nothing is cut with "…". | ☐ Pass ☐ Fail |
 | 4.2 | Leave home open while the battery level changes (charge or use the phone for a while). | The battery percent follows the level. | ☐ Pass ☐ Fail |
 | 4.3 | Settings > "Clock": set the format opposite to the phone's (12 h or 24 h), then "Automatic". | The home clock uses the chosen format, then the phone's format again. | ☐ Pass ☐ Fail |
 | 4.4 | Settings > "Date: Off", then "Date: On". | The date leaves the status line, then comes back. | ☐ Pass ☐ Fail |
@@ -384,11 +384,13 @@ Start sharing on the phone first (section 15) and keep its screen open.
 | 16.25 | Open the "Books" folder, tick 2 items and click "Download .zip". | The browser downloads one file, "Books (2 items).zip", holding both items. | ☐ Pass ☐ Fail |
 | 16.26 | Tick 2 items and click "Move". Browse to another folder and click "Move here". | Both items leave the first folder and show in the folder you browsed to. | ☐ Pass ☐ Fail |
 | 16.27 | Tick 2 items and click "Delete". In the dialog, click "Delete". | Both items leave the list, and both are gone from the phone. | ☐ Pass ☐ Fail |
+| 16.28 | Open the "Android" folder. | The list shows "media" but no "data" or "obb" folder. | ☐ Pass ☐ Fail |
+| 16.29 | In the browser's address bar, add `/?path=Android/data` to the address the phone shows and open it. Drag a file from the computer onto the page. | The page reads "Android doesn't let apps read this folder." with no "New folder" or "Upload files". The dropped file is not uploaded, and the browser stays on the page. | ☐ Pass ☐ Fail |
 
 Notes:
 
 - Only the phone's main shared storage is shared. Removable volumes, such as an SD card or a USB drive, are not.
-- Android blocks `Android/data` and `Android/obb`, even with All files access. The page may show "Android doesn't let apps read this folder." or an empty folder there; nothing in them can be opened.
+- The page never shows `Android/data` or `Android/obb`: the "Android" folder does not list them, the Move list leaves them out, and a .zip never holds them. Opened by address, either one reads "Android doesn't let apps read this folder." with no "New folder", "Upload files" or drop zone.
 - A selection acts on at most 1,000 items, and its form can hold at most 128 KB. Long names, such as ones in Chinese, reach the limit sooner. Over 1,000 items the page reads "Too many items selected. Select up to 1,000 at a time. Nothing changed." Over the size limit it reads "The selected names are too long to send at once. Select fewer items. Nothing changed."
 
 ## 17. Settings persistence
