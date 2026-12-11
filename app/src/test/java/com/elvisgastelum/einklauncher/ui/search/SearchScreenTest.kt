@@ -305,4 +305,19 @@ class SearchScreenTest {
         assertTrue(exists("Clock"))
         assertFalse(exists("Calendar"))
     }
+
+    @Test
+    fun searchFieldHasAHeavyRuleUnderneath() {
+        show(numbered())
+        val density = compose.density.density
+        val tolerance = density
+        val field = compose.onNodeWithTag(SEARCH_FIELD_TAG).fetchSemanticsNode().boundsInRoot
+        val rule = compose.onNodeWithTag(SEARCH_FIELD_RULE_TAG).fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithText("App 00").fetchSemanticsNode().boundsInRoot
+        assertEquals(2 * density, rule.height, 0.5f * density)
+        assertEquals(field.left, rule.left, tolerance)
+        assertEquals(field.right, rule.right, tolerance)
+        assertTrue("rule top ${rule.top} under field bottom ${field.bottom}", rule.top >= field.bottom - 0.5f * density)
+        assertTrue("row top ${row.top} under rule bottom ${rule.bottom}", row.top >= rule.bottom)
+    }
 }

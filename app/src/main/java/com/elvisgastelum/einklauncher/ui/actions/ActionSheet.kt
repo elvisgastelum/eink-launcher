@@ -1,11 +1,14 @@
 package com.elvisgastelum.einklauncher.ui.actions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,13 +45,16 @@ import java.io.IOException
 const val ACTION_SHEET_TAG = "action_sheet"
 
 private const val SAVE_ERROR = "Could not save. Try again."
+private const val RENAME_HINT = "Leave empty to use the app's own name."
 
 /**
- * The long-press actions for [target]: add to or remove from favorites, rename, hide, app info,
- * uninstall (user apps only) and cancel, written through [repository] and [systemActions]. Visible
- * while [target] is not null; [onDismiss] closes it (scrim tap and Back do the same). [isFavorite]
- * tells which favorite action applies. Rename swaps the rows for a text field in place; a failed
- * action keeps the sheet open and shows a message row instead. Nothing animates.
+ * The long-press bottom sheet for [target]: the app name as title, then add to or remove from
+ * favorites, rename, hide, app info and uninstall (user apps only), written through [repository]
+ * and [systemActions]. Each item is only as wide as its text, left aligned; Cancel is plain, at the
+ * right. Visible while [target] is not null; [onDismiss] closes it (scrim tap and Back do the same).
+ * [isFavorite] tells which favorite action applies. Rename swaps the items for a text field with a
+ * rule and a hint under it, and Cancel and Save at the right; saving a blank name clears the custom
+ * name. A failed action keeps the sheet open and shows a message instead. Nothing animates.
  */
 @Composable
 fun ActionSheet(
@@ -87,7 +93,8 @@ fun ActionSheet(
     ) {
         if (target == null) return@Overlay
         val key = target.key
-        Text(text = target.label, style = EInkTheme.typography.title, color = EInkTheme.colors.content)
+        val title = if (renaming) "Rename ${target.label}" else target.label
+        Text(text = title, style = EInkTheme.typography.title, color = EInkTheme.colors.content)
         message?.let {
             Text(
                 text = it,
@@ -95,7 +102,7 @@ fun ActionSheet(
                     .padding(vertical = EInkTheme.spacing.S)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 style = EInkTheme.typography.body,
-                color = EInkTheme.colors.secondaryContent,
+                color = EInkTheme.colors.content,
             )
         }
         if (renaming) {
@@ -110,7 +117,25 @@ fun ActionSheet(
                     .focusRequester(focus)
                     .semantics { contentDescription = "New name" },
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(EInkTheme.sizes.Hairline)
+                    .background(EInkTheme.colors.content),
+            )
+            Text(
+                text = RENAME_HINT,
+                modifier = Modifier.padding(top = EInkTheme.spacing.S),
+                style = EInkTheme.typography.body,
+                color = EInkTheme.colors.secondaryContent,
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = EInkTheme.spacing.S),
+                horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextAction("Cancel", onClick = { renaming = false })
                 TextAction("Save", onClick = {
                     write(key) {
@@ -120,57 +145,65 @@ fun ActionSheet(
                 }, style = TextActionStyle.Main)
             }
         } else {
-            if (isFavorite) {
-                ActionRow("Remove from favorites") {
+            // Items render in list order.
+            val items = buildList {
+                if (isFavorite) {
+                    add(SheetItem("Remove from favorites") {
+                        write(key) {
+                            repository.removeFavorite(key)
+                            null
+                        }
+                    })
+                } else {
+                    add(SheetItem("Add to favorites") {
+                        write(key) {
+                            when (repository.addFavorite(key)) {
+                                AddFavoriteResult.ADDED, AddFavoriteResult.ALREADY_FAVORITE -> null
+                                AddFavoriteResult.LIMIT_REACHED ->
+                                    "Favorites are full (${SettingsRepository.MAX_FAVORITES}). Remove one first."
+                                AddFavoriteResult.HIDDEN -> "Hidden apps cannot be favorites."
+                            }
+                        }
+                    })
+                }
+                add(SheetItem("Rename") {
+                    message = null
+                    renaming = true
+                })
+                add(SheetItem("Hide") {
                     write(key) {
-                        repository.removeFavorite(key)
+                        repository.setHidden(key, true)
                         null
                     }
-                }
-            } else {
-                ActionRow("Add to favorites") {
-                    write(key) {
-                        when (repository.addFavorite(key)) {
-                            AddFavoriteResult.ADDED, AddFavoriteResult.ALREADY_FAVORITE -> null
-                            AddFavoriteResult.LIMIT_REACHED ->
-                                "Favorites are full (${SettingsRepository.MAX_FAVORITES}). Remove one first."
-                            AddFavoriteResult.HIDDEN -> "Hidden apps cannot be favorites."
-                        }
-                    }
+                })
+                add(SheetItem("App info") {
+                    if (systemActions.openAppInfo(key)) onDismiss() else message = "Could not open app info."
+                })
+                if (!target.isSystemApp) {
+                    add(SheetItem("Uninstall") {
+                        if (systemActions.uninstall(key)) onDismiss() else message = "Could not start uninstall."
+                    })
                 }
             }
-            ActionRow("Rename") {
-                message = null
-                renaming = true
+            items.forEach { ActionRow(it.label, it.onClick) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextAction("Cancel", onDismiss)
             }
-            ActionRow("Hide") {
-                write(key) {
-                    repository.setHidden(key, true)
-                    null
-                }
-            }
-            ActionRow("App info") {
-                if (systemActions.openAppInfo(key)) onDismiss() else message = "Could not open app info."
-            }
-            if (!target.isSystemApp) {
-                ActionRow("Uninstall") {
-                    if (systemActions.uninstall(key)) onDismiss() else message = "Could not start uninstall."
-                }
-            }
-            TextAction("Cancel", onDismiss)
         }
     }
 }
+
+private class SheetItem(val label: String, val onClick: () -> Unit)
 
 @Composable
 private fun ActionRow(text: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .fillMaxWidth()
             .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .widthIn(min = EInkTheme.sizes.MinTouchTarget)
             .noMotionClickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text = text, style = EInkTheme.typography.body, color = EInkTheme.colors.content)
+        Text(text = text, style = EInkTheme.typography.appRow, color = EInkTheme.colors.content)
     }
 }

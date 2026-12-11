@@ -104,6 +104,8 @@ class ActionSheetFitTest {
         compose.onNodeWithText("Rename").performClick()
         settle()
         assertInsideRoot("field", compose.onNode(hasSetTextAction()))
+        assertText("Rename App A")
+        assertText("Leave empty to use the app's own name.")
         assertText("Cancel")
         assertText("Save")
     }

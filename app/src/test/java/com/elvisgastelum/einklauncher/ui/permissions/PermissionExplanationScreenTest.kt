@@ -6,6 +6,8 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.elvisgastelum.einklauncher.R
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
@@ -31,7 +34,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,7 +91,13 @@ class PermissionExplanationScreenTest {
         settle()
     }
 
-    private fun dotCount() = compose.onAllNodes(hasContentDescription("Page ", substring = true)).fetchSemanticsNodes().size
+    /** The page count N, read from the "Page 1 of N" description (the dots show only a window of them). */
+    private fun dotCount(): Int {
+        // PageDots shows a window of dots around the current page, so read N from any visible "Page k of N".
+        val node = compose.onAllNodes(hasContentDescription("Page ", substring = true)).fetchSemanticsNodes()
+            .first { node -> node.config[SemanticsProperties.ContentDescription].any { it.matches(Regex("Page \\d+ of \\d+")) } }
+        return node.config[SemanticsProperties.ContentDescription].first().substringAfter(" of ").toInt()
+    }
 
     private fun click(text: String) {
         compose.onNode(clickable(text)).performClick()
@@ -98,12 +106,13 @@ class PermissionExplanationScreenTest {
 
     private companion object {
         val HEADINGS = listOf(
-            "Why it is needed",
-            "What it reads",
-            "What it never reads",
-            "Restricted settings",
-            "Allow it and turn it on",
+            "WHY IT IS NEEDED",
+            "WHAT IT READS",
+            "WHAT IT NEVER READS",
+            "RESTRICTED SETTINGS",
+            "ALLOW IT AND TURN IT ON",
         )
+        const val OPEN = "Open settings"
     }
 
     private fun assertAllSections(title: String, bodies: List<String>, open: String) {
@@ -130,7 +139,7 @@ class PermissionExplanationScreenTest {
                 "Open Settings > Apps > E-Ink Launcher.",
                 "Come back and turn the service on.",
             ),
-            "Open notification access settings",
+            OPEN,
         )
     }
 
@@ -146,9 +155,19 @@ class PermissionExplanationScreenTest {
                 "Open Settings > Apps > E-Ink Launcher.",
                 "Come back and turn the service on.",
             ),
-            "Open accessibility settings",
+            OPEN,
         )
     }
+
+    private fun fixed(text: String) = text.trim().split(Regex("\\s+")).joinToString(" ")
+
+    private fun bodyIds(service: OptInService): List<Int> = listOf(
+        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_why else R.string.permission_accessibility_why,
+        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_reads else R.string.permission_accessibility_reads,
+        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_never else R.string.permission_accessibility_never,
+        R.string.permission_restricted_steps,
+        R.string.permission_service_on_steps,
+    )
 
     /** Pages to every section at the largest text size on a small screen; the body's last line must not be clipped. */
     private fun assertEverySectionFits(service: OptInService, title: String, open: String) {
@@ -159,7 +178,14 @@ class PermissionExplanationScreenTest {
         }
         settle()
         val failures = mutableListOf<String>()
-        HEADINGS.forEachIndexed { index, heading ->
+        val pageCount = dotCount()
+        val slices = mutableListOf<Pair<String, String>>()
+        repeat(pageCount) { index ->
+            val headingNode = compose.onNode(
+                hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+            ).fetchSemanticsNode()
+            val heading = headingNode.config[SemanticsProperties.Text].joinToString("") { it.text }
             compose.onNode(hasText(title)).assertIsDisplayed()
             compose.onNode(clickable(open)).assertIsDisplayed()
             val container = compose.onNodeWithTag(PERMISSION_SECTION_TAG).fetchSemanticsNode()
@@ -167,8 +193,9 @@ class PermissionExplanationScreenTest {
             val body = compose.onNode(
                 hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
                     SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
-                    !hasText(heading),
+                    !SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
             ).fetchSemanticsNode()
+            slices += heading to body.config[SemanticsProperties.Text].joinToString("") { it.text }
             val results = mutableListOf<TextLayoutResult>()
             body.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
             val layout = results.first()
@@ -179,28 +206,104 @@ class PermissionExplanationScreenTest {
                 failures += "CLIPPED \"$heading\" ($service): last line bottom $lastLineBottom > $limit"
             }
             if (layout.size.height < layout.multiParagraph.height) failures += "SHORT \"$heading\" ($service)"
-            if (index < HEADINGS.lastIndex) swipeToNextSection()
+            val button = compose.onNode(clickable(open)).fetchSemanticsNode()
+            compose.onNode(clickable(open)).assertIsDisplayed()
+            val buttonResults = mutableListOf<TextLayoutResult>()
+            button.config.getOrElseNullable(SemanticsActions.GetTextLayoutResult) { null }?.action?.invoke(buttonResults)
+            val buttonLayout = buttonResults.firstOrNull()
+            if (buttonLayout == null) {
+                failures += "NO TEXT LAYOUT for \"$open\" ($service) on \"$heading\""
+            } else {
+                // hasVisualOverflow is true for every node under Robolectric, so judge by the real signals.
+                val tooWide = (0 until buttonLayout.lineCount).any { buttonLayout.getLineRight(it) > buttonLayout.size.width + 0.5f }
+                val tooShort = buttonLayout.size.height < buttonLayout.multiParagraph.height
+                if (tooWide || tooShort || buttonLayout.multiParagraph.didExceedMaxLines) {
+                    failures += "OVERFLOW \"$open\" ($service) on \"$heading\": tooWide=$tooWide tooShort=$tooShort"
+                }
+                if ((0 until buttonLayout.lineCount).any { buttonLayout.isLineEllipsized(it) }) {
+                    failures += "ELLIPSIZED \"$open\" ($service) on \"$heading\""
+                }
+            }
+            if (button.boundsInRoot.bottom > root.boundsInRoot.bottom + 0.5f) {
+                failures += "CUT OFF \"$open\" ($service) on \"$heading\": bottom ${button.boundsInRoot.bottom} > ${root.boundsInRoot.bottom}"
+            }
+            if (index < pageCount - 1) swipeToNextSection()
+        }
+        val expected = bodyIds(service).map { fixed(compose.activity.getString(it)) }
+        HEADINGS.forEachIndexed { index, heading ->
+            val joined = fixed(slices.filter { it.first == heading }.joinToString(" ") { it.second })
+            if (slices.none { it.first == heading }) failures += "MISSING heading \"$heading\" ($service)"
+            else if (joined != expected[index]) failures += "LOST OR DUPLICATED text under \"$heading\" ($service): \"$joined\" != \"${expected[index]}\""
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     @Test
-    @Ignore("Clips at XL on 360x640 after the MVP-65 type scale; MVP-72 rebuilds this page")
     @Config(qualifiers = "w360dp-h640dp")
     fun notificationSectionsFitAtLargestTextSize() = assertEverySectionFits(
         OptInService.NOTIFICATION_LISTENER,
         "Notification access",
-        "Open notification access settings",
+        OPEN,
     )
 
     @Test
-    @Ignore("Clips at XL on 360x640 after the MVP-65 type scale; MVP-72 rebuilds this page")
     @Config(qualifiers = "w360dp-h640dp")
     fun accessibilitySectionsFitAtLargestTextSize() = assertEverySectionFits(
         OptInService.ACCESSIBILITY,
         "Accessibility service",
-        "Open accessibility settings",
+        OPEN,
     )
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun longSectionContinuesOnTheNextPageUnderTheSameHeading() {
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                PermissionExplanationScreen(service = OptInService.NOTIFICATION_LISTENER, onBack = { }, openSettings = { true })
+            }
+        }
+        settle()
+        val pageCount = dotCount()
+        assertTrue("pages $pageCount", pageCount > HEADINGS.size)
+        val headings = (0 until pageCount).map { index ->
+            val node = compose.onNode(
+                hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+            ).fetchSemanticsNode()
+            node.config[SemanticsProperties.Text].joinToString("") { it.text }.also {
+                if (index < pageCount - 1) swipeToNextSection()
+            }
+        }
+        val first = headings.indexOf("WHAT IT READS")
+        assertTrue("headings $headings", first >= 0 && headings[first + 1] == "WHAT IT READS")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun pageKeepsItsSectionWhenTheUnavailableHintAppears() {
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                PermissionExplanationScreen(service = OptInService.NOTIFICATION_LISTENER, onBack = { }, openSettings = { false })
+            }
+        }
+        settle()
+        repeat(dotCount() - 1) { swipeToNextSection() }
+        val headingMatcher = hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        compose.onNode(headingMatcher).assert(hasText("ALLOW IT AND TURN IT ON"))
+        val pagesBefore = dotCount()
+        click(OPEN)
+        // The hint takes room from the paged area, so the sections re-split into more pages.
+        assertTrue("the hint did not re-split the pages", dotCount() > pagesBefore)
+        compose.onNode(headingMatcher).assert(hasText("ALLOW IT AND TURN IT ON"))
+        val body = compose.onNode(
+            hasAnyAncestor(hasTestTag(PERMISSION_SECTION_TAG)) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+                !SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+        ).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        val full = compose.activity.getString(R.string.permission_service_on_steps)
+        assertTrue("\"$body\" is not part of \"$full\"", fixed(full).contains(fixed(body)))
+    }
 
     @Test
     fun pagesBySwipeAndDotsWithoutPreviousNextOrIndicator() {
@@ -222,24 +325,65 @@ class PermissionExplanationScreenTest {
     @Test
     fun openRowPassesTheMatchingService() {
         show(OptInService.NOTIFICATION_LISTENER)
-        click("Open notification access settings")
+        click(OPEN)
         assertEquals(listOf(OptInService.NOTIFICATION_LISTENER), opened)
     }
 
     @Test
     fun openRowPassesTheAccessibilityService() {
         show(OptInService.ACCESSIBILITY)
-        click("Open accessibility settings")
+        click(OPEN)
         assertEquals(listOf(OptInService.ACCESSIBILITY), opened)
     }
 
     @Test
     fun openActionIsMainAndBackIsPlain() {
         show(OptInService.NOTIFICATION_LISTENER)
-        compose.onNode(clickable("Open notification access settings"))
+        compose.onNode(clickable(OPEN))
             .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
         compose.onNode(clickable("Back"))
             .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
+    }
+
+    private fun assertOpenIsMainAtTheBottomCentre() {
+        val root = compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).fetchSemanticsNode().boundsInRoot
+        val section = compose.onNodeWithTag(PERMISSION_SECTION_TAG).fetchSemanticsNode().boundsInRoot
+        val node = compose.onNode(clickable(OPEN))
+        node.assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        val dp = compose.onNode(clickable(OPEN)).fetchSemanticsNode().layoutInfo.density.density
+        assertEquals("centre x", (root.left + root.right) / 2f, (bounds.left + bounds.right) / 2f, dp)
+        assertTrue("bottom ${bounds.bottom} vs root ${root.bottom}", bounds.bottom <= root.bottom + 0.5f)
+        assertTrue("bottom ${bounds.bottom} within 17dp of ${root.bottom}", bounds.bottom >= root.bottom - 17f * dp)
+        assertTrue("top ${bounds.top} below section ${section.bottom}", bounds.top >= section.bottom - 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun openSettingsIsMainAtTheBottomCentre() {
+        show(OptInService.NOTIFICATION_LISTENER)
+        assertOpenIsMainAtTheBottomCentre()
+        repeat(HEADINGS.size - 1) { swipeToNextSection() }
+        compose.onNode(hasText(HEADINGS.last()) and !hasClickAction()).assertIsDisplayed()
+        assertOpenIsMainAtTheBottomCentre()
+    }
+
+    @Test
+    fun sectionHeadingIsAnUppercaseHeaderAboveTheBody() {
+        show(OptInService.NOTIFICATION_LISTENER)
+        val heading = compose.onNode(hasText("WHY IT IS NEEDED") and !hasClickAction())
+        heading.assertIsDisplayed()
+        heading.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        heading.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Why it is needed")))
+        val node = heading.fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(16.sp, results.first().layoutInput.style.fontSize)
+        val body = compose.onNode(hasText("shows how many notifications", substring = true)).fetchSemanticsNode()
+        assertTrue(
+            "body top ${body.boundsInRoot.top} below heading bottom ${node.boundsInRoot.bottom}",
+            body.boundsInRoot.top >= node.boundsInRoot.bottom - 0.5f,
+        )
     }
 
     @Test
@@ -257,7 +401,7 @@ class PermissionExplanationScreenTest {
             compose.onAllNodes(hasText("This device has no settings screen", substring = true))
                 .fetchSemanticsNodes().isEmpty(),
         )
-        click("Open notification access settings")
+        click(OPEN)
         compose.onNode(hasText("This device has no settings screen for this. Open Settings and search for it."))
             .assertIsDisplayed()
     }

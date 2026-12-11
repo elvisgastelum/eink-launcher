@@ -33,11 +33,13 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -208,8 +210,73 @@ class FirstRunTest {
         settle()
     }
 
+    private fun rowWithState(label: String) =
+        hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)
+
+    private fun assertRowState(label: String, state: ToggleableState) {
+        compose.onNode(rowWithState(label))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, state))
+    }
+
+    private fun boundsOf(matcher: SemanticsMatcher) = compose.onNode(matcher).fetchSemanticsNode().boundsInRoot
+
+    private fun rootBounds() = compose.onNodeWithTag(FIRST_RUN_SCREEN_TAG).fetchSemanticsNode().boundsInRoot
+
+    private fun action(label: String) = hasText(label) and hasClickAction()
+
+    /** The group is centred on the root, sits within 17 dp above its bottom edge, and [first] is left of [second]. */
+    private fun assertBottomCentreGroup(first: String, second: String?) {
+        val dp = compose.density.density
+        val root = rootBounds()
+        val left = boundsOf(action(first))
+        val right = if (second == null) left else boundsOf(action(second))
+        listOf(left, right).forEach {
+            assertTrue("bottom ${it.bottom} within 17dp of ${root.bottom}", it.bottom <= root.bottom && it.bottom >= root.bottom - 17 * dp)
+        }
+        if (second != null) assertTrue("$first ${left.right} left of $second ${right.left}", left.right <= right.left)
+        val centre = (left.left + right.right) / 2f
+        assertEquals("group centre", (root.left + root.right) / 2f, centre, 1 * dp)
+    }
+
+    @Test
+    fun homeRoleControlsSitAtTheBottomCentre() {
+        show()
+        assertBottomCentreGroup("Skip", "Set as default home")
+        compose.onNode(action("Set as default home")).performClick()
+        settle()
+        compose.onNodeWithText("Not set as default home.").assertIsDisplayed()
+        assertBottomCentreGroup("Skip", "Open home settings")
+        role.held = true
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+        assertBottomCentreGroup("Continue", null)
+    }
+
+    @Test
+    fun favoritesStepIsPickFavoritesWithBackAndDoneAtTheBottomCentre() {
+        show()
+        click("Skip")
+        compose.onNodeWithText("Pick favorites").assertIsDisplayed()
+        assertBottomCentreGroup("Back", "Done")
+    }
+
+    @Test
+    fun tickingAnAppKeepsItsNameInPlace() {
+        show()
+        click("Skip")
+        val dp = compose.density.density
+        assertRowState("App a", ToggleableState.Off)
+        val before = boundsOf(hasText("App a")).left
+        click("App a")
+        awaitFavorites(1)
+        assertRowState("App a", ToggleableState.On)
+        val after = boundsOf(hasText("App a")).left
+        assertEquals("name x before and after ticking", before, after, 0.5f * dp)
+    }
+
     private fun assertFavoritesStep() {
-        compose.onNodeWithText("Pick up to 24 favorites").assertIsDisplayed()
+        compose.onNodeWithText("Pick favorites").assertIsDisplayed()
     }
 
     @Test
@@ -297,12 +364,14 @@ class FirstRunTest {
         click("App a")
         awaitFavorites(1)
         assertEquals(listOf(key("a")), favorites())
-        compose.onNodeWithText("✓ App a").assertIsDisplayed()
+        assertRowState("App a", ToggleableState.On)
+        compose.onNodeWithText("✓ App a").assertDoesNotExist()
         compose.onNodeWithText("1 of 24 selected").assertIsDisplayed()
-        click("✓ App a")
+        click("App a")
         awaitFavorites(0)
         assertEquals(emptyList<AppKey>(), favorites())
         compose.onNodeWithText("App a").assertIsDisplayed()
+        assertRowState("App a", ToggleableState.Off)
         compose.onNodeWithText("✓ App a").assertDoesNotExist()
     }
 
@@ -361,9 +430,11 @@ class FirstRunTest {
         }
         assertEquals(24, favorites().size)
         // Turn pages until a not yet picked app is shown, then try it.
+        // The label no longer carries the mark, so tell picked from not picked through the saved favorites.
         guard = 0
-        while (apps.none { exists(it.label) } && guard++ < 60) swipeUpOnPages()
-        val next = apps.first { exists(it.label) }
+        fun notPickedShown() = apps.filter { exists(it.label) && it.key !in favorites() }
+        while (notPickedShown().isEmpty() && guard++ < 60) swipeUpOnPages()
+        val next = notPickedShown().first()
         click(next.label)
         awaitText("You can pick up to 24 favorites.")
         assertEquals(24, favorites().size)
@@ -376,7 +447,7 @@ class FirstRunTest {
         click("Skip")
         assertFavoritesStep()
         click("Back")
-        compose.onNodeWithText("Pick up to 24 favorites").assertDoesNotExist()
+        compose.onNodeWithText("Pick favorites").assertDoesNotExist()
         compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed()
         assertEquals(0, done)
     }
@@ -394,9 +465,9 @@ class FirstRunTest {
         click("Skip")
         assertFavoritesStep()
         compose.onNodeWithTag("pageDot:0").assertIsSelected()
-        // Empty space: the right edge of the title row, well clear of rows and actions.
+        // Empty space: the right edge of the title row (rows now start right below the title and status).
         compose.onNodeWithTag("pagedScreen").performTouchInput {
-            doubleClick(androidx.compose.ui.geometry.Offset(width * 0.5f, 100.dp.toPx()))
+            doubleClick(androidx.compose.ui.geometry.Offset(width * 0.95f, 30.dp.toPx()))
         }
         settle()
         assertEquals(listOf<LauncherAction>(LauncherAction.RefreshScreen), ran)
@@ -512,7 +583,8 @@ class FirstRunTest {
         click("App a")
         awaitFavorites(1)
         assertEquals(listOf(key("a")), favorites())
-        compose.onNodeWithText("\u2713 App a").assertExists()
+        assertRowState("App a", ToggleableState.On)
+        compose.onNodeWithText("\u2713 App a").assertDoesNotExist()
     }
 
     @Test
@@ -555,7 +627,7 @@ class FirstRunTest {
         click("Skip")
         assertFavoritesStep()
         pressBack()
-        compose.onNodeWithText("Pick up to 24 favorites").assertDoesNotExist()
+        compose.onNodeWithText("Pick favorites").assertDoesNotExist()
         compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed()
         assertEquals(0, done)
     }
