@@ -12,6 +12,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -37,7 +38,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -220,12 +220,16 @@ class SettingsTextFitTest {
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
         val failures = mutableListOf<String>()
-        val seenClickable = mutableSetOf<String>()
+        // Select the second favorite so Up, Down and Remove are all enabled.
+        click("Beta")
+        val seenEnabled = mutableSetOf<String>()
         forEachPage { page ->
             assertNothingCut("favorites page $page", size, failures)
-            listOf("Move up", "Move down", "Remove").filter { existsClickable(it) }.forEach { seenClickable += it }
+            listOf("Up", "Down", "Remove").filter { name ->
+                compose.onAllNodes(clickable(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }.forEach { seenEnabled += it }
         }
-        listOf("Move up", "Move down", "Remove").filterNot { it in seenClickable }
+        listOf("Up", "Down", "Remove").filterNot { it in seenEnabled }
             .forEach { failures += "NEVER CLICKABLE \"$it\" @$size" }
         assertTrue(failures.joinToString("\n", prefix = "Favorites text problems:\n"), failures.isEmpty())
     }
@@ -289,7 +293,6 @@ class SettingsTextFitTest {
     @Test fun allFavoritesFitAtS() = fullFavoritesListFitsAtSize(TextSize.S)
     @Test fun allFavoritesFitAtM() = fullFavoritesListFitsAtSize(TextSize.M)
     @Test fun allFavoritesFitAtL() = fullFavoritesListFitsAtSize(TextSize.L)
-    @Ignore("Clips at XL on 360x640 after the MVP-65 type scale; MVP-71 replaces the favorites order layout")
     @Test fun allFavoritesFitAtXL() = fullFavoritesListFitsAtSize(TextSize.XL)
 
     private companion object {

@@ -1,7 +1,11 @@
 package com.elvisgastelum.einklauncher.ui.settings.favorites
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,6 +21,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
@@ -32,9 +38,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-// Tall enough that three favorites (a name and three button lines each) share one page.
+// A short screen: sixteen one-line favorites need more than one page.
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], qualifiers = "w360dp-h1000dp")
+@Config(sdk = [35], qualifiers = "w360dp-h640dp")
 class FavoritesReorderTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -42,7 +48,7 @@ class FavoritesReorderTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val names = ('a'..'h').map { it.toString() }
+    private val names = ('a'..'p').map { it.toString() }
     private fun key(name: String) = AppKey("com.example.$name/.Main", 0)
     private fun app(name: String) = AppEntry(key(name), label = "App $name", isSystemApp = false, isHidden = false)
 
@@ -66,27 +72,73 @@ class FavoritesReorderTest {
         compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
     }
 
-    private fun clickableCount(text: String) = compose.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().size
+    private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
 
-    @Test
-    fun listsFavoritesInStoredOrderWithMoveButtons() {
-        showFavorites("c", "a", "b")
-        assertEquals(listOf("App c", "App a", "App b"), host.appLabels())
-        // The first item has no Move up and the last no Move down (empty slots, no inert text); Remove is always live.
-        assertEquals(2, clickableCount("Move up"))
-        assertEquals(2, clickableCount("Move down"))
-        assertEquals(3, clickableCount("Remove"))
-        assertEquals(2, compose.onAllNodes(hasText("Move up")).fetchSemanticsNodes().size)
-        assertEquals(2, compose.onAllNodes(hasText("Move down")).fetchSemanticsNodes().size)
+    private fun select(name: String) {
+        compose.onNode(hasText("App $name") and hasClickAction()).performClickAndSettle()
+    }
+
+    private fun assertSelected(name: String, selected: Boolean) {
+        compose.onNode(hasText("App $name") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, selected))
+    }
+
+    private fun assertEnabled(text: String, enabled: Boolean) {
+        if (enabled) control(text).assertIsEnabled() else control(text).assertIsNotEnabled()
+    }
+
+    private fun assertStyle(text: String, style: TextActionStyle) {
+        control(text).assert(SemanticsMatcher.expectValue(TextActionStyleKey, style))
     }
 
     @Test
-    fun moveDownPersistsAndShowsOnScreenAndHome() {
+    fun listsFavoritesInStoredOrderWithDisabledControlsBeforeATap() {
+        showFavorites("c", "a", "b")
+        assertEquals(listOf("App c", "App a", "App b"), host.appLabels())
+        assertTrue(host.exists("Tap a favorite, then move it."))
+        listOf("Up", "Down", "Remove").forEach { assertEnabled(it, false) }
+        assertStyle("Up", TextActionStyle.Plain)
+        assertStyle("Down", TextActionStyle.Main)
+        assertStyle("Remove", TextActionStyle.Plain)
+        listOf("c", "a", "b").forEach { assertSelected(it, false) }
+    }
+
+    @Test
+    fun tappingAFavoriteSelectsItAndEnablesTheControlsThatApply() {
         showFavorites("a", "b", "c")
-        compose.onAllNodes(hasText("Move down") and hasClickAction())[0].performClickAndSettle()
+        select("b")
+        assertSelected("b", true)
+        assertSelected("a", false)
+        assertSelected("c", false)
+        listOf("Up", "Down", "Remove").forEach { assertEnabled(it, true) }
+
+        select("a")
+        assertSelected("a", true)
+        assertSelected("b", false)
+        assertEnabled("Up", false)
+        assertEnabled("Down", true)
+        assertEnabled("Remove", true)
+
+        select("c")
+        assertSelected("c", true)
+        assertEnabled("Up", true)
+        assertEnabled("Down", false)
+        assertEnabled("Remove", true)
+
+        // Tapping the selected favorite again keeps it selected.
+        select("c")
+        assertSelected("c", true)
+    }
+
+    @Test
+    fun downPersistsKeepsTheSelectionAndShowsOnScreenAndHome() {
+        showFavorites("a", "b", "c")
+        select("a")
+        control("Down").performClickAndSettle()
         host.await { favorites.first() == listOf(key("b"), key("a"), key("c")) }
         assertEquals(listOf(key("b"), key("a"), key("c")), host.favorites())
         assertEquals(listOf("App b", "App a", "App c"), host.appLabels())
+        assertSelected("a", true)
 
         host.backToHome()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
@@ -94,24 +146,31 @@ class FavoritesReorderTest {
     }
 
     @Test
-    fun moveUpPersistsAndShowsOnScreenAndHome() {
+    fun upTwiceInARowPersistsEachStepAndKeepsTheSelection() {
         showFavorites("a", "b", "c")
-        compose.onAllNodes(hasText("Move up") and hasClickAction())[1].performClickAndSettle()
+        select("c")
+        control("Up").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a"), key("c"), key("b")) }
-        assertEquals(listOf(key("a"), key("c"), key("b")), host.favorites())
-        assertEquals(listOf("App a", "App c", "App b"), host.appLabels())
-
-        host.backToHome()
-        assertEquals(listOf("App a", "App c", "App b"), host.appLabels())
+        assertSelected("c", true)
+        control("Up").performClickAndSettle()
+        host.await { favorites.first() == listOf(key("c"), key("a"), key("b")) }
+        assertEquals(listOf(key("c"), key("a"), key("b")), host.favorites())
+        assertEquals(listOf("App c", "App a", "App b"), host.appLabels())
+        assertSelected("c", true)
+        assertEnabled("Up", false)
     }
 
     @Test
-    fun removeDropsFavoriteButKeepsAppInList() {
+    fun removeDropsTheSelectedFavoriteButKeepsAppInList() {
         showFavorites("a", "b", "c")
-        compose.onAllNodes(hasText("Remove") and hasClickAction())[1].performClickAndSettle()
+        select("b")
+        control("Remove").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a"), key("c")) }
         assertEquals(listOf(key("a"), key("c")), host.favorites())
         assertEquals(listOf("App a", "App c"), host.appLabels())
+        // Nothing is selected afterwards.
+        listOf("Up", "Down", "Remove").forEach { assertEnabled(it, false) }
+        listOf("a", "c").forEach { assertSelected(it, false) }
 
         host.backToHome()
         assertEquals(listOf("App a", "App c"), host.appLabels())
@@ -122,7 +181,7 @@ class FavoritesReorderTest {
     }
 
     @Test
-    fun favoriteWhoseAppIsGoneShowsNotInstalledAndCanBeRemoved() {
+    fun favoriteWhoseAppIsGoneShowsNotInstalledAndCanBeSelectedAndRemoved() {
         val gone = AppKey("com.gone.app/.Main", 0)
         host.show {
             addFavorite(key("a"))
@@ -130,7 +189,10 @@ class FavoritesReorderTest {
         }
         host.openSettingsScreen("Favorites order")
         assertTrue(host.exists("com.gone.app (not installed)"))
-        compose.onAllNodes(hasText("Remove") and hasClickAction())[1].performClickAndSettle()
+        compose.onNode(hasText("com.gone.app (not installed)") and hasClickAction()).performClickAndSettle()
+        compose.onNode(hasText("com.gone.app (not installed)") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        control("Remove").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a")) }
         assertFalse(host.exists("not installed"))
         assertEquals(listOf(key("a")), host.favorites())
@@ -140,6 +202,9 @@ class FavoritesReorderTest {
     fun emptyStateWhenNoFavorites() {
         showFavorites()
         compose.onNodeWithText("No favorites yet. Long-press an app in the list to add one.").assertIsDisplayed()
+        assertFalse(host.exists("Tap a favorite"))
+        assertFalse(host.existsClickable("Up"))
+        assertFalse(host.existsClickable("Down"))
         assertFalse(host.existsClickable("Remove"))
     }
 
@@ -150,16 +215,9 @@ class FavoritesReorderTest {
     }
 
     @Test
-    fun firstItemHasNoMoveUpAndLastHasNoMoveDown() {
-        showFavorites("a", "b")
-        assertEquals(1, compose.onAllNodes(hasText("Move up")).fetchSemanticsNodes().size)
-        assertEquals(1, compose.onAllNodes(hasText("Move down")).fetchSemanticsNodes().size)
-    }
-
-    @Test
-    fun pagingBySwipeAndDotsMovesDownFollowsTheItem() {
+    fun pagingBySwipeAndDotsMovingDownFollowsTheItem() {
         showFavorites(*names.toTypedArray())
-        // Eight four-line items cannot fit one screen: page dots appear, never Previous, Next or "n / N".
+        // Sixteen rows cannot fit one screen: page dots appear, never Previous, Next or "n / N".
         val (start, count) = host.position()
         assertEquals(0, start)
         assertTrue(count > 1)
@@ -185,14 +243,15 @@ class FavoritesReorderTest {
         assertEquals(0 to count, host.position())
         assertEquals(firstPage, host.appLabels())
 
-        // Move the last item of page 1 down: it lands on page 2 and the view follows it.
+        // Move the last item of page 1 down: it lands on page 2 and the view follows it, still selected.
         val last = firstPage.last()
-        val downs = compose.onAllNodes(hasText("Move down") and hasClickAction())
-        downs[downs.fetchSemanticsNodes().size - 1].performClickAndSettle()
         val moved = names[firstPage.size - 1]
+        select(moved)
+        control("Down").performClickAndSettle()
         host.await { favorites.first()[firstPage.size] == key(moved) }
         host.awaitUi { host.position().first == 1 && host.exists(last) }
         compose.onNodeWithText(last).assertIsDisplayed()
+        assertSelected(moved, true)
         assertFalse(host.exists(firstPage.first()))
         assertNoPagingText()
     }
