@@ -1,0 +1,393 @@
+package com.elvisgastelum.einklauncher.ui.lan
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.lifecycle.Lifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.lan.LanFailure
+import com.elvisgastelum.einklauncher.lan.LanServerState
+import com.elvisgastelum.einklauncher.lan.WifiState
+import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
+import com.elvisgastelum.einklauncher.ui.gestures.LocalLauncherGestureActions
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class LanSharingRouteTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val fake = FakeLanSharing()
+    private var backCalls = 0
+    private var leftToRight = 0
+    private var rightToLeft = 0
+    private var view: android.view.View? = null
+    private var shown by mutableStateOf(true)
+
+    @After
+    fun tearDown() = fake.close()
+
+    private fun show() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalLanSharing provides fake.deps,
+                LocalLauncherGestureActions provides LauncherGestureActions(
+                    onSwipeLeftToRight = { leftToRight++ },
+                    onSwipeRightToLeft = { rightToLeft++ },
+                ),
+            ) {
+                EInkTheme {
+                    view = LocalView.current
+                    if (shown) LanSharingRoute(onBack = { backCalls++ })
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertShown(vararg texts: String) = texts.forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
+
+    private fun assertNotShown(text: String) = assertFalse("\"$text\" is shown", exists(text))
+
+    /** The text drawn inside the node tagged [tag] (its Text child; the tagged box itself carries none). */
+    private fun textUnder(tag: String): List<String> = compose.onAllNodes(hasAnyAncestor(hasTestTag(tag)))
+        .fetchSemanticsNodes()
+        .filter { SemanticsProperties.Text in it.config }
+        .flatMap { it.config[SemanticsProperties.Text] }
+        .map { it.text }
+
+    private fun tap(label: String) {
+        compose.onNode(hasText(label) and hasClickAction()).performClick()
+        compose.waitForIdle()
+    }
+
+    private val keepScreenOn get() = view!!.keepScreenOn
+
+    private fun moveTo(state: Lifecycle.State) {
+        compose.activityRule.scenario.moveToState(state)
+        compose.waitForIdle()
+    }
+
+    private fun startSharing() {
+        show()
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+    }
+
+    private fun swipeSideways(leftToRight: Boolean) {
+        compose.onNodeWithTag(LAN_SHARING_TAG).performTouchInput {
+            val y = height / 2f
+            val from = if (leftToRight) width * 0.2f else width * 0.8f
+            val to = if (leftToRight) width * 0.8f else width * 0.2f
+            swipe(Offset(from, y), Offset(to, y), durationMillis = 200)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun needsAccessScreenShowsItsTextAndStartsNothing() {
+        fake.access = false
+        show()
+        assertShown(
+            "LAN sharing",
+            "Back",
+            "To show your files to a computer, the launcher needs All files access.",
+            "Android opens a page with one switch. Turn it on, then come back.",
+            "Allow access",
+        )
+        assertNotShown("This phone has no All files access page to open.")
+        assertEquals(0, fake.server.starts)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun allowAccessOpensTheAccessPageOnce() {
+        fake.access = false
+        show()
+        tap("Allow access")
+        assertEquals(1, fake.accessPagesOpened)
+        assertNotShown("This phone has no All files access page to open.")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun allowAccessShowsALineWhenThePageIsUnavailable() {
+        fake.access = false
+        fake.accessPageAvailable = false
+        show()
+        tap("Allow access")
+        assertEquals(1, fake.accessPagesOpened)
+        assertShown("This phone has no All files access page to open.")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun turningAccessOnInAndroidAndComingBackShowsReady() {
+        fake.access = false
+        show()
+        fake.access = true
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Start sharing")
+        assertNotShown("Allow access")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun readyScreenShowsTheWifiNameAndHasNotStarted() {
+        show()
+        assertShown(
+            "Share this phone's storage with a computer on the same Wi-Fi.",
+            "WI-FI",
+            "Home-5G",
+            "Nothing listens on the network until you tap Start sharing.",
+            "Start sharing",
+        )
+        assertEquals(0, fake.server.starts)
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun readyScreenShowsConnectedWhenTheWifiNameIsHidden() {
+        fake.wifi.flow.value = WifiState(null, setOf(FakeLanServer.HOST))
+        show()
+        assertShown("WI-FI", "Connected", "Start sharing")
+        assertNotShown("Home-5G")
+    }
+
+    @Test
+    fun startSharingShowsTheAddressAndPinAndKeepsTheScreenOn() {
+        startSharing()
+        assertShown(
+            "ON YOUR COMPUTER, OPEN",
+            "The screen stays on while sharing. Leaving this screen stops sharing.",
+            "Stop sharing",
+        )
+        compose.onNodeWithTag(LAN_ADDRESS_TAG).assertIsDisplayed()
+        assertEquals(
+            listOf("http://192.168.1.5:8080"),
+            textUnder(LAN_ADDRESS_TAG),
+        )
+        val pin = compose.onNodeWithTag(LAN_PIN_TAG).fetchSemanticsNode().config
+        assertEquals(listOf("482 913"), textUnder(LAN_PIN_TAG))
+        assertEquals(listOf("PIN 4 8 2 9 1 3"), pin[SemanticsProperties.ContentDescription])
+        assertNotShown("Start sharing")
+        assertEquals(1, fake.server.starts)
+        assertTrue(fake.server.isRunning)
+        assertTrue(keepScreenOn)
+    }
+
+    @Test
+    fun port80ShowsTheAddressWithoutAPort() {
+        fake.server.nextStart = { FakeLanServer.running(port = 80) }
+        startSharing()
+        assertEquals(
+            listOf("http://192.168.1.5"),
+            textUnder(LAN_ADDRESS_TAG),
+        )
+    }
+
+    @Test
+    fun stopSharingReturnsToReadyAndReleasesTheScreen() {
+        startSharing()
+        fake.settle()
+        tap("Stop sharing")
+        assertShown("Start sharing", "Home-5G")
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
+        assertFalse(keepScreenOn)
+        assertNotShown("Sharing stopped when the launcher left this screen.")
+    }
+
+    @Test
+    fun aDoubleTapDoesNotStopSharingRightAfterItStarted() {
+        startSharing()
+        tap("Stop sharing")
+        assertShown("Stop sharing")
+        assertTrue(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
+        assertEquals(0, fake.server.stops)
+        assertTrue(keepScreenOn)
+    }
+
+    @Test
+    fun backActionCallsOnBack() {
+        show()
+        tap("Back")
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun systemBackCallsOnBack() {
+        show()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun leavingTheScreenStopsSharing() {
+        startSharing()
+        shown = false
+        compose.waitForIdle()
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun theLauncherGoingToTheBackgroundStopsSharingAndDoesNotRestartIt() {
+        startSharing()
+        moveTo(Lifecycle.State.CREATED)
+        assertFalse(fake.server.isRunning)
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Start sharing", "Sharing stopped when the launcher left this screen.")
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun aSidewaysSwipeLeftToRightStopsSharingAndRunsItsSavedAction() {
+        startSharing()
+        swipeSideways(leftToRight = true)
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, leftToRight)
+        assertEquals(0, rightToLeft)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun aSidewaysSwipeRightToLeftStopsSharingAndRunsItsSavedAction() {
+        startSharing()
+        swipeSideways(leftToRight = false)
+        assertFalse(fake.server.isRunning)
+        assertEquals(0, leftToRight)
+        assertEquals(1, rightToLeft)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun wifiLostWhileSharingShowsNoWifiAndStops() {
+        startSharing()
+        fake.wifi.flow.value = null
+        compose.waitForIdle()
+        assertShown(
+            "Connect to Wi-Fi to share. Mobile data is never used.",
+            "Sharing stopped because the phone left Wi-Fi.",
+            "Open Wi-Fi settings",
+        )
+        assertNotShown("Stop sharing")
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun openWifiSettingsOpensThePageOnce() {
+        fake.wifi.flow.value = null
+        show()
+        assertShown("Open Wi-Fi settings")
+        tap("Open Wi-Fi settings")
+        assertEquals(1, fake.wifiPagesOpened)
+        assertNotShown("This phone has no Wi-Fi settings page to open.")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun openWifiSettingsShowsALineWhenThePageIsUnavailable() {
+        fake.wifi.flow.value = null
+        fake.wifiPageAvailable = false
+        show()
+        tap("Open Wi-Fi settings")
+        assertEquals(1, fake.wifiPagesOpened)
+        assertShown("This phone has no Wi-Fi settings page to open.")
+    }
+
+    @Test
+    fun wifiChangedWhileSharingShowsReadyWithTheReasonAndStops() {
+        startSharing()
+        fake.wifi.flow.value = WifiState("Office", setOf("10.0.0.2"))
+        compose.waitForIdle()
+        assertShown(
+            "Sharing stopped because the phone moved to another Wi-Fi network.",
+            "Office",
+            "Start sharing",
+        )
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun aNewPinFromTheServerIsShown() {
+        startSharing()
+        fake.server.state.value = FakeLanServer.running(pin = "105726")
+        compose.waitForIdle()
+        assertEquals(
+            listOf("105 726"),
+            textUnder(LAN_PIN_TAG),
+        )
+        assertEquals(
+            listOf("PIN 1 0 5 7 2 6"),
+            compose.onNodeWithTag(LAN_PIN_TAG).fetchSemanticsNode().config[SemanticsProperties.ContentDescription],
+        )
+        assertTrue(fake.server.isRunning)
+    }
+
+    @Test
+    fun noFreePortShowsReadyWithTheReason() {
+        fake.server.nextStart = { LanServerState.Stopped(LanFailure.PortUnavailable) }
+        show()
+        tap("Start sharing")
+        assertShown("Sharing could not start because no port was free. Try again.", "Start sharing")
+        assertEquals(1, fake.server.starts)
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun accessTurnedOffWhileSharingShowsNeedsAccessAndStops() {
+        startSharing()
+        fake.access = false
+        moveTo(Lifecycle.State.STARTED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Allow access")
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun startingAfterAccessWasTurnedOffStartsNothingAndShowsNeedsAccess() {
+        show()
+        fake.access = false
+        tap("Start sharing")
+        assertShown("Allow access")
+        assertEquals(0, fake.server.starts)
+        assertFalse(fake.server.isRunning)
+    }
+}

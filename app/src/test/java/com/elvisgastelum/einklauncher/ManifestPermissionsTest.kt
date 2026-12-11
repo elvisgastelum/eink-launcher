@@ -43,11 +43,27 @@ class ManifestPermissionsTest {
         assertTrue(requested.contains("android.permission.ACCESS_NETWORK_STATE"))
     }
 
+    /**
+     * LAN sharing (MVP-79) shares all of shared storage, read and write, as the owner chose, so it needs All files
+     * access. The owner turns it on from the LAN sharing screen; this deliberately replaces the old "no All files
+     * access" check.
+     */
     @Test
-    fun doesNotRequestQueryAllPackagesOrAllFilesAccess() {
+    fun requestsAllFilesAccessForLanSharing() {
+        assertTrue(requestedPermissions().contains("android.permission.MANAGE_EXTERNAL_STORAGE"))
+    }
+
+    @Test
+    fun doesNotRequestQueryAllPackages() {
+        assertFalse(requestedPermissions().contains("android.permission.QUERY_ALL_PACKAGES"))
+    }
+
+    /** Sharing never reads the Wi-Fi name through location access: the screen shows it only when Android gives it. */
+    @Test
+    fun doesNotRequestLocation() {
         val requested = requestedPermissions()
-        assertFalse(requested.contains("android.permission.QUERY_ALL_PACKAGES"))
-        assertFalse(requested.contains("android.permission.MANAGE_EXTERNAL_STORAGE"))
+        assertFalse(requested.contains("android.permission.ACCESS_FINE_LOCATION"))
+        assertFalse(requested.contains("android.permission.ACCESS_COARSE_LOCATION"))
     }
 
     @Test
@@ -103,6 +119,7 @@ class ManifestPermissionsTest {
             "android.permission.REQUEST_DELETE_PACKAGES",
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }

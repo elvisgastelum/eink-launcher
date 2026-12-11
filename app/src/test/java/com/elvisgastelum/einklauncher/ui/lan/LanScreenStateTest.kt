@@ -1,0 +1,73 @@
+package com.elvisgastelum.einklauncher.ui.lan
+
+import com.elvisgastelum.einklauncher.lan.LanServerState
+import com.elvisgastelum.einklauncher.lan.LanStopReason
+import com.elvisgastelum.einklauncher.lan.WifiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LanScreenStateTest {
+    private val wifi = WifiState("Home-5G", setOf(FakeLanServer.HOST))
+    private val stopped = LanServerState.Stopped()
+    private val running = FakeLanServer.running()
+
+    @Test
+    fun withoutAccessTheScreenNeedsAccessEvenWhileRunning() {
+        assertEquals(LanScreenState.NeedsAccess, lanScreenState(false, wifi, running, null, false))
+        assertEquals(LanScreenState.NeedsAccess, lanScreenState(false, null, stopped, null, false))
+    }
+
+    @Test
+    fun aRunningServerIsSharingWithItsAddressPinAndBusy() {
+        assertEquals(
+            LanScreenState.Sharing(running.address, running.pin, busy = true),
+            lanScreenState(true, wifi, running, null, true),
+        )
+        assertEquals(
+            LanScreenState.Sharing(running.address, running.pin, busy = false),
+            lanScreenState(true, null, running, LanStopReason.WifiLost, false),
+        )
+    }
+
+    @Test
+    fun withoutWifiTheScreenIsNoWifiCarryingTheReason() {
+        assertEquals(
+            LanScreenState.NoWifi(LanStopReason.WifiLost),
+            lanScreenState(true, null, stopped, LanStopReason.WifiLost, false),
+        )
+        assertEquals(LanScreenState.NoWifi(null), lanScreenState(true, null, stopped, null, true))
+    }
+
+    @Test
+    fun otherwiseTheScreenIsReadyCarryingNameReasonAndBusy() {
+        assertEquals(
+            LanScreenState.Ready("Home-5G", LanStopReason.LeftScreen, busy = true),
+            lanScreenState(true, wifi, stopped, LanStopReason.LeftScreen, true),
+        )
+        assertEquals(
+            LanScreenState.Ready(null, null, busy = false),
+            lanScreenState(true, WifiState(null, setOf("10.0.0.2")), stopped, null, false),
+        )
+    }
+
+    @Test
+    fun pinIsGroupedInThreesWithANoBreakSpace() {
+        assertEquals("482 913", groupedPin("482913"))
+    }
+
+    @Test
+    fun aPinOfAnotherLengthIsLeftAlone() {
+        assertEquals("1234", groupedPin("1234"))
+    }
+
+    @Test
+    fun pinIsSpokenOneDigitAtATime() {
+        assertEquals("PIN 4 8 2 9 1 3", spokenPin("482913"))
+    }
+
+    @Test
+    fun everyStopReasonHasAMessage() {
+        LanStopReason.entries.forEach { assertTrue("$it", it.message().isNotBlank()) }
+    }
+}
