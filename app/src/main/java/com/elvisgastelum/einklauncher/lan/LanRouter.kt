@@ -21,6 +21,8 @@ import java.security.SecureRandom
  *
  * Routes that change files (new folder, rename, move, delete and upload, in [LanFileActions]) go through
  * [writeAction], which requires POST and the same origin. Their dialogs are GET pages that change nothing.
+ * So does `/selection`, the selection bar's POST, which sends a .zip or opens the Move or Delete dialog for
+ * the ticked items.
  */
 class LanRouter(
     private val storage: SharedStorage,
@@ -30,7 +32,7 @@ class LanRouter(
     private val isAllowedHost: (String) -> Boolean,
 ) {
     private val notices = LanNotices(random)
-    private val actions = LanFileActions(storage, pages, notices)
+    private val actions = LanFileActions(storage, pages, notices, LanSelections(random))
 
     /**
      * Answers [request]. [keepAlive] tells the server the request is still being worked on, so a long job
@@ -83,16 +85,17 @@ class LanRouter(
             "/download" -> if (isGet) download(request, keepAlive) else getOnly()
             "/new-folder" -> if (isGet) actions.newFolderPage(request) else writeAction(request) { actions.createFolder(request) }
             "/rename" -> if (isGet) actions.renamePage(request) else writeAction(request) { actions.rename(request) }
-            "/move" -> if (isGet) actions.movePage(request) else writeAction(request) { actions.move(request) }
+            "/move" -> if (isGet) actions.movePage(request, keepAlive) else writeAction(request) { actions.move(request, keepAlive) }
             "/delete" -> if (isGet) actions.deletePage(request, keepAlive) else writeAction(request) { actions.delete(request, keepAlive) }
             "/upload" -> writeAction(request) { actions.upload(request, keepAlive) }
+            "/selection" -> writeAction(request) { actions.selection(request, keepAlive) }
             else -> message(404, "Page not found.", emptyList())
         }
     }
 
     /**
      * Runs [action] only for a same-origin POST. Every route that changes something goes through here:
-     * sign-in, upload, new folder, rename, move and delete.
+     * sign-in, upload, new folder, rename, move and delete, and the selection bar's POST.
      */
     private inline fun writeAction(request: HttpRequest, action: () -> HttpResponse): HttpResponse = when {
         request.method != "POST" -> HttpResponse.text(405, "Method not allowed.", "Allow" to "POST")
@@ -160,6 +163,8 @@ class LanRouter(
                         storage.list(resolved.file),
                         freeBytes = actions.freeBytes(resolved.file),
                         notice = notices.take(request.cookieValues(NOTICE_COOKIE)),
+                        // `sel`: a selection's Cancel comes back with the same items ticked.
+                        selected = actions.selectedIn(resolved.segments, request.query["sel"]),
                     ),
                 )
                 // A file's address opens the folder it is in.
@@ -252,7 +257,7 @@ class LanRouter(
 
         /** GET pages that only show a dialog; after sign-in the browser returns to them. */
         private val DIALOG_ROUTES = setOf("/new-folder", "/rename", "/move", "/delete")
-        private val WRITE_ROUTES = DIALOG_ROUTES + "/upload"
+        private val WRITE_ROUTES = DIALOG_ROUTES + "/upload" + "/selection"
         private const val CLEAR_NOTICE = "$NOTICE_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
         private const val NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"
         private const val TOO_MANY_WRONG_PINS = "Too many wrong PINs. Sharing stopped on the phone after " +
@@ -308,7 +313,7 @@ class LanRouter(
         }
 
         /** An ASCII fallback name plus the exact UTF-8 name, so no file name can break the header. */
-        private fun contentDisposition(name: String): String {
+        internal fun contentDisposition(name: String): String {
             val fallback = name.map { c -> if (c.code in 0x20..0x7E && c != '"' && c != '\\') c else '_' }.joinToString("")
             return "attachment; filename=\"$fallback\"; filename*=UTF-8''${UrlCoding.encode(name, keepSlash = false)}"
         }

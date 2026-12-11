@@ -24,16 +24,18 @@ sealed interface Dialog {
     data class Rename(val item: String, val name: String = item, override val error: String? = null) : Dialog
 
     /**
-     * Move [item], a name in the folder the page shows, into the folder [browse] (names from the root).
+     * Move [items], names in the folder the page shows, into the folder [browse] (names from the root).
      * [folders] are the folders in [browse], or null when Android does not let the app read it. [blocked]
-     * says why "Move here" is off in this folder, if it is.
+     * says why "Move here" is off in this folder, if it is. [selection] is the id of a kept selection the
+     * items come from, which the dialog's links and Cancel carry; null for one item from its row menu.
      */
     data class Move(
-        val item: String,
+        val items: List<String>,
         val browse: List<String>,
         val folders: List<MoveFolder>?,
         val blocked: String? = null,
         override val error: String? = null,
+        val selection: String? = null,
     ) : Dialog
 
     /** A folder to browse into while moving; [enterable] is false for the item itself. */
@@ -42,6 +44,7 @@ sealed interface Dialog {
     /**
      * Delete [items], names in the folder. [message] says what goes, such as "Calibre and the 52 files
      * inside it will be deleted from the phone."; [files] is the count the delete is confirmed for.
+     * [selection] is the id of a kept selection the items come from, for Cancel.
      */
     data class Delete(
         val items: List<String>,
@@ -49,6 +52,7 @@ sealed interface Dialog {
         val files: Int,
         val title: String? = null,
         override val error: String? = null,
+        val selection: String? = null,
     ) : Dialog
 }
 
@@ -61,7 +65,11 @@ sealed interface Dialog {
  * Every name from the phone goes through [escape], and every path in a link through the `…Href` helpers.
  * Dialogs are their own GET pages (`/new-folder`, `/rename`, `/move`, `/delete`) that show the folder
  * dimmed and inert behind a form; the form POSTs to the same address with `?path=` naming the folder.
- * MVP-78 adds a checkbox column in [row] and a selection bar.
+ *
+ * Each row has a checkbox in the `selection` form (screen 27a). Ticking one swaps the toolbar for the
+ * selection bar, whose Download .zip, Move and Delete buttons POST the ticked names to `/selection`; CSS
+ * does the swap even without the files script, which adds the count, the header's select-all box and Clear
+ * without a reload.
  *
  * [clock] gives the phone's time zone and the current year for file dates.
  */
@@ -103,7 +111,8 @@ $message
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
      * order, or null when Android does not let the app read it. [freeBytes] is how much an upload may
      * hold, for the page's own check before sending; [notice] is shown once at the top; [dialog], when set,
-     * is drawn over the list, which is then dimmed and inert.
+     * is drawn over the list, which is then dimmed and inert. [selected] are names shown ticked, such as a
+     * selection behind its dialog or after its Cancel.
      */
     fun filesPage(
         segments: List<String>,
@@ -111,23 +120,33 @@ $message
         freeBytes: Long? = null,
         notice: Notice? = null,
         dialog: Dialog? = null,
+        selected: Collection<String> = emptyList(),
     ): String {
+        val folderName = escape(segments.lastOrNull() ?: ROOT_NAME)
+        val selectable = entries.orEmpty().filter { SharedStorage.isValidRelativePath(it.name) }
+        val chosen = selected.toSet()
+        val ticked = selectable.count { it.name in chosen }
         val content = when {
             entries == null -> """<p class="empty">Android doesn't let apps read this folder.</p>"""
             entries.isEmpty() -> """<p class="empty">This folder is empty.</p>"""
-            else -> entries.joinToString("\n", prefix = "<table class=\"files\">\n", postfix = "\n</table>") {
-                row(segments, it)
-            }
+            else -> """<form id="selection" method="post" action="${escape(actionHref("/selection", segments))}"></form>""" +
+                "\n<table class=\"files\">\n<thead><tr><th class=\"c\">" +
+                """<input class="cb" type="checkbox" id="select-all" aria-label="Select everything in $folderName" hidden>""" +
+                """</th><th colspan="4"><span class="vh">Name, size, date and actions</span></th></tr></thead>""" +
+                entries.joinToString("\n", prefix = "\n<tbody>\n", postfix = "\n</tbody>\n</table>") { row(segments, it, it.name in chosen) }
         }
-        val folderName = escape(segments.lastOrNull() ?: ROOT_NAME)
-        val main = if (dialog != null) """<main class="files-page dim" id="files" inert>""" else """<main class="files-page" id="files">"""
+        // On a live page the ticked boxes themselves bring up the bar (CSS `:has()`, and the script), so it goes
+        // away once they are unticked; only a page behind a dialog is marked by the server.
+        val classes = listOfNotNull("files-page", if (dialog != null) "dim" else null, if (dialog != null && ticked > 0) "selecting" else null)
+        val inert = if (dialog != null) " inert" else ""
+        val bar = if (selectable.isEmpty()) "" else selectionBar(segments, ticked)
         return layout(
             pageTitle = "$folderName · ${escape(title)}",
             body = """
-$main
+<main class="${classes.joinToString(" ")}" id="files"$inert>
 <header class="bar">
 <nav class="trail" aria-label="Folder">${trail(segments) { folderHref(it) }}</nav>
-<div class="tools">${toolbar(segments, freeBytes)}</div>
+<div class="tools">${toolbar(segments, freeBytes)}</div>$bar
 </header>
 <p class="msg" id="upload-msg" role="status" hidden></p>
 ${notice?.let(::noticeBlock).orEmpty()}
@@ -190,6 +209,22 @@ $link
             """<noscript><button class="btn plain" type="submit">Send</button></noscript></form>"""
     }
 
+    /**
+     * Screen 27a: "N selected", then Download .zip, Move and Delete, which send the `selection` form, and
+     * Clear, a plain link back to the folder that the files script turns into unticking in place. With
+     * nothing ticked yet the count says only "Selected" until the script fills in the number.
+     */
+    private fun selectionBar(segments: List<String>, ticked: Int): String {
+        val button = { action: String, label: String ->
+            """<button class="btn" type="submit" form="selection" name="do" value="$action">$label</button>"""
+        }
+        return """
+<div class="selbar" id="selbar" role="group" aria-label="Selected items">""" +
+            """<span id="sel-count" aria-live="polite">${if (ticked > 0) "$ticked selected" else "Selected"}</span>""" +
+            button("zip", "Download .zip") + button("move", "Move") + button("delete", "Delete") +
+            """<a class="btn" id="sel-clear" href="${escape(folderHref(segments))}">Clear</a></div>"""
+    }
+
     private fun noticeBlock(notice: Notice): String {
         val details = if (notice.details.isEmpty()) {
             ""
@@ -199,11 +234,18 @@ $link
         return """<div class="notice" role="status"><p>${escape(notice.text)}</p>$details</div>"""
     }
 
-    private fun row(segments: List<String>, entry: StorageEntry): String {
+    /** One entry; [checked] ticks its box. */
+    private fun row(segments: List<String>, entry: StorageEntry, checked: Boolean): String {
         val path = segments + entry.name
         val name = escape(entry.name)
         // A name the path check refuses (a backslash or a control character) is shown but not linked.
         val reachable = SharedStorage.isValidRelativePath(entry.name)
+        val box = if (reachable) {
+            val tick = if (checked) " checked" else ""
+            """<input class="cb" type="checkbox" form="selection" name="item" value="$name" aria-label="Select $name"$tick>"""
+        } else {
+            ""
+        }
         val nameCell = when {
             !entry.isFolder -> name
             reachable -> """<a href="${escape(folderHref(path))}"><span class="ico" aria-hidden="true">📁</span>$name</a>"""
@@ -211,7 +253,7 @@ $link
         }
         val size = if (entry.isFolder) "—" else formatSize(entry.size)
         val actions = if (reachable) rowActions(segments, entry) else ""
-        return "<tr><td class=\"n\">$nameCell</td><td class=\"s\">$size</td>" +
+        return "<tr><td class=\"c\">$box</td><td class=\"n\">$nameCell</td><td class=\"s\">$size</td>" +
             "<td class=\"d\">${formatDate(entry.modifiedMillis)}</td><td class=\"a\">$actions</td></tr>"
     }
 
@@ -234,7 +276,13 @@ $link
     }
 
     private fun dialogBlock(segments: List<String>, dialog: Dialog): String {
-        val cancel = escape(folderHref(segments))
+        // Cancel goes back to the folder; for a selection, with the same items still ticked.
+        val selection = when (dialog) {
+            is Dialog.Move -> dialog.selection
+            is Dialog.Delete -> dialog.selection
+            else -> null
+        }
+        val cancel = escape(folderHref(segments, selection))
         val error = dialog.error?.let { """<p class="msg" id="dialog-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
         val actions = { label: String, busy: String, enabled: Boolean, focusCancel: Boolean, describedBy: String? ->
             val autofocus = if (focusCancel) " autofocus" else ""
@@ -255,7 +303,7 @@ $link
                 """<form method="post" action="${escape(actionHref("/rename", segments))}" data-once>""" +
                 hidden("item", dialog.item) + nameField(dialog.name, dialog.error, selectBase = true) + error +
                 actions("Rename", "Renaming…", true, false, null) + "</form>"
-            is Dialog.Move -> "Move ${dialog.item}" to moveBody(
+            is Dialog.Move -> moveTitle(dialog.items) to moveBody(
                 segments,
                 dialog,
                 error,
@@ -265,6 +313,7 @@ $link
                 """<p class="sub" id="dialog-message">${escape(dialog.message)} This cannot be undone.</p>$error""" +
                 """<form method="post" action="${escape(actionHref("/delete", segments))}" data-once>""" +
                 dialog.items.joinToString("") { hidden("item", it) } + hidden("files", dialog.files.toString()) +
+                dialog.selection?.let { hidden("sel", it) }.orEmpty() +
                 actions("Delete", "Deleting…", true, true, null) + "</form>"
         }
         val message = if (dialog is Dialog.Move) "move-where" else "dialog-message"
@@ -282,7 +331,7 @@ $link
             else -> dialog.folders.joinToString("", prefix = "<ul class=\"folders\">", postfix = "</ul>") { folder ->
                 val label = """<span class="ico" aria-hidden="true">📁</span>${escape(folder.name)}"""
                 if (folder.enterable) {
-                    """<li><a href="${escape(moveHref(dialog.browse + folder.name, segments, dialog.item))}">$label</a></li>"""
+                    """<li><a href="${escape(moveLink(dialog.browse + folder.name, segments, dialog))}">$label</a></li>"""
                 } else {
                     """<li><span class="off">$label</span></li>"""
                 }
@@ -290,10 +339,14 @@ $link
         }
         val blocked = dialog.blocked?.let { """<p class="hint" id="move-hint">${escape(it)}</p>""" }.orEmpty()
         return """<nav class="trail small" id="move-where" aria-label="Folder to move to">""" +
-            trail(dialog.browse) { moveHref(it, segments, dialog.item) } + "</nav>" + error + folders +
+            trail(dialog.browse) { moveLink(it, segments, dialog) } + "</nav>" + error + folders +
             """<form method="post" action="${escape(actionHref("/move", segments))}" data-once>""" +
-            hidden("item", dialog.item) + hidden("to", dialog.browse.joinToString("/")) + blocked + actions + "</form>"
+            dialog.items.joinToString("") { hidden("item", it) } + hidden("to", dialog.browse.joinToString("/")) + blocked + actions + "</form>"
     }
+
+    /** The Move dialog browsing [browse]: for its selection when it has one, else for its one item. */
+    private fun moveLink(browse: List<String>, from: List<String>, dialog: Dialog.Move): String =
+        dialog.selection?.let { moveSelectionHref(browse, from, it) } ?: moveHref(browse, from, dialog.items.single())
 
     private fun nameField(value: String, error: String?, selectBase: Boolean): String {
         val invalid = if (error != null) """ aria-invalid="true" aria-describedby="dialog-msg"""" else ""
@@ -304,6 +357,8 @@ $link
     }
 
     private fun hidden(name: String, value: String) = """<input type="hidden" name="$name" value="${escape(value)}">"""
+
+    private fun moveTitle(items: List<String>): String = if (items.size == 1) "Move ${items.single()}" else "Move ${items.size} items"
 
     private fun deleteTitle(items: List<String>): String =
         if (items.size == 1) "Delete ${items.single()}?" else "Delete ${items.size} items?"
@@ -331,6 +386,12 @@ $link
         fun folderHref(segments: List<String>): String =
             if (segments.isEmpty()) "/" else "/?path=" + UrlCoding.encode(segments.joinToString("/"))
 
+        /** A folder with a kept [selection] shown ticked again, or just the folder when there is none. */
+        fun folderHref(segments: List<String>, selection: String?): String {
+            if (selection == null) return folderHref(segments)
+            return folderHref(segments) + (if (segments.isEmpty()) "?" else "&") + "sel=" + encodeName(selection)
+        }
+
         /** A file's download, or a folder's .zip. */
         fun downloadHref(segments: List<String>): String =
             "/download?path=" + UrlCoding.encode(segments.joinToString("/"))
@@ -351,6 +412,14 @@ $link
          */
         fun moveHref(browse: List<String>, from: List<String>, item: String): String =
             actionHref("/move", browse) + "&from=" + UrlCoding.encode(from.joinToString("/")) + "&item=" + encodeName(item)
+
+        /** The Move dialog browsing [browse] for the kept [selection] of items in the folder [from]. */
+        fun moveSelectionHref(browse: List<String>, from: List<String>, selection: String): String =
+            actionHref("/move", browse) + "&from=" + UrlCoding.encode(from.joinToString("/")) + "&sel=" + encodeName(selection)
+
+        /** The Delete dialog for the kept [selection] of items in [folder]. */
+        fun deleteSelectionHref(folder: List<String>, selection: String): String =
+            actionHref("/delete", folder) + "&sel=" + encodeName(selection)
 
         private fun encodeName(name: String) = UrlCoding.encode(name, keepSlash = false)
 

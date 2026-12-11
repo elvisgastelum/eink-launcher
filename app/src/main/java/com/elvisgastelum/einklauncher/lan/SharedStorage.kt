@@ -369,60 +369,74 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
      * `<name>/…`; links, files Android does not let us read and names the path check refuses are left out.
      * [onProgress] runs after each entry.
      */
-    fun writeZip(folder: File, out: OutputStream, name: String = folder.name, onProgress: () -> Unit = {}) {
-        val start = folder.toPath()
+    fun writeZip(folder: File, out: OutputStream, name: String = folder.name, onProgress: () -> Unit = {}) =
+        zipTo(out) { zip -> addToZip(zip, folder.toPath(), name, onProgress) }
+
+    /**
+     * Writes [items], entries of one folder, as one .zip to [out] the same way: a file is an entry named after
+     * it and a folder's entries go under its name. An item that is a link is left out, like a link inside a
+     * folder; the walk never follows one.
+     */
+    fun writeZip(items: List<StorageItem>, out: OutputStream, onProgress: () -> Unit = {}) =
+        zipTo(out) { zip -> items.forEach { addToZip(zip, it.file.toPath(), it.name, onProgress) } }
+
+    private inline fun zipTo(out: OutputStream, write: (ZipOutputStream) -> Unit) {
         // Closed even when the browser goes away, so its Deflater's native memory is freed at once. Closing
         // only flushes [out]: the connection stays the caller's.
         val sink = KeepOpenOutputStream(out)
         ZipOutputStream(sink).use { zip ->
             try {
                 zip.setLevel(Deflater.BEST_SPEED)
-
-                fun entryName(path: Path): String {
-                    val relative = start.relativize(path).toString().replace(File.separatorChar, '/')
-                    return if (relative.isEmpty()) name else "$name/$relative"
-                }
-
-                Files.walkFileTree(
-                    start,
-                    object : SimpleFileVisitor<Path>() {
-                        override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
-                            if (dir != start && !isValidRelativePath(dir.fileName.toString())) return FileVisitResult.SKIP_SUBTREE
-                            zip.putNextEntry(ZipEntry(entryName(dir) + "/").apply { lastModifiedTime = attrs.lastModifiedTime() })
-                            zip.closeEntry()
-                            onProgress()
-                            return FileVisitResult.CONTINUE
-                        }
-
-                        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                            if (!attrs.isRegularFile || !isValidRelativePath(file.fileName.toString())) return FileVisitResult.CONTINUE
-                            if (isUploadTemp(file.fileName.toString())) return FileVisitResult.CONTINUE
-                            val input = try {
-                                // Opened without following a link, in case the file was swapped for one since
-                                // the walk saw it. A swap of a folder above it is not caught; Android's shared
-                                // storage does not let apps make links.
-                                Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)
-                            } catch (e: IOException) {
-                                return FileVisitResult.CONTINUE
-                            }
-                            input.use {
-                                zip.putNextEntry(ZipEntry(entryName(file)).apply { lastModifiedTime = attrs.lastModifiedTime() })
-                                it.copyTo(zip, ZIP_BUFFER_BYTES)
-                                zip.closeEntry()
-                            }
-                            onProgress()
-                            return FileVisitResult.CONTINUE
-                        }
-
-                        override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
-                    },
-                )
+                write(zip)
                 zip.finish()
             } catch (e: Throwable) {
                 sink.discard = true
                 throw e
             }
         }
+    }
+
+    /** Adds [start], a file or a folder walked without following links, as entries named `<name>` and `<name>/…`. */
+    private fun addToZip(zip: ZipOutputStream, start: Path, name: String, onProgress: () -> Unit) {
+        fun entryName(path: Path): String {
+            val relative = start.relativize(path).toString().replace(File.separatorChar, '/')
+            return if (relative.isEmpty()) name else "$name/$relative"
+        }
+
+        Files.walkFileTree(
+            start,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (dir != start && !isValidRelativePath(dir.fileName.toString())) return FileVisitResult.SKIP_SUBTREE
+                    zip.putNextEntry(ZipEntry(entryName(dir) + "/").apply { lastModifiedTime = attrs.lastModifiedTime() })
+                    zip.closeEntry()
+                    onProgress()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (!attrs.isRegularFile || !isValidRelativePath(file.fileName.toString())) return FileVisitResult.CONTINUE
+                    if (isUploadTemp(file.fileName.toString())) return FileVisitResult.CONTINUE
+                    val input = try {
+                        // Opened without following a link, in case the file was swapped for one since the walk
+                        // saw it. A swap of a folder above it is not caught; Android's shared storage does not
+                        // let apps make links.
+                        Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)
+                    } catch (e: IOException) {
+                        return FileVisitResult.CONTINUE
+                    }
+                    input.use {
+                        zip.putNextEntry(ZipEntry(entryName(file)).apply { lastModifiedTime = attrs.lastModifiedTime() })
+                        it.copyTo(zip, ZIP_BUFFER_BYTES)
+                        zip.closeEntry()
+                    }
+                    onProgress()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+            },
+        )
     }
 
     /** The file system's identity of the entry itself, a link as a link, or null where it has none. */

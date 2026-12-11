@@ -7,7 +7,9 @@ package com.elvisgastelum.einklauncher.lan
 internal object LanAssets {
     /**
      * CSS appended after the base style of the files page: toolbar buttons, the notice, row menus, the
-     * dialogs drawn over a dimmed list, and the drop target. Black and white only, no radius, no shadow.
+     * checkboxes and selection bar, the dialogs drawn over a dimmed list, and the drop target. Black and
+     * white only, no radius, no shadow. A ticked box swaps the toolbar for the selection bar through `:has()`
+     * (no script needed) and through the `selecting` class the server and the script set.
      */
     const val FILES_STYLE = """
 .tools .btn{margin-top:0}
@@ -46,15 +48,33 @@ details.menu summary::-webkit-details-marker{display:none}
 .actions .btn{margin-top:0}
 .dialog .msg{margin:16px 0 0}
 .dialog .hint{margin:12px 0 0}
+.files th{padding:0 20px 0 0;text-align:left;font-weight:700}
+.files td.c,.files th.c{width:1%;padding-right:20px}
+input.cb{-webkit-appearance:none;appearance:none;width:28px;height:28px;margin:0;border:3px solid #000;border-radius:0;background:#fff;vertical-align:middle;cursor:pointer}
+input.cb:checked{background:#000}
+input.cb:indeterminate{background:linear-gradient(#000,#000) center/12px 4px no-repeat #fff}
+input.cb[hidden]{display:none}
+.selbar{display:none;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:0 44px;min-height:68px;padding:0 28px;background:#000;color:#fff;font-weight:700}
+.selbar .btn{min-height:48px;margin:0;padding:10px 0;background:none;color:#fff}
+#sel-clear{margin-left:auto}
+.selecting .tools{display:none}
+.selecting .selbar{display:flex}
+.files-page:has(.files input.cb[name=item]:checked) .tools{display:none}
+.files-page:has(.files input.cb[name=item]:checked) .selbar{display:flex}
+.dim .selbar{background:#b3b3b3}
+.dim .selbar .btn{display:none}
+.dim input.cb{border-color:#b3b3b3}
+.dim input.cb:checked{background:#b3b3b3}
 .drop{position:fixed;top:16px;right:16px;bottom:16px;left:16px;z-index:4;display:flex;align-items:center;justify-content:center;border:6px dashed #000;background:rgba(255,255,255,.92);padding:24px;font-size:40px;line-height:48px;font-weight:800;text-align:center}
 .drop[hidden]{display:none}
-@media (max-width:640px){.tools{flex-wrap:wrap}.dialog{top:24px;padding:24px 16px}.dialog h2{font-size:32px;line-height:40px}}
+@media (max-width:640px){.tools{flex-wrap:wrap}.selbar{gap:0 24px;padding:0 16px}.dialog{top:24px;padding:24px 16px}.dialog h2{font-size:32px;line-height:40px}}
 """
 
     /**
      * Sends picked or dropped files at once and only once, shows the free-space and folder messages
-     * before anything is sent, keeps the row menus and dialogs usable from the keyboard, and resets the
-     * page when it comes back from the back/forward cache.
+     * before anything is sent, keeps the row menus and dialogs usable from the keyboard, counts the ticked
+     * items for the selection bar, ticks or unticks them all, and resets the page when it comes back from the
+     * back/forward cache.
      */
     const val FILES_SCRIPT = """
 (function () {
@@ -364,6 +384,65 @@ details.menu summary::-webkit-details-marker{display:none}
     }
   });
 
+  // Selection (screen 27a): the bar says how many items are ticked, the header box ticks or unticks every
+  // row, and Clear unticks them in place. A page behind a dialog is inert and keeps what the server drew.
+  var page = document.getElementById("files");
+  var selectionForm = document.getElementById("selection");
+  var selectAll = document.getElementById("select-all");
+  var selCount = document.getElementById("sel-count");
+  var selClear = document.getElementById("sel-clear");
+  var selecting = !!page && !!selectionForm && !page.hasAttribute("inert");
+
+  function rowBoxes() {
+    return document.querySelectorAll("#files input.cb[name=item]");
+  }
+
+  function showSelection() {
+    var boxes = rowBoxes();
+    var ticked = 0;
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].checked) ticked++;
+    }
+    if (ticked > 0) {
+      page.classList.add("selecting");
+    } else {
+      page.classList.remove("selecting");
+    }
+    if (selCount) selCount.textContent = ticked + " selected";
+    if (selectAll) {
+      selectAll.checked = boxes.length > 0 && ticked === boxes.length;
+      selectAll.indeterminate = ticked > 0 && ticked < boxes.length;
+    }
+  }
+
+  function tickAll(ticked) {
+    var boxes = rowBoxes();
+    for (var i = 0; i < boxes.length; i++) boxes[i].checked = ticked;
+    showSelection();
+  }
+
+  if (selecting) {
+    if (selectAll) {
+      selectAll.hidden = false;
+      selectAll.addEventListener("change", function () {
+        tickAll(selectAll.checked);
+      });
+    }
+    page.addEventListener("change", function (event) {
+      var box = event.target;
+      if (box && box.name === "item" && box.classList && box.classList.contains("cb")) showSelection();
+    });
+    if (selClear) {
+      selClear.addEventListener("click", function (event) {
+        event.preventDefault();
+        tickAll(false);
+        // The bar and its Clear are gone now; keep focus in the list.
+        if (selectAll) selectAll.focus();
+      });
+    }
+    showSelection();
+  }
+
   // Rename: select the name without its extension so typing keeps ".epub".
   var base = document.querySelector("input[data-select-base]");
   if (base) {
@@ -390,6 +469,8 @@ details.menu summary::-webkit-details-marker{display:none}
     var note = document.getElementById("drop-refused");
     if (note) note.parentNode.removeChild(note);
     hideDrop();
+    // The browser may bring the boxes back ticked or not; count them again.
+    if (selecting) showSelection();
   });
 })();
 """
