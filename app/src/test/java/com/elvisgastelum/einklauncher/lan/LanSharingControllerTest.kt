@@ -47,6 +47,15 @@ class LanSharingControllerTest {
     }
 
     @Test
+    fun theSharingWatchNeverAsksForTheWifiName() {
+        controller.start()
+        worker.runAll()
+
+        assertTrue(wifi.asked.isNotEmpty())
+        assertTrue(wifi.asked.none { it })
+    }
+
+    @Test
     fun stopStopsTheServer() {
         controller.start()
         worker.runAll()
@@ -386,10 +395,15 @@ class LanSharingControllerTest {
     private class FakeWifi(initial: WifiState?) : WifiWatcher {
         val flow = MutableStateFlow(initial)
         var watchers = 0
+        val asked = mutableListOf<Boolean>()
 
         override fun current(): WifiState? = flow.value
 
-        override fun updates(): Flow<WifiState?> = flow.onStart { watchers++ }.onCompletion { watchers-- }
+        override fun updates(includeName: Boolean): Flow<WifiState?> =
+            flow.onStart {
+                watchers++
+                asked += includeName
+            }.onCompletion { watchers-- }
     }
 
     /** Runs queued tasks only when asked, in order, so each test decides exactly when the worker runs. */

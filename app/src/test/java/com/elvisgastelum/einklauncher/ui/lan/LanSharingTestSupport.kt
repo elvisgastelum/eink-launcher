@@ -55,22 +55,22 @@ internal class FakeLanServer : LanServerControl {
 }
 
 /**
- * Wi-Fi that the test sets through [flow]; null is no Wi-Fi. When [nameVisible] is set it follows Android's rule for the
- * name: a watch started while it returns false never sees the name, and [current] never has it. Null (the default)
- * shows the name everywhere.
+ * Wi-Fi that the test sets through [flow]; null is no Wi-Fi. A watch that did not ask for the name never gets it, as on
+ * Android; [watches] lists, in order, whether each watch asked. When [nameVisible] is set it follows Android's rule for
+ * the name: a watch started while it returns false never sees the name, and [current] never has it. Null (the default)
+ * shows the name to every watch that asked.
  */
 internal class FakeWifiWatcher(initial: WifiState?) : WifiWatcher {
     val flow = MutableStateFlow(initial)
     var nameVisible: (() -> Boolean)? = null
+    val watches = mutableListOf<Boolean>()
 
     override fun current(): WifiState? = if (nameVisible != null) flow.value?.copy(name = null) else flow.value
 
-    override fun updates(): Flow<WifiState?> {
-        if (nameVisible == null) return flow
-        return flow {
-            val hide = nameVisible?.invoke() == false
-            emitAll(if (hide) this@FakeWifiWatcher.flow.map { it?.copy(name = null) } else this@FakeWifiWatcher.flow)
-        }
+    override fun updates(includeName: Boolean): Flow<WifiState?> = flow {
+        watches += includeName
+        val hide = !includeName || nameVisible?.invoke() == false
+        emitAll(if (hide) this@FakeWifiWatcher.flow.map { it?.copy(name = null) } else this@FakeWifiWatcher.flow)
     }
 }
 

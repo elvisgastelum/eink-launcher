@@ -19,8 +19,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * The phone's Wi-Fi as LAN sharing sees it. [networks] maps each connected Wi-Fi network (by Android's network id) to
  * the IPv4 addresses the phone has on it; two overlap for a moment while the phone moves from one network to another,
  * and the new one may hand out the same address. [name] is the network's name when Android shares it: only to a watch
- * started while the launcher has precise location access, which the LAN sharing screen asks for only to show the name,
- * and only while location is on. [WifiWatcher.current] never has it.
+ * that asked for it and started while the launcher has precise location access, which the LAN sharing screen asks for
+ * only to show the name, and only while location is on. [WifiWatcher.current] never has it.
  */
 data class WifiState(val name: String?, val networks: Map<String, Set<String>>) {
     /** One Wi-Fi network with [addresses]. */
@@ -39,8 +39,12 @@ interface WifiWatcher {
     /** The Wi-Fi right now, read without waiting for a callback. */
     fun current(): WifiState?
 
-    /** The Wi-Fi now and after every change, for as long as it is collected. */
-    fun updates(): Flow<WifiState?>
+    /**
+     * The Wi-Fi now and after every change, for as long as it is collected. [includeName] asks Android for the
+     * network's name: only for a watch that shows it, since Android counts every report with the name as a location
+     * access.
+     */
+    fun updates(includeName: Boolean = false): Flow<WifiState?>
 }
 
 /**
@@ -116,7 +120,7 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
 
     override fun current(): WifiState? = WifiNetworks().apply(::seedEveryNetwork).state()
 
-    override fun updates(): Flow<WifiState?> = callbackFlow {
+    override fun updates(includeName: Boolean): Flow<WifiState?> = callbackFlow {
         val networks = WifiNetworks()
         val lock = Any()
         var seeded = false
@@ -130,8 +134,10 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
         }
         val request = sharableWifiRequest()
         // Without this flag Android leaves the Wi-Fi name out of every callback, even with location access. With it,
-        // Android adds the name only while the launcher has precise location access and location is on.
-        val callback = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+        // Android adds the name only while the launcher has precise location access and location is on, and counts
+        // each report as a location access, so only a watch that shows the name sets it.
+        val flags = if (includeName) FLAG_INCLUDE_LOCATION_INFO else 0
+        val callback = object : ConnectivityManager.NetworkCallback(flags) {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
                 update { capabilities(network, capabilities.isWifi(), capabilities.wifiName()) }
 
