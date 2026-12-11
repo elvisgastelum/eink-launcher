@@ -396,8 +396,11 @@ class LanFileServer(
         }
 
         private fun drop(connection: Connection) {
-            connections -= connection
-            closeQuietly(connection.socket)
+            try {
+                connections -= connection
+            } finally {
+                closeQuietly(connection.socket)
+            }
         }
 
         /**
@@ -420,22 +423,29 @@ class LanFileServer(
         /** Every step runs even if an earlier one throws, so one failure never leaves the port, a connection or the name held. */
         fun close() {
             active = false
-            quietly(auth::endAllSessions)
-            closeQuietly(serverSocket)
-            // Walked in place, not copied: connections close on their own threads meanwhile, and this set's iterator
-            // skips one that is gone, where toList() counts first and then fails to read the one it counted.
-            for (connection in connections) quietly { drop(connection) }
-            quietly(workers::shutdownNow)
-            quietly(watchdog::shutdownNow)
-            // After the page is gone: saying goodbye and waiting for the responder takes a moment. Its socket and lock
-            // are released on every path, even when it throws.
-            quietly(announcement::close)
-            // On Linux a listening socket stays open until the thread blocked in accept() wakes up, so wait
-            // for it: otherwise the port still answers after stop(), and an immediate start() finds it busy.
             try {
-                acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
+                quietly(auth::endAllSessions)
+                closeQuietly(serverSocket)
+                // Walked in place, not copied: connections close on their own threads meanwhile, and this set's iterator
+                // skips one that is gone, where toList() counts first and then fails to read the one it counted.
+                quietly { for (connection in connections) quietly { drop(connection) } }
+            } finally {
+                // Even after an Error above: once stop() clears the session nothing else can reach these.
+                try {
+                    quietly(workers::shutdownNow)
+                    quietly(watchdog::shutdownNow)
+                    // After the page is gone: saying goodbye and waiting for the responder takes a moment. Its socket and
+                    // lock are released on every path, even when it throws.
+                    quietly(announcement::close)
+                } finally {
+                    // On Linux a listening socket stays open until the thread blocked in accept() wakes up, so wait
+                    // for it: otherwise the port still answers after stop(), and an immediate start() finds it busy.
+                    try {
+                        acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
             }
         }
 

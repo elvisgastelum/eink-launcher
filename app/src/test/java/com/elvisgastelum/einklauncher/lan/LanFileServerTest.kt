@@ -10,6 +10,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -547,13 +548,16 @@ class LanFileServerTest {
         val browser = openRequest(port, "GET / HTTP/1.1\r\n")
         waitUntil { server.openConnections == 1 }
         // Between stop() counting the one connection and reading it, the browser closes it and the server drops it.
+        val raced = AtomicBoolean()
         whenStopReadsTheConnections(server) {
             browser.close()
             waitUntil { server.openConnections == 0 }
+            raced.set(true)
         }
 
         server.stop()
 
+        assertTrue("stop() never walked the swapped set", raced.get())
         assertEquals(LanServerState.Stopped(), server.state.value)
         assertThrows(ConnectException::class.java) { Socket(loopback, port).close() }
     }
@@ -569,10 +573,14 @@ class LanFileServerTest {
         server.start()
         val browser = openRequest(port, "GET / HTTP/1.1\r\n")
         waitUntil { server.openConnections == 1 }
+        val failedDrops = AtomicInteger()
         swapConnections(server) { open, stopping ->
             object : MutableSet<Any?> by open {
                 override fun remove(element: Any?): Boolean {
-                    if (Thread.currentThread() === stopping) throw IllegalStateException("The drop failed")
+                    if (Thread.currentThread() === stopping) {
+                        failedDrops.incrementAndGet()
+                        throw IllegalStateException("The drop failed")
+                    }
                     return open.remove(element)
                 }
             }
@@ -580,18 +588,27 @@ class LanFileServerTest {
 
         server.stop()
 
+        assertEquals("stop() never dropped through the swapped set", 1, failedDrops.get())
         assertEquals(LanServerState.Stopped(), server.state.value)
+        // The connection's socket is closed even though removing it from the set failed.
+        assertClosedByServer(browser)
         // Closing the announcement comes after the connections: it still said goodbye.
         assertEquals(1, goodbyes.get())
         assertThrows(ConnectException::class.java) { Socket(loopback, port).close() }
-        browser.close()
     }
 
     @Test
     fun stopEndsTheSessionEvenWhenClosingItFailsWithAnError() {
         val port = freePort()
-        val server = server(listOf(port))
+        val goodbyes = AtomicInteger()
+        val server = server(
+            listOf(port),
+            announcer = { _, _ -> LanAnnouncement(LanNameStatus.Announced) { goodbyes.incrementAndGet() } },
+        )
         server.start()
+        // One open connection, so stop() has to read the set (an empty one is never iterated).
+        val browser = openRequest(port, "GET / HTTP/1.1\r\n")
+        waitUntil { server.openConnections == 1 }
         swapConnections(server) { open, stopping ->
             object : MutableSet<Any?> by open {
                 override fun iterator(): MutableIterator<Any?> {
@@ -605,6 +622,10 @@ class LanFileServerTest {
 
         assertEquals(LanServerState.Stopped(), server.state.value)
         assertNull(server.boundAddress)
+        // The steps after the walk still ran: the name said goodbye and the port is closed.
+        assertEquals(1, goodbyes.get())
+        assertThrows(ConnectException::class.java) { Socket(loopback, port).close() }
+        browser.close()
     }
 
     private class CloseFailed : Error()
