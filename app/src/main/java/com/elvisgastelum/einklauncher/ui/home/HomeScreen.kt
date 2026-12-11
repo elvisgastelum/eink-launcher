@@ -137,10 +137,10 @@ fun HomeScreen(
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
     val footerGap = EInkTheme.spacing.S
-    // Favorites in their 32 Bold role with tight rows: about 10 per page at text size M on a 720 x 1440 screen.
+    // Favorites in their 32 Bold role, in 48 dp rows with no gap between them as design 01 draws them: 10 per page at
+    // text size M on the HiBreak S (720 x 1440 px at 276 dpi). Each one taps and long-presses only on its name.
     val rowStyle = EInkTheme.typography.favorites
     val rowPadding = EInkTheme.spacing.XS
-    val rowGap = EInkTheme.spacing.XS
     // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
 
@@ -166,7 +166,6 @@ fun HomeScreen(
                 val height = constraints.maxHeight
                 val loose = Constraints(maxWidth = width)
                 val spacerPx = headerGap.roundToPx()
-                val rowGapPx = rowGap.roundToPx()
 
                 val rowHeight = subcompose(ROW_PROBE_SLOT) {
                     Box(Modifier.clearAndSetSemantics {}) {
@@ -226,8 +225,7 @@ fun HomeScreen(
 
                 val available = (height - headerHeight - spacerPx - footerGapPx - footerHeight).coerceAtLeast(0)
                 val availableDp = available.toDp()
-                // n rows need n * rowHeight + (n - 1) * rowGap.
-                val rows = maxOf(Paging.rowsPerPage(available + rowGapPx, rowHeight + rowGapPx), 1)
+                val rows = maxOf(Paging.rowsPerPage(available, rowHeight), 1)
                 val count = favoritePageCount(favorites.size, rows)
                 if (pageCountState.intValue != count) {
                     pageCountState.intValue = count
@@ -246,7 +244,7 @@ fun HomeScreen(
                 val current = if (moving != null) movingIndex / rows else Paging.clampPage(page, count)
 
                 val rowsPlaceables = subcompose(ROWS_SLOT) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(rowGap)) {
+                    Column(Modifier.fillMaxWidth()) {
                         if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
                         favoritesOnPage(favorites, current, rows).forEach { app ->
                             if (moving != null && app.key == moving.key) {
@@ -268,6 +266,7 @@ fun HomeScreen(
                                     badgeDescription = badgeFor(app),
                                     textStyle = rowStyle,
                                     verticalPadding = rowPadding,
+                                    fillWidth = false,
                                 )
                             }
                         }
@@ -299,8 +298,9 @@ private fun MoveControls(move: FavoriteMove, canUp: Boolean, canDown: Boolean) {
 }
 
 /**
- * The favorite being moved: laid out as [LauncherAppRow] lays out a row (same height, so the rows per page hold), with
- * a heavy bar under its label in the row's bottom padding and `selected` for accessibility. A tap calls [onClick].
+ * The favorite being moved: laid out as [LauncherAppRow] lays out a home favorite (same height, so the rows per page
+ * hold, and a target only as wide as the label), with a heavy bar under its label in the row's bottom padding and
+ * `selected` for accessibility. A tap calls [onClick].
  */
 @Composable
 private fun MovingFavoriteRow(
@@ -314,40 +314,41 @@ private fun MovingFavoriteRow(
     val color = EInkTheme.colors.content
     val bar = EInkTheme.sizes.FocusBorder
     val centered = layout == AppRowLayout.CENTERED
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-            .noMotionClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                selected = true
-                if (badgeDescription != null) stateDescription = badgeDescription
-            }
-            .padding(vertical = verticalPadding),
-        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = textStyle,
-            color = color,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) },
-            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (badgeDescription != null) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
+        Row(
+            Modifier
+                .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+                .noMotionClickable(role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) {
+                    selected = true
+                    if (badgeDescription != null) stateDescription = badgeDescription
+                }
+                .padding(vertical = verticalPadding),
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "*",
+                text = label,
                 style = textStyle,
                 color = color,
                 modifier = Modifier
-                    .padding(start = EInkTheme.spacing.XS)
-                    .testTag(LAUNCHER_APP_ROW_BADGE_TAG)
-                    .clearAndSetSemantics {},
+                    .weight(1f, fill = false)
+                    .drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) },
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (badgeDescription != null) {
+                Text(
+                    text = "*",
+                    style = textStyle,
+                    color = color,
+                    modifier = Modifier
+                        .padding(start = EInkTheme.spacing.XS)
+                        .testTag(LAUNCHER_APP_ROW_BADGE_TAG)
+                        .clearAndSetSemantics {},
+                )
+            }
         }
     }
 }

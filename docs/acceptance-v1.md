@@ -115,11 +115,11 @@ Also, at "Text size: XL":
 | 4.2 | Leave home open while the battery level changes (charge or use the phone for a while). | The battery percent follows the level. | ☐ Pass ☐ Fail |
 | 4.3 | Settings > "Clock": set the format opposite to the phone's (12 h or 24 h), then "Automatic". | The home clock uses the chosen format, then the phone's format again. | ☐ Pass ☐ Fail |
 | 4.4 | Settings > "Date: Off", then "Date: On". | The date leaves the status line, then comes back. | ☐ Pass ☐ Fail |
-| 4.5 | Tap a favorite. | The app opens. | ☐ Pass ☐ Fail |
-| 4.6 | Long-press a favorite. | The app menu opens at the bottom over a dimmed home, with "Move" as its first item. | ☐ Pass ☐ Fail |
+| 4.5 | Tap a favorite's name, then tap beside it, with "Layout: Left" and with "Layout: Centered". | The name opens the app. A tap beside the name opens nothing: each favorite is only as wide as its name. | ☐ Pass ☐ Fail |
+| 4.6 | Long-press a favorite's name, then go back and long-press beside it. | On the name, the app menu opens at the bottom over a dimmed home, with "Move" as its first item. Beside the name, Settings opens, as on any empty space. | ☐ Pass ☐ Fail |
 | 4.7 | Long-press empty space, then go back; long-press the clock. | Both open Settings. | ☐ Pass ☐ Fail |
 | 4.8 | With no favorites, look at home. | "No favorites yet" and "Long-press an app in the list to add one.". | ☐ Pass ☐ Fail |
-| 4.9 | With "Layout: Left" and "Text size: M", look at the favorites. | Each favorite is its name only, with no monogram or circle. About 10 fit on one page. | ☐ Pass ☐ Fail |
+| 4.9 | With "Layout: Left" and "Text size: M", look at the favorites. | Each favorite is its name only, with no monogram or circle. On the HiBreak S, 10 fit on one page, with no gap between rows. | ☐ Pass ☐ Fail |
 | 4.10 | Tap the icon in the top-right corner of home (a folder with an arc; TalkBack says "LAN sharing"). | The "LAN sharing" screen opens. | ☐ Pass ☐ Fail |
 | 4.11 | Tap the icon in the bottom-right corner (a 3 × 3 grid of dots). | The all-apps list opens. | ☐ Pass ☐ Fail |
 | 4.12 | Start a swipe in the status bar, and another in the bottom gesture strip. | The launcher gets no home gesture from them: no page turn and no bound action. Home gestures start only inside the content area. | ☐ Pass ☐ Fail |

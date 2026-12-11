@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -48,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val LONG_NOTE = "A footer note that is far too long to fit on one line of a small screen at any text size"
 
@@ -70,6 +72,86 @@ class HomeScreenTest {
     @Before
     fun setUp() {
         compose.mainClock.autoAdvance = false
+    }
+
+    /*
+     * The HiBreak S is 720 x 1440 px at 276 dpi; the shell leaves 720 x 1325 px (417 x 768 dp) between the 60 px status
+     * bar and the 55 px gesture strip. There the device check found the first favorite at y 370 and the home button at
+     * y 1274, which left 890 px for favorites: 9 rows 90 px apart (48 dp rows with 4 dp gaps). The clock measures 10 px
+     * shorter here than on the phone, so these tests take 10 px off the safe area (762 dp) to leave favorites the same
+     * 890 px. Design 01 draws 10 rows 68 px apart on its 600 px sketch of the phone: 82 px, the 48 dp row with no gap.
+     */
+
+    @Test
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size M shows 10 favorites per page on the HiBreak in Left, as design 01 does`() {
+        show(favorites(24), layout = AppRowLayout.LEFT)
+        assertTenRowsAtTheDesignPitch()
+    }
+
+    @Test
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size M shows 10 favorites per page on the HiBreak in Centered, as design 01 does`() {
+        show(favorites(24), layout = AppRowLayout.CENTERED)
+        assertTenRowsAtTheDesignPitch()
+    }
+
+    private fun assertTenRowsAtTheDesignPitch() {
+        assertEquals(10, visibleLabels().size)
+        val tops = rowNodes().map { it.getUnclippedBoundsInRoot().top.value }
+        tops.zipWithNext().forEach { (a, b) -> assertEquals("rows are 48 dp apart", 48f, b - a, 0.5f / compose.density.density) }
+        checkPageLayout(TextSize.M)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a centred favorite is tapped and long-pressed only on its name`() {
+        show(favorites(3), layout = AppRowLayout.CENTERED)
+        val screen = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+        val row = compose.onNodeWithText("App 01").getUnclippedBoundsInRoot()
+        val label = compose.onNodeWithText("App 01", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("the target is as wide as the name", label.width.value, row.width.value, 0.5f)
+        assertEquals("and centred", ((screen.left + screen.right) / 2).value, ((row.left + row.right) / 2).value, 0.5f)
+        assertTrue("and still 48 dp tall", row.height.value >= 48f - 0.5f)
+
+        val beside = Offset(px((row.left - 24.dp).value), px(((row.top + row.bottom) / 2).value))
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { click(beside) }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { longClick(beside) }
+        settle()
+        assertTrue("a tap beside the name opens nothing", launched.isEmpty())
+        assertTrue("a long press beside the name opens no app menu", longPressed.isEmpty())
+
+        compose.onNodeWithText("App 01").performClick()
+        settle()
+        assertEquals(listOf("App 01"), launched.map { it.label })
+        compose.onNodeWithText("App 01").performTouchInput { longClick() }
+        settle()
+        assertEquals(listOf("App 01"), longPressed.map { it.label })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a left aligned favorite is tapped and long-pressed only on its name`() {
+        show(favorites(3), layout = AppRowLayout.LEFT)
+        val row = compose.onNodeWithText("App 02").getUnclippedBoundsInRoot()
+        val label = compose.onNodeWithText("App 02", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("the target is as wide as the name", label.width.value, row.width.value, 0.5f)
+        assertEquals("and starts at the margin", 16f, row.left.value, 0.5f)
+
+        val beside = Offset(px((row.right + 24.dp).value), px(((row.top + row.bottom) / 2).value))
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { click(beside) }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { longClick(beside) }
+        settle()
+        assertTrue("a tap beside the name opens nothing", launched.isEmpty())
+        assertTrue("a long press beside the name opens no app menu", longPressed.isEmpty())
+
+        compose.onNodeWithText("App 02").performClick()
+        settle()
+        assertEquals(listOf("App 02"), launched.map { it.label })
     }
 
     private fun settle() {
@@ -159,7 +241,7 @@ class HomeScreenTest {
         }
         val rowBoxes = boxes.filter { it.first == "row" }.map { it.second }
         rowBoxes.forEach { r ->
-            assertEquals("$size: row height $r", rowBoxes.first().height, r.height)
+            assertEquals("$size: row height $r", rowBoxes.first().height.value, r.height.value, 0.01f)
         }
         rowBoxes.lastOrNull()?.let { assertTrue("$size: last row $it inside root bottom ${root.bottom}", it.bottom <= root.bottom) }
         boxes.filter { it.first == "row" }.forEach { (_, r) ->
