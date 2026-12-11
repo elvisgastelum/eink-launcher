@@ -24,6 +24,9 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * Callers should pass a localized [dismissLabel] for the scrim's accessibility click action, and hide
  * the screen content beneath the overlay from accessibility (for example with
  * `Modifier.clearAndSetSemantics {}` on it) while the overlay is visible.
+ *
+ * The scrim is the solid background colour, hiding the screen beneath; with [dimmed] it is the background colour at
+ * the pop-up veil's 55 %, so the screen beneath shows through faded (as screen C shows).
  */
 @Composable
 fun Overlay(
@@ -31,6 +34,7 @@ fun Overlay(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     dismissLabel: String? = null,
+    dimmed: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!visible) return
@@ -40,7 +44,7 @@ fun Overlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(colors.background)
+                .background(if (dimmed) colors.background.copy(alpha = VEIL_ALPHA) else colors.background)
                 .noMotionClickable(onClickLabel = dismissLabel, onClick = onDismissRequest),
         )
         Column(
