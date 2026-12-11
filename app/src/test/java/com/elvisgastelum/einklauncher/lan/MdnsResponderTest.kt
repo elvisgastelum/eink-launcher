@@ -171,6 +171,32 @@ class MdnsResponderTest {
     }
 
     @Test
+    fun aLegacyQueryOfManyCopiesOfOneQuestionGetsOneQuestionBack() {
+        val resolver = InetSocketAddress(ipv4("192.168.1.20"), 53_412)
+        val packet = MdnsPacket(id = 7).apply { repeat(300) { question("hibreak.local", TYPE_A) } }.build()
+        transport.arrive(clock.now + 3_000, packet, resolver)
+
+        serveUntil(clock.now + 5_000)
+
+        val (message, _) = transport.unicast.single()
+        assertEquals(1, MdnsMessages.parse(message)!!.questions.size)
+        assertTrue(message.size < packet.size)
+    }
+
+    @Test
+    fun aSendThatThrowsAnythingStillLetsCloseReleaseTheSocket() {
+        val throwing = object : MdnsTransport by transport {
+            override fun sendMulticast(message: ByteArray) = throw IllegalStateException("Refused")
+        }
+        val responder = MdnsResponder(host, ::onWifiSubnet, throwing) { clock.now }
+
+        responder.serve()
+        responder.close()
+
+        assertTrue(transport.closed)
+    }
+
+    @Test
     fun answersToOneComputerAloneAreCappedPerSecond() {
         val resolver = InetSocketAddress(ipv4("192.168.1.20"), 53_412)
         repeat(50) { transport.arrive(clock.now + 3_000 + it, MdnsPacket(id = it).question("hibreak.local", TYPE_A).build(), resolver) }

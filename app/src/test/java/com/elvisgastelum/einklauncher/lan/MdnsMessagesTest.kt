@@ -117,6 +117,17 @@ class MdnsMessagesTest {
     }
 
     @Test
+    fun onlyTheFirstThreeLabelsOfANameAreKept() {
+        val packet = MdnsPacket().question("hibreak.local.a.b.c", TYPE_A).question("x.y", TYPE_A).build()
+
+        val questions = MdnsMessages.parse(packet)!!.questions
+
+        assertEquals(listOf("hibreak", "local", "a"), questions[0].labels)
+        assertFalse(host.owns(questions[0].labels))
+        assertEquals(listOf("x", "y"), questions[1].labels)
+    }
+
+    @Test
     fun otherBytesInANameNeverMatchAnAsciiName() {
         // A Kelvin sign or a dotless i would match "k" or "i" under Unicode case rules; bytes are kept as they are.
         val packet = bytes {

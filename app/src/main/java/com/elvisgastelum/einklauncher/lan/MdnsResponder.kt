@@ -110,14 +110,15 @@ internal class MdnsResponder(
             if (!open) return
             try {
                 if (announced) transport.sendMulticast(MdnsMessages.goodbye(host))
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 // The Wi-Fi is already gone; computers forget the name when its TTL runs out.
+            } finally {
+                open = false
             }
-            open = false
         }
         try {
             transport.close()
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             // Already closed; nothing left to release.
         }
     }
@@ -190,7 +191,8 @@ internal class MdnsResponder(
         try {
             block()
             true
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // IOException when the Wi-Fi goes; Android may also refuse a send with an unchecked exception.
             false
         }
     }

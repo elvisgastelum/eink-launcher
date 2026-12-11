@@ -52,6 +52,19 @@ fun interface LanNameAnnouncer {
     }
 }
 
+/** The Wi-Fi multicast lock, as [MdnsNameAnnouncer] uses it. */
+internal interface MulticastHold {
+    fun acquire()
+
+    /** Releases the lock if it is held; never throws. */
+    fun release()
+}
+
+/** The Multicast DNS socket of one Wi-Fi network, and which senders are on that network. */
+internal interface WifiMdnsTransport : MdnsTransport {
+    fun isOnLink(address: InetAddress): Boolean
+}
+
 /**
  * Announces the name with the phone's own Multicast DNS responder ([MdnsResponder]) on the Wi-Fi interface.
  * Android's NsdManager cannot do this: it publishes services under the phone's own host name, and choosing another
@@ -61,12 +74,20 @@ fun interface LanNameAnnouncer {
  * install): without it the Wi-Fi drops the questions computers send to the Multicast DNS group. The lock costs some
  * battery, and only while sharing runs, when the screen is kept on anyway. Every failure (no lock, port 5353 taken,
  * no such interface) releases the lock and the socket and leaves only the IP address.
+ *
+ * [newLock] makes the lock (null when the phone has no Wi-Fi service) and [openTransport] the socket; tests replace
+ * both.
  */
-class MdnsNameAnnouncer(
-    context: Context,
-    private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
+class MdnsNameAnnouncer internal constructor(
+    private val newLock: () -> MulticastHold?,
+    private val openTransport: (WifiBinding) -> WifiMdnsTransport,
+    private val nowMillis: () -> Long,
 ) : LanNameAnnouncer {
-    private val wifi: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java)
+    constructor(context: Context) : this(
+        wifiMulticastLock(context.applicationContext.getSystemService(WifiManager::class.java)),
+        MulticastTransport::open,
+        SystemClock::elapsedRealtime,
+    )
 
     override fun announce(name: String, binding: WifiBinding): LanAnnouncement {
         val host = try {
@@ -74,19 +95,18 @@ class MdnsNameAnnouncer(
         } catch (e: IllegalArgumentException) {
             return LanAnnouncement(LanNameStatus.Unavailable)
         }
-        var lock: WifiManager.MulticastLock? = null
-        var transport: MulticastTransport? = null
+        var lock: MulticastHold? = null
+        var transport: WifiMdnsTransport? = null
         try {
-            val heldLock = (wifi ?: return LanAnnouncement(LanNameStatus.Unavailable)).createMulticastLock(LOCK_TAG)
+            val heldLock = newLock() ?: return LanAnnouncement(LanNameStatus.Unavailable)
             lock = heldLock
-            heldLock.setReferenceCounted(false)
             heldLock.acquire()
-            val opened = MulticastTransport.open(binding)
+            val opened = openTransport(binding)
             transport = opened
             val responder = MdnsResponder(host, opened::isOnLink, opened, nowMillis)
             if (!responder.probe()) {
                 responder.close()
-                releaseQuietly(heldLock)
+                heldLock.release()
                 return LanAnnouncement(LanNameStatus.InUse)
             }
             val thread = Thread({ serveQuietly(responder) }, THREAD_NAME).apply { isDaemon = true }
@@ -98,22 +118,15 @@ class MdnsNameAnnouncer(
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
                 } finally {
-                    releaseQuietly(heldLock)
+                    heldLock.release()
                 }
             }
-        } catch (e: IOException) {
-            return failed(transport, lock)
-        } catch (e: SecurityException) {
-            return failed(transport, lock)
-        } catch (e: RuntimeException) {
-            return failed(transport, lock)
+        } catch (e: Exception) {
+            // IOException (port 5353 taken, no interface), SecurityException (no permission) or anything else.
+            closeQuietly(transport)
+            lock?.release()
+            return LanAnnouncement(LanNameStatus.Unavailable)
         }
-    }
-
-    private fun failed(transport: MulticastTransport?, lock: WifiManager.MulticastLock?): LanAnnouncement {
-        transport?.close()
-        lock?.let(::releaseQuietly)
-        return LanAnnouncement(LanNameStatus.Unavailable)
     }
 
     private fun serveQuietly(responder: MdnsResponder) {
@@ -125,11 +138,11 @@ class MdnsNameAnnouncer(
         }
     }
 
-    private fun releaseQuietly(lock: WifiManager.MulticastLock) {
+    private fun closeQuietly(transport: WifiMdnsTransport?) {
         try {
-            if (lock.isHeld) lock.release()
-        } catch (e: RuntimeException) {
-            // Released already; nothing is held.
+            transport?.close()
+        } catch (e: Exception) {
+            // Already closed; nothing is held.
         }
     }
 
@@ -137,6 +150,23 @@ class MdnsNameAnnouncer(
         const val LOCK_TAG = "einklauncher:lan-name"
         const val THREAD_NAME = "lan-mdns"
         const val STOP_TIMEOUT_MILLIS = 2_000L
+
+        fun wifiMulticastLock(wifi: WifiManager?): () -> MulticastHold? = {
+            wifi?.createMulticastLock(LOCK_TAG)?.let { lock ->
+                lock.setReferenceCounted(false)
+                object : MulticastHold {
+                    override fun acquire() = lock.acquire()
+
+                    override fun release() {
+                        try {
+                            if (lock.isHeld) lock.release()
+                        } catch (e: RuntimeException) {
+                            // Released already; nothing is held.
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -149,13 +179,11 @@ internal class MulticastTransport private constructor(
     private val socket: MulticastSocket,
     private val phone: Inet4Address,
     private val prefixLength: Int,
-) : MdnsTransport {
+) : WifiMdnsTransport {
     private val buffer = ByteArray(MdnsMessages.MAX_MESSAGE_BYTES)
     private val group = InetSocketAddress(MdnsMessages.GROUP, MdnsMessages.PORT)
 
-    /** True for another address on the phone's Wi-Fi subnet. */
-    fun isOnLink(address: InetAddress): Boolean =
-        address is Inet4Address && address != phone && sameSubnet(address, phone, prefixLength)
+    override fun isOnLink(address: InetAddress): Boolean = isOnWifiSubnet(address, phone, prefixLength)
 
     override fun receive(timeoutMillis: Int): MdnsDatagram? {
         socket.soTimeout = timeoutMillis.coerceAtLeast(1)
@@ -177,8 +205,6 @@ internal class MulticastTransport private constructor(
     override fun close() = socket.close()
 
     companion object {
-        /** The smallest subnet prefix taken as a home or office Wi-Fi; anything shorter is not trusted. */
-        private const val MIN_PREFIX_LENGTH = 8
         private const val HOP_LIMIT = 255
 
         /** Opens the socket for [binding]'s interface, or throws [IOException] and holds nothing. */
@@ -188,7 +214,7 @@ internal class MulticastTransport private constructor(
                 ?: throw IOException("No network interface has the Wi-Fi address")
             val prefixLength = binding.prefixLength
                 ?: wifiInterface.interfaceAddresses.firstOrNull { it.address == phone }?.networkPrefixLength?.toInt()
-            if (prefixLength == null || prefixLength !in MIN_PREFIX_LENGTH..32) {
+            if (prefixLength == null || prefixLength !in MIN_WIFI_PREFIX_LENGTH..32) {
                 throw IOException("Unknown Wi-Fi subnet")
             }
             val socket = MulticastSocket(null as SocketAddress?)
@@ -224,13 +250,21 @@ internal class MulticastTransport private constructor(
                 // Not supported on this phone; answers to one computer follow the default route.
             }
         }
-
-        internal fun sameSubnet(a: Inet4Address, b: Inet4Address, prefixLength: Int): Boolean {
-            val mask = if (prefixLength == 0) 0 else -1 shl (32 - prefixLength)
-            return (a.toInt() and mask) == (b.toInt() and mask)
-        }
-
-        private fun Inet4Address.toInt(): Int =
-            address.fold(0) { value, byte -> (value shl 8) or (byte.toInt() and 0xFF) }
     }
 }
+
+/** The smallest subnet prefix taken as a home or office Wi-Fi; anything shorter is not trusted. */
+internal const val MIN_WIFI_PREFIX_LENGTH = 8
+
+/**
+ * True when [address] is another IPv4 address on the [prefixLength]-bit subnet of the [phone]'s Wi-Fi address: the
+ * only senders the phone answers. Never the phone itself, never IPv6, never a prefix shorter than
+ * [MIN_WIFI_PREFIX_LENGTH] or longer than 32.
+ */
+internal fun isOnWifiSubnet(address: InetAddress, phone: Inet4Address, prefixLength: Int): Boolean {
+    if (address !is Inet4Address || address == phone || prefixLength !in MIN_WIFI_PREFIX_LENGTH..32) return false
+    val mask = -1 shl (32 - prefixLength)
+    return (address.toInt() and mask) == (phone.toInt() and mask)
+}
+
+private fun Inet4Address.toInt(): Int = address.fold(0) { value, byte -> (value shl 8) or (byte.toInt() and 0xFF) }
