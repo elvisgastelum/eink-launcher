@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.ui.components.PopUpState
@@ -31,7 +32,7 @@ internal class TaskMenuItem(val label: String, val onChoose: () -> Unit)
  * Shows a task's long-press menu (screen C) as the shared sheet drawn at the app shell, over the dimmed screen: [title]
  * (the task's text, at most three lines), one row per item in order, and a plain Cancel at the bottom right. Choosing an
  * item closes the menu first, so the item may open the next pop-up. Cancel, Back or a tap on the dimmed screen closes
- * it without a choice. The Completed page's menu (screen F2) can reuse it with its own items.
+ * it without a choice. The Completed page's menu (screen F2) uses it with its own items.
  */
 internal fun PopUpState.showTaskMenu(title: String, items: List<TaskMenuItem>) {
     showSheet {
@@ -95,6 +96,28 @@ internal fun PopUpState.showDeleteTask(task: Task, onDelete: () -> Unit) = showC
     message = "\"${task.text}\" is deleted from the phone.",
     action = "Delete",
     onConfirm = onDelete,
+)
+
+/**
+ * Screen G: how long a task stays done before auto clear deletes it, with [current] underlined; [onDelay] gets the one
+ * chosen (the caller also turns auto clear on).
+ */
+internal fun PopUpState.showAutoClearDelayChoice(current: AutoClearDelay, onDelay: (AutoClearDelay) -> Unit) {
+    val delays = AutoClearDelay.entries
+    showChoice(
+        title = "Clear completed tasks after",
+        options = delays.map(::autoClearDelayLabel),
+        current = current.ordinal,
+        onChoose = { onDelay(delays[it]) },
+    )
+}
+
+/** Screen F1: asks before the [count] done tasks are all deleted; [onClear] runs only after Clear. */
+internal fun PopUpState.showClearList(count: Int, onClear: () -> Unit) = showConfirmation(
+    question = clearListQuestion(count),
+    message = clearListMessage(count),
+    action = "Clear",
+    onConfirm = onClear,
 )
 
 /**

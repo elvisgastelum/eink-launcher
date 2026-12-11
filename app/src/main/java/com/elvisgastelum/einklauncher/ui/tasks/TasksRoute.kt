@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,11 +30,11 @@ import java.util.Locale
 
 /**
  * Connects the Tasks screen and the Completed page to [repository]. Auto clear runs each time Tasks opens.
- * Nothing but an empty box is drawn until the tab, the tasks and the calendar are loaded, so there is no
- * flash of the empty state or of the wrong tab. The tab chosen during this visit wins over the stored one
- * (and is stored), and a value that is not a Tasks tab shows All. A task added on Today gets today's date;
- * on All and This week it gets none. The Completed page is opened by the bar and closed by its Back or the
- * system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose].
+ * Nothing but an empty box is drawn until the tab, the tasks, the calendar and the auto clear setting are loaded,
+ * so there is no flash of the empty state, of the wrong tab or of the wrong auto clear box. The tab chosen during
+ * this visit wins over the stored one (and is stored), and a value that is not a Tasks tab shows All. A task added on Today gets today's date;
+ * on All and This week it gets none. The Completed page is opened by the bar, on its first page, and closed by its
+ * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose].
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
  * PopUpHost. Edit puts the task's text in the field and Add reads Save; the text typed before comes back after
@@ -42,6 +43,13 @@ import java.util.Locale
  * opens the month page (C3), which Back closes without a change. Delete asks first. An edit or month page whose
  * task was deleted, and a move whose task left the list, end by themselves; an edit of a task that was ticked or
  * left the tab still saves to it.
+ *
+ * Long-pressing a completed task opens its menu (screen F2): Restore, Edit and Delete (which asks first). Edit
+ * opens the Tasks field with the task's text and returns to the Completed page, on the page it was on, after Save
+ * or Back, unless the Completed page was opened and left again during the edit. At the bottom of the Completed
+ * page the auto clear box turns auto clear on or off, the text next to it opens the delay pop-up (screen G, which
+ * also turns it on), and Clear list asks before deleting every done task (screen F1). Ticking the box deletes
+ * nothing at once: auto clear still runs only when the app starts and when Tasks opens.
  */
 @Composable
 fun TasksRoute(
@@ -55,32 +63,54 @@ fun TasksRoute(
     val storedTab by repository.lastTab.collectAsState(initial = null)
     val allTasks by repository.tasks.collectAsState(initial = null)
     val currentCalendar by repository.calendars.collectAsState(initial = null)
+    val currentAutoClear by repository.autoClear.collectAsState(initial = null)
     var chosenTab by rememberSaveable { mutableStateOf<String?>(null) }
     // Lives here, not in TasksScreen, so unsent text survives a visit to the Completed page.
     var fieldText by rememberSaveable { mutableStateOf("") }
     var showingCompleted by rememberSaveable { mutableStateOf(false) }
+    // Lives here, not in CompletedTasksScreen, so an edit from the Completed page comes back to the same page.
+    var completedPage by rememberSaveable { mutableIntStateOf(0) }
     // The task whose text is in the field, and the text the field held before the edit started.
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var draft by rememberSaveable { mutableStateOf("") }
     var movingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var datePageFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    // True while the edit was started from the Completed page, which Save or Back then returns to.
+    var editReturnsToCompleted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
         fieldText = draft
         draft = ""
         editingId = null
+        if (editReturnsToCompleted) {
+            editReturnsToCompleted = false
+            showingCompleted = true
+        }
+    }
+    fun leaveCompleted() {
+        showingCompleted = false
+        // Leaving the Completed page by hand means an edit started there no longer returns to it.
+        editReturnsToCompleted = false
+    }
+    fun startEdit(task: Task, fromCompleted: Boolean) {
+        if (editingId == null) draft = fieldText
+        editingId = task.id
+        fieldText = task.text
+        editReturnsToCompleted = fromCompleted
+        if (fromCompleted) showingCompleted = false
     }
     // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit.
     BackHandler(enabled = editingId != null) { endEdit() }
     BackHandler(enabled = movingId != null) { movingId = null }
-    BackHandler(enabled = showingCompleted) { showingCompleted = false }
+    BackHandler(enabled = showingCompleted) { leaveCompleted() }
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
 
     val stored = storedTab
     val all = allTasks
     val calendar = currentCalendar
-    if (stored == null || all == null || calendar == null) {
+    val autoClear = currentAutoClear
+    if (stored == null || all == null || calendar == null || autoClear == null) {
         Box(modifier.fillMaxSize())
         return
     }
@@ -102,11 +132,7 @@ fun TasksRoute(
         popUps.showTaskMenu(
             title = task.text,
             items = listOf(
-                TaskMenuItem("Edit") {
-                    if (editingId == null) draft = fieldText
-                    editingId = task.id
-                    fieldText = task.text
-                },
+                TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) },
                 TaskMenuItem("Move") { movingId = task.id },
                 TaskMenuItem("Set date") {
                     popUps.showDueDateChoice(
@@ -127,14 +153,39 @@ fun TasksRoute(
             ),
         )
     }
+    val openCompletedMenu: (Task) -> Unit = { task ->
+        popUps.showTaskMenu(
+            title = task.text,
+            items = listOf(
+                TaskMenuItem("Restore") { scope.launchWrite { repository.setDone(task.id, false) } },
+                TaskMenuItem("Edit") { startEdit(task, fromCompleted = true) },
+                TaskMenuItem("Delete") {
+                    popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } }
+                },
+            ),
+        )
+    }
     if (showingCompleted) {
         CompletedTasksScreen(
             tasks = doneTasks,
             today = calendar.today,
             zone = zone,
             locale = locale,
+            autoClear = autoClear,
+            page = completedPage,
+            onPageChange = { completedPage = it },
             onRestore = { task -> scope.launchWrite { repository.setDone(task.id, false) } },
-            onBack = { showingCompleted = false },
+            onTaskLongPress = openCompletedMenu,
+            onAutoClearChange = { on -> scope.launchWrite { repository.setAutoClearEnabled(on) } },
+            onChooseAutoClearDelay = {
+                popUps.showAutoClearDelayChoice(autoClear.delay) { delay ->
+                    scope.launchWrite { repository.setAutoClearDelay(delay) }
+                }
+            },
+            onClearList = {
+                popUps.showClearList(doneTasks.size) { scope.launchWrite { repository.clearDone() } }
+            },
+            onBack = { leaveCompleted() },
             modifier = modifier,
         )
     } else if (datePageTask != null) {
@@ -177,7 +228,10 @@ fun TasksRoute(
                 }
             },
             onToggleDone = { task -> scope.launchWrite { repository.setDone(task.id, true) } },
-            onOpenCompleted = { showingCompleted = true },
+            onOpenCompleted = {
+                completedPage = 0
+                showingCompleted = true
+            },
             onClose = onClose,
             modifier = modifier,
             onTaskLongPress = openMenu,

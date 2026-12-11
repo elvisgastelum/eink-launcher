@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.tasks
 
+import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
@@ -59,6 +60,21 @@ internal fun doneLabel(doneAt: Instant, today: LocalDate, zone: ZoneId, locale: 
         else -> "Done ${plainDate(day, today.year, locale)}"
     }
 }
+
+/** [delay] in words: "1 day", "2 days", "5 days" or "7 days". */
+internal fun autoClearDelayLabel(delay: AutoClearDelay): String =
+    if (delay.days == 1) "1 day" else "${delay.days} days"
+
+/** The text next to the auto clear box: "Auto clear after 2 days". */
+internal fun autoClearLabel(delay: AutoClearDelay): String = "Auto clear after ${autoClearDelayLabel(delay)}"
+
+/** The question of the Clear list confirmation (screen F1): "Clear 1 completed task?" or "Clear 2 completed tasks?". */
+internal fun clearListQuestion(count: Int): String =
+    if (count == 1) "Clear 1 completed task?" else "Clear $count completed tasks?"
+
+/** The message under the Clear list question: "It is deleted from the phone." for one task, "They are ..." otherwise. */
+internal fun clearListMessage(count: Int): String =
+    if (count == 1) "It is deleted from the phone." else "They are deleted from the phone."
 
 /** "MMM d" in [currentYear], "MMM d, yyyy" in any other year. */
 private fun plainDate(date: LocalDate, currentYear: Int, locale: Locale): String {
