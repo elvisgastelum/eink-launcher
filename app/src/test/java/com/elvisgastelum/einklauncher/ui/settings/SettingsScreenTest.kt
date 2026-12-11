@@ -634,7 +634,7 @@ class SettingsScreenTest {
         compose.waitForIdle()
         val expected = listOf(
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button", "Footer note",
-            "Double tap", "Swipe left to right", "Swipe right to left", "Long-press \u00b7 Settings \u00b7 always",
+            "Tasks on home", "Double tap", "Swipe left to right", "Swipe right to left", "Long-press \u00b7 Settings \u00b7 always",
             "Notification access", "Count on home", "Badges on favorites",
             "Favorites order", "Hidden apps", "About & licences",
         )

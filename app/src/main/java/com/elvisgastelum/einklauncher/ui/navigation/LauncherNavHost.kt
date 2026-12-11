@@ -7,17 +7,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ActionSheet
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
@@ -39,6 +47,7 @@ import com.elvisgastelum.einklauncher.ui.permissions.PermissionExplanationScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.tasks.TasksRoute
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import java.io.IOException
 import kotlinx.coroutines.launch
 
 /**
@@ -54,7 +63,8 @@ import kotlinx.coroutines.launch
  * before [settings] is known, so first run never flickers past. Hidden apps never reach home
  * or the list.
  *
- * [tasksRepository] feeds the Tasks screen.
+ * [tasksRepository] feeds the Tasks screen and the open task count on home; tapping that count opens Tasks
+ * on the count's tab.
  *
  * One [NavigatingActionRunner] serves every screen, and the saved gesture bindings (or the first-run
  * ones) are provided to all of them. [onFlash] requests one full refresh.
@@ -78,6 +88,8 @@ fun LauncherNavHost(
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
     val focusSearch by navigator.focusSearch.collectAsState()
     val permissionService by navigator.permissionService.collectAsState()
+    // The last open task counts outlive Home, so Home has them on its first frame each time it shows.
+    val homeTaskCounts = remember { mutableStateOf<TaskCounts?>(null) }
 
     val latestApps by rememberUpdatedState(apps.orEmpty())
     val latestOnLaunch by rememberUpdatedState(onLaunch)
@@ -119,15 +131,24 @@ fun LauncherNavHost(
                                 )
                             }
                             else -> when (destination) {
-                                Destination.HOME -> HomeScreen(
-                                    favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                                    settings = settings,
-                                    onLaunch = onLaunch,
-                                    onLongPress = { navigator.openActions(it.key) },
-                                    onOpenSettings = navigator::openSettings,
-                                    onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
-                                    onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                                )
+                                Destination.HOME -> {
+                                    CollectHomeTaskCounts(
+                                        tasksRepository,
+                                        shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                        into = homeTaskCounts,
+                                    )
+                                    HomeScreen(
+                                        favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                                        settings = settings,
+                                        onLaunch = onLaunch,
+                                        onLongPress = { navigator.openActions(it.key) },
+                                        onOpenSettings = navigator::openSettings,
+                                        onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                                        onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                                        taskCounts = homeTaskCounts.value,
+                                        onOpenTasks = { tab -> scope.launch { openTasksOn(tab, tasksRepository, navigator) } },
+                                    )
+                                }
                                 Destination.LIST -> AppListScreen(
                                     apps = visibleApps,
                                     settings = settings,
@@ -149,7 +170,15 @@ fun LauncherNavHost(
                                     service = permissionService ?: OptInService.ACCESSIBILITY,
                                     onBack = { navigator.back() },
                                 )
-                                Destination.TASKS -> TasksRoute(repository = tasksRepository, onClose = { navigator.back() })
+                                Destination.TASKS -> {
+                                    // Tasks is where the counts change: keep them current for Home's first frame back.
+                                    CollectHomeTaskCounts(
+                                        tasksRepository,
+                                        shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                        into = homeTaskCounts,
+                                    )
+                                    TasksRoute(repository = tasksRepository, onClose = { navigator.back() })
+                                }
                             }
                         }
                     }
@@ -171,4 +200,29 @@ fun LauncherNavHost(
             }
         }
     }
+}
+
+/**
+ * Keeps [into] at the open task counts while the calling screen (Home or Tasks) is composed, they are [shown] and
+ * the launcher is started; the last counts stay in [into] in between. With Tasks on home Off the tasks are not read
+ * and [into] is cleared.
+ */
+@Composable
+private fun CollectHomeTaskCounts(tasksRepository: TasksRepository, shown: Boolean, into: MutableState<TaskCounts?>) {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(tasksRepository, shown, started) {
+        if (!shown) into.value = null
+        if (shown && started) tasksRepository.counts.collect { into.value = it }
+    }
+}
+
+/** Stores [tab] as the tab Tasks opens on, then opens Tasks; a store that cannot be written still opens Tasks. */
+private suspend fun openTasksOn(tab: TaskFilter, tasksRepository: TasksRepository, navigator: LauncherNavigator) {
+    try {
+        tasksRepository.setLastTab(tab)
+    } catch (_: IOException) {
+        // Tasks opens on the tab it had.
+    }
+    navigator.openTasks()
 }

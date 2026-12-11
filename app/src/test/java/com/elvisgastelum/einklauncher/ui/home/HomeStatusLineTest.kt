@@ -12,17 +12,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.notifications.NotificationApp
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import com.elvisgastelum.einklauncher.notifications.NotificationStatusSource
@@ -37,6 +42,8 @@ import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -75,13 +82,23 @@ class HomeStatusLineTest {
     private fun available(vararg counts: Pair<String, Int>) =
         NotificationStatus.Available(counts.sumOf { it.second }, counts.map { NotificationApp(it.first, 0L) }.toSet())
 
-    private fun show(settings: LauncherSettings = LauncherSettings()) {
+    private fun show(
+        settings: LauncherSettings = LauncherSettings(),
+        taskCounts: TaskCounts? = null,
+        onOpenTasks: (TaskFilter) -> Unit = {},
+    ) {
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, textSize = settings.textSize) {
                 CompositionLocalProvider(
                     LocalOptInServices provides OptInServices(source, AccessibilitySystemActions()),
                 ) {
-                    HomeStatusLine(settings, modifier = Modifier.testTag(LINE_TAG), now = { now })
+                    HomeStatusLine(
+                        settings,
+                        modifier = Modifier.testTag(LINE_TAG),
+                        now = { now },
+                        taskCounts = taskCounts,
+                        onOpenTasks = onOpenTasks,
+                    )
                 }
             }
         }
@@ -241,5 +258,142 @@ class HomeStatusLineTest {
         compose.onNodeWithTag(HOME_STATUS_NOTIFICATIONS_TAG).assertContentDescriptionEquals("5 notifications")
         assertEquals(0, minutes)
         assertEquals(0, flips)
+    }
+
+    private val counts = TaskCounts(all = 4, today = 2, thisWeek = 3, thisSprint = 4, thisMonth = 9)
+
+    private fun settingsFor(period: TasksOnHome) = LauncherSettings(tasksOnHome = period)
+
+    private fun assertCountText(period: TasksOnHome, text: String) {
+        show(settingsFor(period), counts)
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals(text)
+    }
+
+    @Test
+    fun allShowsTheTaskCount() = assertCountText(TasksOnHome.ALL, "4 tasks")
+
+    @Test
+    fun todayShowsItsCount() = assertCountText(TasksOnHome.TODAY, "2 today")
+
+    @Test
+    fun thisWeekShowsItsCount() = assertCountText(TasksOnHome.THIS_WEEK, "3 this week")
+
+    @Test
+    fun thisSprintShowsItsCount() = assertCountText(TasksOnHome.THIS_SPRINT, "4 this sprint")
+
+    @Test
+    fun thisMonthShowsItsCount() = assertCountText(TasksOnHome.THIS_MONTH, "9 this month")
+
+    @Test
+    fun theDefaultPeriodIsThisWeek() {
+        show(LauncherSettings(), counts)
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("3 this week")
+    }
+
+    @Test
+    fun oneTaskIsSingular() {
+        show(settingsFor(TasksOnHome.ALL), TaskCounts(1, 0, 0, 0, 0))
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("1 task")
+    }
+
+    @Test
+    fun theCountComesLast() {
+        source.flow.value = available("a" to 2)
+        show(LauncherSettings(showDate = true), counts)
+        val left = { tag: String -> compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.left }
+        val tasks = left(HOME_STATUS_TASKS_TAG)
+        assertTrue(tasks > left(HOME_STATUS_DATE_TAG))
+        assertTrue(tasks > left(HOME_STATUS_BATTERY_TAG))
+        assertTrue(tasks > left(HOME_STATUS_NOTIFICATIONS_TAG))
+    }
+
+    @Test
+    fun nothingToDoShowsNoCountAndNoTrailingSeparator() {
+        show(settingsFor(TasksOnHome.TODAY), TaskCounts(all = 4, today = 0, thisWeek = 3, thisSprint = 4, thisMonth = 9))
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertDoesNotExist()
+        // Separators are silent for TalkBack, so check by bounds: the line ends where the battery ends.
+        val lineRight = compose.onNodeWithTag(LINE_TAG).fetchSemanticsNode().boundsInRoot.right
+        val batteryRight = compose.onNodeWithTag(HOME_STATUS_BATTERY_TAG).fetchSemanticsNode().boundsInRoot.right
+        assertEquals(batteryRight, lineRight, 0.5f)
+    }
+
+    @Test
+    fun offShowsNoCount() {
+        show(settingsFor(TasksOnHome.OFF), counts)
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun noCountsShowNoCount() {
+        show(settingsFor(TasksOnHome.ALL), null)
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertDoesNotExist()
+    }
+
+    private fun assertTapOpens(period: TasksOnHome, tab: TaskFilter) {
+        val opened = mutableListOf<TaskFilter>()
+        show(settingsFor(period), counts) { opened += it }
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(tab), opened)
+    }
+
+    @Test
+    fun tappingTodayOpensTheTodayTab() = assertTapOpens(TasksOnHome.TODAY, TaskFilter.TODAY)
+
+    @Test
+    fun tappingThisWeekOpensTheThisWeekTab() = assertTapOpens(TasksOnHome.THIS_WEEK, TaskFilter.THIS_WEEK)
+
+    @Test
+    fun tappingAllOpensTheAllTab() = assertTapOpens(TasksOnHome.ALL, TaskFilter.ALL)
+
+    @Test
+    fun tappingThisSprintOpensTheAllTab() = assertTapOpens(TasksOnHome.THIS_SPRINT, TaskFilter.ALL)
+
+    @Test
+    fun tappingThisMonthOpensTheAllTab() = assertTapOpens(TasksOnHome.THIS_MONTH, TaskFilter.ALL)
+
+    @Test
+    fun theCountShowsAloneWhenEverythingElseIsOff() {
+        // A battery intent with no level reads as unknown, so the battery segment is gone too.
+        @Suppress("DEPRECATION")
+        context.sendStickyBroadcast(Intent(Intent.ACTION_BATTERY_CHANGED))
+        show(
+            LauncherSettings(showDate = false, showNotificationCount = false, tasksOnHome = TasksOnHome.THIS_WEEK),
+            counts,
+        )
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("3 this week")
+        compose.onNodeWithTag(HOME_STATUS_DATE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(HOME_STATUS_NOTIFICATIONS_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(HOME_STATUS_BATTERY_TAG).assertDoesNotExist()
+        // Nothing comes before the count, so no separator does either: the line starts where the count starts.
+        val lineLeft = compose.onNodeWithTag(LINE_TAG).fetchSemanticsNode().boundsInRoot.left
+        val countLeft = compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).fetchSemanticsNode().boundsInRoot.left
+        assertEquals(lineLeft, countLeft, 0.5f)
+    }
+
+    @Test
+    fun theCountIsSpokenAndClickableForTalkBack() {
+        show(settingsFor(TasksOnHome.THIS_WEEK), counts)
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertContentDescriptionEquals("3 open tasks this week")
+        val click = compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        assertEquals("Open Tasks", click.label)
+    }
+
+    @Test
+    fun oneOpenTaskIsSpokenInTheSingular() {
+        show(settingsFor(TasksOnHome.ALL), TaskCounts(1, 0, 0, 0, 0))
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertContentDescriptionEquals("1 open task")
+    }
+
+    @Test
+    fun countTextForEveryPeriod() {
+        assertEquals("4 tasks", homeTaskCountText(TasksOnHome.ALL, 4))
+        assertEquals("1 task", homeTaskCountText(TasksOnHome.ALL, 1))
+        assertEquals("2 today", homeTaskCountText(TasksOnHome.TODAY, 2))
+        assertEquals("3 this week", homeTaskCountText(TasksOnHome.THIS_WEEK, 3))
+        assertEquals("4 this sprint", homeTaskCountText(TasksOnHome.THIS_SPRINT, 4))
+        assertEquals("9 this month", homeTaskCountText(TasksOnHome.THIS_MONTH, 9))
+        assertNull(homeTaskCountText(TasksOnHome.OFF, 5))
+        TasksOnHome.entries.forEach { assertNull(it.name, homeTaskCountText(it, 0)) }
     }
 }

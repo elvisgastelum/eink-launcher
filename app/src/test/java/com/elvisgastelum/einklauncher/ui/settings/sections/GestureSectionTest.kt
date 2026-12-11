@@ -114,8 +114,10 @@ class GestureSectionTest {
         reveal(note)
         assertTrue(exists(note))
         assertEquals(divider, colorOf(note))
-        assertEquals(content, colorOf("Double tap"))
         assertFalse(compose.onAllNodes(hasText(note) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        // With Tasks on home in the Home section, the note can fall on the page after Double tap.
+        reveal("Double tap")
+        assertEquals(content, colorOf("Double tap"))
         // The home button appears once, from the home section.
         reveal("Home button")
         assertEquals(1, compose.onAllNodes(hasText("Home button")).fetchSemanticsNodes().size)

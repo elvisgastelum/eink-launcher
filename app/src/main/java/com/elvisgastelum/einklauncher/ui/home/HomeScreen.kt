@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.Constraints
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.ui.clock.HomeClock
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
@@ -49,6 +51,7 @@ private const val FOOTER_SLOT = "footer"
  * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run the saved
  * bindings. A tap on a row launches the app at once and a long press calls [onLongPress].
  * [favorites] are already resolved (see [resolveFavorites]); with none, a hint is shown instead of rows.
+ * [taskCounts] feed the open task count at the end of the status line; tapping it calls [onOpenTasks] with its tab.
  */
 @Composable
 fun HomeScreen(
@@ -60,6 +63,8 @@ fun HomeScreen(
     onClockMinute: () -> Unit,
     onPageFlip: () -> Unit,
     modifier: Modifier = Modifier,
+    taskCounts: TaskCounts? = null,
+    onOpenTasks: (TaskFilter) -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
@@ -121,7 +126,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(topRightIconSlot))
                         }
-                        HomeStatusLine(settings)
+                        HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
                     }
                 }.map { it.measure(loose) }
                 val headerHeight = headerPlaceables.maxOfOrNull { it.height } ?: 0

@@ -641,4 +641,46 @@ class SettingsRepositoryTest {
         assertEquals(withHash, AppKey.parse(withHash.serialized))
         assertNull(AppKey.ofOrNull(ComponentName("com.example", "com.example.A\nB"), 0L))
     }
+
+    @Test
+    fun tasksOnHomeDefaultsToThisWeek() = test {
+        val repo = newRepo()
+        assertEquals(TasksOnHome.THIS_WEEK, repo.current().tasksOnHome)
+    }
+
+    @Test
+    fun tasksOnHomeRoundTripsAcrossRepositories() = test {
+        val file = File(tmp.root, "tasks_on_home.preferences_pb")
+        TasksOnHome.entries.forEach { choice ->
+            val handle = open(file)
+            handle.repo.setTasksOnHome(choice)
+            handle.job.cancelAndJoin()
+            val reader = open(file)
+            assertEquals(choice, reader.repo.current().tasksOnHome)
+            reader.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun tasksOnHomeIsStoredAsItsStorageIdUnderTasksOnHome() = test {
+        val file = File(tmp.root, "tasks_on_home_key.preferences_pb")
+        val handle = open(file)
+        handle.repo.setTasksOnHome(TasksOnHome.THIS_SPRINT)
+        handle.job.cancelAndJoin()
+        val job = Job()
+        jobs += job
+        val raw = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).data.first()
+        assertEquals("this_sprint", raw[stringPreferencesKey("tasks_on_home")])
+    }
+
+    @Test
+    fun unknownStoredTasksOnHomeLoadsAsTheDefault() = test {
+        val file = File(tmp.root, "tasks_on_home_bogus.preferences_pb")
+        val job = Job()
+        jobs += job
+        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
+            .edit { it[stringPreferencesKey("tasks_on_home")] = "bogus" }
+        job.cancelAndJoin()
+        assertEquals(TasksOnHome.THIS_WEEK, open(file).repo.current().tasksOnHome)
+    }
 }

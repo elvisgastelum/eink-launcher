@@ -7,10 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -22,6 +28,8 @@ import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
@@ -196,5 +204,51 @@ class HomeSectionTest {
         val settings = runBlocking { reopened.settings.first() }
         assertEquals("Stay inspired", settings.footerNote)
         assertEquals(LauncherAction.DoNothing, settings.action(ActionBinding.HOME_BUTTON))
+    }
+
+    private fun popUpOption(label: String) =
+        hasClickAction() and hasText(label) and hasAnyAncestor(hasTestTag(POP_UP_TAG))
+
+    private fun openTasksOnHomePopUp() {
+        reveal("Tasks on home")
+        click("Tasks on home")
+        compose.onNodeWithTag(POP_UP_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun tasksOnHomeRowShowsThisWeekByDefault() {
+        reveal("Tasks on home")
+        assertTrue(shows("Tasks on home", "This week"))
+        assertEquals(TasksOnHome.THIS_WEEK, stored().tasksOnHome)
+    }
+
+    @Test
+    fun tasksOnHomePopUpListsTheSixChoicesInOrderWithTheCurrentOneSelected() {
+        openTasksOnHomePopUp()
+        val labels = listOf("Off", "All", "Today", "This week", "This sprint (2 weeks)", "This month")
+        val tops = labels.map { compose.onNode(popUpOption(it)).assertIsDisplayed().getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(labels.size, tops.toSet().size)
+        compose.onNode(popUpOption("This week")).assertIsSelected()
+    }
+
+    @Test
+    fun choosingThisMonthStoresItClosesThePopUpAndUpdatesTheRow() {
+        openTasksOnHomePopUp()
+        compose.onNode(popUpOption("This month")).performClick()
+        settle()
+        waitFor { stored().tasksOnHome == TasksOnHome.THIS_MONTH }
+        waitFor { compose.onAllNodes(hasTestTag(POP_UP_TAG)).fetchSemanticsNodes().isEmpty() }
+        waitFor { reveal("Tasks on home"); shows("Tasks on home", "This month") }
+    }
+
+    @Test
+    fun choosingOffStoresItClosesThePopUpAndUpdatesTheRow() {
+        openTasksOnHomePopUp()
+        compose.onNode(popUpOption("Off")).performClick()
+        settle()
+        waitFor { stored().tasksOnHome == TasksOnHome.OFF }
+        waitFor { compose.onAllNodes(hasTestTag(POP_UP_TAG)).fetchSemanticsNodes().isEmpty() }
+        waitFor { reveal("Tasks on home"); shows("Tasks on home", "Off") }
     }
 }
