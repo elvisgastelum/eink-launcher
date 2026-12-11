@@ -1,35 +1,27 @@
 package com.elvisgastelum.einklauncher.ui.components
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
-import com.elvisgastelum.einklauncher.domain.monogram.monogram
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
-const val LAUNCHER_APP_ROW_MONOGRAM_TAG = "launcherAppRowMonogram"
 const val LAUNCHER_APP_ROW_BADGE_TAG = "launcherAppRowBadge"
 
 /**
@@ -37,8 +29,9 @@ const val LAUNCHER_APP_ROW_BADGE_TAG = "launcherAppRowBadge"
  * actions (only when [onLongClick] is set). No icon, ripple or press highlight. At least
  * [com.elvisgastelum.einklauncher.ui.theme.EInkSizes.MinTouchTarget] tall.
  *
- * [AppRowLayout.LEFT_WITH_CIRCLES] draws a hairline circle holding the app's monogram, then the label, left aligned.
- * [AppRowLayout.CENTERED] draws only the label, centred. The label is one line and ellipsized, never wrapped.
+ * The row draws only the label: left aligned in [AppRowLayout.LEFT], centred in [AppRowLayout.CENTERED]. The label
+ * is one line in [textStyle] (the app list role unless the caller passes another, such as home's favorites role),
+ * ellipsized, never wrapped, with [verticalPadding] above and below it.
  *
  * A non-null [badgeDescription] shows an asterisk badge after the label; the badge is announced as the row's state
  * ([badgeDescription]) alongside the app name, never as "*".
@@ -51,74 +44,43 @@ fun LauncherAppRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     badgeDescription: String? = null,
+    textStyle: TextStyle = EInkTheme.typography.appRow,
+    verticalPadding: Dp = EInkTheme.spacing.S,
 ) {
-    val rowModifier = modifier
-        .fillMaxWidth()
-        .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-        .semantics { if (badgeDescription != null) stateDescription = badgeDescription }
-        .noMotionClickable(
-            role = Role.Button,
-            onLongClickLabel = if (onLongClick != null) "Actions" else null,
-            onLongClick = onLongClick,
-            onClick = onClick,
+    val centered = layout == AppRowLayout.CENTERED
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .semantics { if (badgeDescription != null) stateDescription = badgeDescription }
+            .noMotionClickable(
+                role = Role.Button,
+                onLongClickLabel = if (onLongClick != null) "Actions" else null,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .padding(vertical = verticalPadding),
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = textStyle,
+            color = EInkTheme.colors.content,
+            modifier = Modifier.weight(1f, fill = false),
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        .padding(vertical = EInkTheme.spacing.S)
-    when (layout) {
-        AppRowLayout.LEFT_WITH_CIRCLES -> Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
-            val diameter = with(LocalDensity.current) { (EInkTheme.typography.label.lineHeight * 1.75f).toDp() }
-            Box(
-                Modifier
-                    .testTag(LAUNCHER_APP_ROW_MONOGRAM_TAG)
-                    .size(diameter)
-                    .border(EInkTheme.sizes.Hairline, EInkTheme.colors.content, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                    Text(
-                        text = monogram(label),
-                        style = EInkTheme.typography.label.copy(fontWeight = FontWeight.Bold),
-                        color = EInkTheme.colors.content,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-            Spacer(Modifier.width(EInkTheme.spacing.M))
-            Text(
-                text = label,
-                style = EInkTheme.typography.appRow,
-                color = EInkTheme.colors.content,
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (badgeDescription != null) Badge()
-        }
-
-        AppRowLayout.CENTERED -> Row(
-            rowModifier,
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = EInkTheme.typography.appRow,
-                color = EInkTheme.colors.content,
-                modifier = Modifier.weight(1f, fill = false),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (badgeDescription != null) Badge()
-        }
+        if (badgeDescription != null) Badge(textStyle)
     }
 }
 
 @Composable
-private fun Badge() {
+private fun Badge(style: TextStyle) {
     Text(
         text = "*",
-        style = EInkTheme.typography.appRow,
+        style = style,
         color = EInkTheme.colors.content,
         modifier = Modifier
             .padding(start = EInkTheme.spacing.XS)

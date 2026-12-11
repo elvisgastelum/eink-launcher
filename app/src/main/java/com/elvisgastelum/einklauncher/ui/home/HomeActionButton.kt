@@ -3,9 +3,7 @@ package com.elvisgastelum.einklauncher.ui.home
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -25,14 +23,13 @@ import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.components.IconAction
 import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
 import com.elvisgastelum.einklauncher.ui.settings.actions.displayName
-import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 const val HOME_ACTION_BUTTON_TAG = "home_action_button"
 
 /**
- * The top-right icon action of home (a plain tap mark, no circle). It runs the action bound to the home button through
- * [LocalLauncherActionRunner]; with Do nothing it renders nothing and takes no space. Its start padding
- * keeps it off the clock and lives inside itself.
+ * The bottom-right icon action of home: a plain icon with a spoken description and no circle. It runs the action
+ * bound to the home button through [LocalLauncherActionRunner]: App list (the default) shows a grid of dots, any
+ * other action a tap mark. With Do nothing it renders nothing and takes no space.
  */
 @Composable
 fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) {
@@ -58,13 +55,23 @@ fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) 
             action.displayName(emptyList())
         }
     }
-    Box(modifier.padding(start = EInkTheme.spacing.S)) {
-        IconAction(
-            contentDescription = "Home button: $name",
-            onClick = { runner.run(action) },
-            modifier = Modifier.testTag(HOME_ACTION_BUTTON_TAG),
-        ) {
-            TapIcon()
+    IconAction(
+        contentDescription = "Home button: $name",
+        onClick = { runner.run(action) },
+        modifier = modifier.testTag(HOME_ACTION_BUTTON_TAG),
+    ) {
+        if (action == LauncherAction.AppList) AppListIcon() else TapIcon()
+    }
+}
+
+/** The app list mark: a 3 by 3 grid of filled dots, about 22 dp, drawn in the content color. */
+@Composable
+private fun BoxScope.AppListIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.align(Alignment.Center).size(22.dp)) {
+        val cell = size.width / 3f
+        for (row in 0..2) for (column in 0..2) {
+            drawCircle(color, radius = cell * 0.36f, center = Offset(cell * (column + 0.5f), cell * (row + 0.5f)))
         }
     }
 }

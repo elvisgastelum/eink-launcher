@@ -22,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
@@ -103,14 +105,6 @@ class LauncherAppRowTest {
             compose.onNodeWithTag(LAUNCHER_APP_ROW_BADGE_TAG, useUnmergedTree = true).assertIsDisplayed()
             val badge = compose.onNodeWithTag(LAUNCHER_APP_ROW_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNode()
             if (badge.boundsInRoot.right / density > 360.5f) failures += "BADGE OUT $ctx: ${badge.boundsInRoot}"
-            if (layout == AppRowLayout.LEFT_WITH_CIRCLES) {
-                compose.onNodeWithTag(LAUNCHER_APP_ROW_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
-                val m = compose.onNodeWithTag(LAUNCHER_APP_ROW_MONOGRAM_TAG, useUnmergedTree = true)
-                    .fetchSemanticsNode().boundsInRoot
-                if (m.left < bounds.left || m.right > bounds.right || m.top < bounds.top || m.bottom > bounds.bottom) {
-                    failures += "MONOGRAM OUTSIDE ROW $ctx: $m vs $bounds"
-                }
-            }
             assertTrue(failures.joinToString("\n", prefix = "Row fit problems:\n"), failures.isEmpty())
         }
     }
@@ -129,20 +123,25 @@ class LauncherAppRowTest {
         }
     }
 
-    @Test fun monogramShownOnlyInLeftWithCircles() {
-        show { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT_WITH_CIRCLES, onClick = {}) }
-        compose.onNode(hasText("As") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
-            .assertIsDisplayed()
-        compose.onNodeWithTag(LAUNCHER_APP_ROW_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
+    private fun rowBounds() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNode().boundsInRoot
+
+    @Test fun leftDrawsOnlyTheLabelFromTheRowStart() {
+        show { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT, onClick = {}) }
+        val label = labelNode("Asana").boundsInRoot
+        assertEquals("label starts where the row starts", rowBounds().left / density, label.left / density, 0.5f)
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString("") }
+        assertEquals(listOf("Asana"), texts)
     }
 
-    @Test fun centeredHasNoMonogram() {
+    @Test fun centeredDrawsOnlyTheLabelInTheMiddle() {
         show { LauncherAppRow(label = "Asana", layout = AppRowLayout.CENTERED, onClick = {}) }
-        assertTrue(
-            compose.onAllNodesWithTag(LAUNCHER_APP_ROW_MONOGRAM_TAG, useUnmergedTree = true)
-                .fetchSemanticsNodes().isEmpty(),
-        )
-        assertTrue(compose.onAllNodes(hasText("As"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val row = rowBounds()
+        val label = labelNode("Asana").boundsInRoot
+        assertEquals((row.left + row.right) / 2 / density, (label.left + label.right) / 2 / density, 0.5f)
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString("") }
+        assertEquals(listOf("Asana"), texts)
     }
 
     @Test fun tapCallsOnClickOnce() {
@@ -158,7 +157,7 @@ class LauncherAppRowTest {
         show {
             LauncherAppRow(
                 label = "Asana",
-                layout = AppRowLayout.LEFT_WITH_CIRCLES,
+                layout = AppRowLayout.LEFT,
                 onClick = { clicks++ },
                 onLongClick = { longClicks++ },
             )
@@ -197,21 +196,41 @@ class LauncherAppRowTest {
         assertNull(badge.getOrNull(SemanticsProperties.Text))
     }
 
-    @Test fun monogramTextFitsInsideItsCircleAtEverySize() {
-        for (size in TextSize.entries) for ((label, mono) in listOf("Wmmm" to "Wm", "Wide Mode" to "WM")) {
-            show(size) { LauncherAppRow(label = label, layout = AppRowLayout.LEFT_WITH_CIRCLES, onClick = {}) }
-            val circle = compose.onNodeWithTag(LAUNCHER_APP_ROW_MONOGRAM_TAG, useUnmergedTree = true)
-                .fetchSemanticsNode().size
-            val text = layoutOf(labelNode(mono)).size
-            val inner = circle.width - 2 * 2 * density
-            val innerH = circle.height - 2 * 2 * density
-            assertTrue("$size/$label: text=${text.width}x${text.height} circle=${circle.width}x${circle.height}px",
-                text.width <= inner && text.height <= innerH)
+    @Test fun theCallerPicksTheTextRoleAndTheVerticalPadding() {
+        for (size in TextSize.entries) {
+            var favorites: TextStyle? = null
+            var padding = 0.dp
+            show(size) {
+                favorites = EInkTheme.typography.favorites
+                padding = EInkTheme.spacing.XS
+                LauncherAppRow(
+                    label = "Asana",
+                    layout = AppRowLayout.LEFT,
+                    onClick = {},
+                    textStyle = EInkTheme.typography.favorites,
+                    verticalPadding = EInkTheme.spacing.XS,
+                )
+            }
+            val style = favorites!!
+            assertEquals("$size", style.fontSize, layoutOf(labelNode("Asana")).layoutInput.style.fontSize)
+            // The label is at most one line height tall, so the row is the touch target or the line plus the padding.
+            val height = rowBounds().height / density
+            val most = maxOf(48f, style.lineHeight.value + 2 * padding.value)
+            assertTrue("$size: row height $height not in 48..$most", height >= 47.5f && height <= most + 0.5f)
         }
     }
 
+    @Test fun theAppListRoleIsTheDefault() {
+        var appRow: TextStyle? = null
+        show {
+            appRow = EInkTheme.typography.appRow
+            LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT, onClick = {})
+        }
+        assertEquals(appRow!!.fontSize, layoutOf(labelNode("Asana")).layoutInput.style.fontSize)
+    }
+
     @Test fun noBadgeNodeWithoutDescription() {
-        show { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT_WITH_CIRCLES, onClick = {}) }
+        show { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT, onClick = {}) }
         assertTrue(
             compose.onAllNodesWithTag(LAUNCHER_APP_ROW_BADGE_TAG, useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty(),

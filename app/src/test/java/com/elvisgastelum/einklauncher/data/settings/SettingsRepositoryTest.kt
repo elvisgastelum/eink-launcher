@@ -507,7 +507,7 @@ class SettingsRepositoryTest {
     @Test
     fun newSettingsDefaults() = test {
         val s = newRepo().current()
-        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, s.appRowLayout)
+        assertEquals(AppRowLayout.LEFT, s.appRowLayout)
         assertEquals("", s.footerNote)
         assertEquals(true, s.showNotificationCount)
         assertEquals(true, s.showNotificationBadges)
@@ -610,7 +610,7 @@ class SettingsRepositoryTest {
         assertEquals(favorites, repo.favorites.first())
         assertEquals(hidden, repo.hiddenApps.first())
         assertEquals(mapOf(key(1) to "One", key(2, serial = 10L) to "Two"), repo.customLabels.first())
-        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, s.appRowLayout)
+        assertEquals(AppRowLayout.LEFT, s.appRowLayout)
         assertEquals("", s.footerNote)
         assertEquals(true, s.showNotificationCount)
         assertEquals(true, s.showNotificationBadges)

@@ -9,16 +9,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -37,9 +40,11 @@ private const val ROWS_SLOT = "rows"
 private const val FOOTER_SLOT = "footer"
 
 /**
- * Home: the clock with the status line and action button above, the paged favorites as rows, and the footer
- * pinned to the bottom. The rows per page are measured so rows never overlap the header or footer and are never
- * cut off; the favorites split into pages of that size. Swiping up shows the next page and swiping down the
+ * Home: the clock with the status line below it, the paged favorites as rows, and a bottom row with the footer note
+ * at the left and the home button icon at the right. The clock row keeps its top-right corner free for an icon (a
+ * 48 dp touch target and its gap), so the clock shrinks to fit beside it when it must. The rows per page are
+ * measured so rows never overlap the header or the bottom row and are never cut off; the favorites split into pages
+ * of that size. Swiping up shows the next page and swiping down the
  * previous one (it no longer opens the app list); [onPageFlip] is called once per real page change. A long press
  * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run the saved
  * bindings. A tap on a row launches the app at once and a long press calls [onLongPress].
@@ -62,8 +67,13 @@ fun HomeScreen(
     val pageCount = pageCountState.intValue
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
-    // Gap between favorite rows, as in the reference home; it keeps 4 to 6 rows per page at text size M.
-    val rowGap = EInkTheme.spacing.L
+    val footerGap = EInkTheme.spacing.S
+    // Favorites in their 32 Bold role with tight rows: about 10 per page at text size M on a 720 x 1440 screen.
+    val rowStyle = EInkTheme.typography.favorites
+    val rowPadding = EInkTheme.spacing.XS
+    val rowGap = EInkTheme.spacing.XS
+    // The top-right corner stays free for an icon: its gap and a 48 dp touch target.
+    val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
 
     PagedScreen(
         pageCount = pageCount,
@@ -91,30 +101,43 @@ fun HomeScreen(
 
                 val rowHeight = subcompose(ROW_PROBE_SLOT) {
                     Box(Modifier.clearAndSetSemantics {}) {
-                        LauncherAppRow(label = "Ag", layout = settings.appRowLayout, onClick = {})
+                        LauncherAppRow(
+                            label = "Ag",
+                            layout = settings.appRowLayout,
+                            onClick = {},
+                            textStyle = rowStyle,
+                            verticalPadding = rowPadding,
+                        )
                     }
                 }.maxOfOrNull { it.measure(loose).height } ?: 0
 
                 val headerPlaceables = subcompose(HEADER_SLOT) {
-                    Row(Modifier.fillMaxWidth()) {
-                        Column(Modifier.weight(1f)) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth()) {
                             HomeClock(
                                 clockFormat = settings.clockFormat,
                                 onMinuteChange = onClockMinute,
+                                modifier = Modifier.weight(1f),
                             )
-                            HomeStatusLine(settings)
+                            Spacer(Modifier.width(topRightIconSlot))
                         }
-                        HomeActionButton(settings)
+                        HomeStatusLine(settings)
                     }
                 }.map { it.measure(loose) }
                 val headerHeight = headerPlaceables.maxOfOrNull { it.height } ?: 0
 
                 val footerPlaceables = subcompose(FOOTER_SLOT) {
-                    HomeFooter(settings, Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
+                        Box(Modifier.weight(1f)) { HomeFooter(settings) }
+                        HomeActionButton(settings)
+                    }
                 }.map { it.measure(loose) }
                 val footerHeight = footerPlaceables.maxOfOrNull { it.height } ?: 0
+                val footerGapPx = if (footerHeight > 0) footerGap.roundToPx() else 0
 
-                val available = (height - headerHeight - spacerPx - footerHeight).coerceAtLeast(0)
+                val available = (height - headerHeight - spacerPx - footerGapPx - footerHeight).coerceAtLeast(0)
+                val availableDp = available.toDp()
                 // n rows need n * rowHeight + (n - 1) * rowGap.
                 val rows = maxOf(Paging.rowsPerPage(available + rowGapPx, rowHeight + rowGapPx), 1)
                 val count = favoritePageCount(favorites.size, rows)
@@ -127,13 +150,7 @@ fun HomeScreen(
 
                 val rowsPlaceables = subcompose(ROWS_SLOT) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(rowGap)) {
-                        if (favorites.isEmpty()) {
-                            Text(
-                                text = "No favorites yet",
-                                style = EInkTheme.typography.body,
-                                color = EInkTheme.colors.secondaryContent,
-                            )
-                        }
+                        if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
                         favoritesOnPage(favorites, current, rows).forEach { app ->
                             LauncherAppRow(
                                 label = app.label,
@@ -141,6 +158,8 @@ fun HomeScreen(
                                 onClick = { onLaunch(app) },
                                 onLongClick = { onLongPress(app) },
                                 badgeDescription = badgeFor(app),
+                                textStyle = rowStyle,
+                                verticalPadding = rowPadding,
                             )
                         }
                     }
@@ -153,5 +172,24 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+/** The empty home, centred in the space the rows would use. */
+@Composable
+private fun NoFavorites(modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "No favorites yet",
+            style = EInkTheme.typography.body,
+            color = EInkTheme.colors.content,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "Long-press an app in the list to add one.",
+            style = EInkTheme.typography.body,
+            color = EInkTheme.colors.secondaryContent,
+            textAlign = TextAlign.Center,
+        )
     }
 }
