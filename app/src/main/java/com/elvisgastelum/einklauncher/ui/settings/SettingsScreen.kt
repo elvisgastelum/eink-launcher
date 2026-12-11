@@ -51,7 +51,7 @@ fun SettingsScreen(
     var areaHeightPx by remember { mutableIntStateOf(0) }
     var areaWidthPx by remember { mutableIntStateOf(0) }
     val measurer = rememberTextMeasurer()
-    // One single-line row (AppRow height): the least area worth showing rows in.
+    // One single-line settings row: the least area worth showing rows in.
     val rowHeightPx = settingsRowHeightPx()
 
     // A group's header rides with its section's first row, unless the previous section with rows had the same header.
