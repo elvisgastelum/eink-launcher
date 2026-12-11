@@ -33,7 +33,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -103,10 +105,13 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * the first one when [tab] changes. A task whose page is shown whenever it lands on another page is named by
  * [followId] (for example the task just added).
  *
- * While the field has the focus the screen is in adding mode: the tabs, Close and the Completed bar are not
- * composed (the title keeps its height) and the list takes the space under the field. Add, Save, the keyboard's Done
- * and Back end it by clearing the focus, which closes the keyboard; text typed stays in the field when it ends
- * without Add. During an edit Back is left to the caller, which cancels the edit.
+ * While the field has the focus in touch mode (design B, with the on-screen keyboard up) the screen is in adding
+ * mode: the tabs, Close and the Completed bar are not composed (the title keeps its height) and the list takes the
+ * space under the field; [onAddingStart] is called when it starts. Add, Save, the keyboard's Done and Back end it by
+ * clearing the focus, which closes the keyboard; text typed stays in the field when it ends without Add. During an
+ * edit Back is left to the caller, which cancels the edit. Outside touch mode (a hardware keyboard or D-pad, with no
+ * on-screen keyboard to make room for) nothing hides: there Android hands the focus straight back to the field
+ * whenever it is cleared, so focus alone could never end adding mode.
  *
  * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
  * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
@@ -131,18 +136,21 @@ internal fun TasksScreen(
     editingId: Long? = null,
     move: TaskMove? = null,
     followId: Long? = null,
+    onAddingStart: () -> Unit = {},
 ) {
     val space = EInkTheme.spacing.M
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var fieldFocused by remember { mutableStateOf(false) }
+    val adding = fieldFocused && move == null && LocalInputModeManager.current.inputMode == InputMode.Touch
+    LaunchedEffect(adding) { if (adding) onAddingStart() }
     // The field is not composed during a move, so the focus waits until it is back.
     LaunchedEffect(editingId, move == null) {
         if (editingId != null && move == null) field.requestFocus()
         if (editingId == null) focusManager.clearFocus(force = true)
     }
-    BackHandler(enabled = fieldFocused && editingId == null && move == null) { focusManager.clearFocus(force = true) }
+    BackHandler(enabled = adding && editingId == null) { focusManager.clearFocus(force = true) }
     Column(
         modifier
             .fillMaxSize()
@@ -150,7 +158,7 @@ internal fun TasksScreen(
             .padding(top = space, bottom = space),
     ) {
         if (move == null) {
-            TasksTitleRow("Tasks", if (fieldFocused) null else "Close", onClose)
+            TasksTitleRow("Tasks", if (adding) null else "Close", onClose)
             AddTaskRow(
                 text = text,
                 onTextChange = onTextChange,
@@ -164,7 +172,7 @@ internal fun TasksScreen(
                 focus = field,
                 modifier = Modifier.padding(horizontal = space),
             )
-            if (!fieldFocused) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+            if (!adding) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
         } else {
             TasksTitleRow("Tasks", actionLabel = null, onAction = {})
             Text(
@@ -183,7 +191,8 @@ internal fun TasksScreen(
             page = page,
             onPageChange = { page = it },
             modifier = Modifier.weight(1f).padding(start = space),
-            followId = move?.task?.id ?: followId,
+            // Not while adding: the list resizes then, and must not jump to the last new task (see onAddingStart).
+            followId = move?.task?.id ?: followId.takeUnless { adding },
             empty = {
                 Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
                 Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
@@ -202,7 +211,7 @@ internal fun TasksScreen(
         }
         if (move != null) {
             MoveControls(move, tasks)
-        } else if (!fieldFocused) {
+        } else if (!adding) {
             CompletedBar(doneCount, onOpenCompleted)
         }
     }

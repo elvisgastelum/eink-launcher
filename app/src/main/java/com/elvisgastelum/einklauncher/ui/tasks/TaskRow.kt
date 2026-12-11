@@ -58,6 +58,9 @@ internal fun TaskRow(
     val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
     val bar = EInkTheme.sizes.FocusBorder
     val padding = EInkTheme.spacing.S
+    // The underline's gap comes out of the bottom padding (wider than the bar), so the measured height holds; taken in
+    // whole pixels, because the padding and the gap round to pixels on their own (4 dp is 11 px at 420 dpi, 8 dp 21 px).
+    val bottom = if (underlined) with(LocalDensity.current) { (padding.roundToPx() - bar.roundToPx()).toDp() } else padding
     Row(
         modifier
             .fillMaxWidth()
@@ -65,8 +68,7 @@ internal fun TaskRow(
             .noMotionClickable(role = Role.Checkbox, onLongClick = onLongPress, onClick = onToggle)
             .semantics(mergeDescendants = true) { toggleableState = ToggleableState(checked) }
             .testTag(TASK_ROW_TAG)
-            // The underline's gap comes out of the bottom padding (wider than the bar), so the measured height holds.
-            .padding(top = padding, bottom = if (underlined) padding - bar else padding),
+            .padding(top = padding, bottom = bottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TaskCheckbox(checked)

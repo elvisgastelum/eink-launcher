@@ -35,8 +35,8 @@ import java.util.Locale
  * so there is no flash of the empty state, of the wrong tab or of the wrong auto clear box. The tab chosen during
  * this visit wins over the stored one (and is stored), and a value that is not a Tasks tab shows All. A task added on a tab is due on that tab's
  * last day: today on Today, the last day of the week (by the phone's week rule) on This week, and no date on All;
- * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu or opens the
- * Completed page. The Completed page is opened by the bar, on its first page, and closed by its
+ * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu, opens the
+ * Completed page or starts another add. The Completed page is opened by the bar, on its first page, and closed by its
  * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose].
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
@@ -262,6 +262,8 @@ fun TasksRoute(
             onTaskLongPress = openMenu,
             editingId = editingId,
             followId = addedId,
+            // Starting another add stops keeping the last new task in view.
+            onAddingStart = { addedId = null },
             move = movingTask?.let { task ->
                 TaskMove(
                     task = task,
