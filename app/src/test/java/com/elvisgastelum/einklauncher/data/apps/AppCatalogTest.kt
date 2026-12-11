@@ -121,7 +121,7 @@ class AppCatalogTest {
     fun listsAppsOfAvailableProfilesSortedWithCollatorExcludingOwnPackage() = test {
         source.available = listOf(PERSONAL, WORK)
         source.set(PERSONAL, app("zebra", "Zebra"), app("apple", "apple"), app("eclair", "Éclair"),
-            app(OWN_PACKAGE, "E-ink Launcher"), app("phone", "Phone", system = true))
+            app(OWN_PACKAGE, "E-Ink Launcher"), app("phone", "Phone", system = true))
         source.set(WORK, app("banana", "banana"), app("zebra", "Zebra"))
 
         val list = catalog().awaitApps()
