@@ -23,7 +23,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.PageEntry
@@ -52,16 +54,26 @@ const val APP_LIST_LETTER_INDEX_TAG = "app_list_letter_index"
 /** Test tag of the page dots at the right edge, shown while a query is typed. */
 const val APP_LIST_PAGE_DOTS_TAG = "app_list_page_dots"
 
+/**
+ * Where the design draws page dots on every paged screen, search included: centres 20.5 px from the edge of the
+ * 600 px sketch of the 720 px phone, 14 dp at the HiBreak's 276 dpi. Each dot's target is twice as wide, so the
+ * dot sits in its middle and the whole target stays on the screen.
+ */
+private val DOT_CENTRE_FROM_EDGE = 14.dp
+
 private const val ROW_PROBE_SLOT = "rowProbe"
 private const val PAGE_SLOT = "page"
 
 /**
  * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
- * row layout. Only the rows that fit the screen are composed, followed by a "Settings" row that always ends the last
- * page. Pages turn instantly: swipe up is the next page and swipe down the previous one; swipe down on the first page
- * closes the list through [onClose] and discards a typed query. Sideways swipes and double tap on empty space run the
+ * row layout. Only the rows that fit the screen are composed, followed by a "Settings" row that ends the last page
+ * (with no matching app, only when the query matches Settings itself). Pages turn instantly: swipe up is the next
+ * page and swipe down the previous one; swipe down on the first page closes the list through [onClose] and discards a
+ * typed query. Sideways swipes and double tap on empty space run the
  * saved gesture bindings. There are no tap zones and no "n / N" text: with a blank query the right edge shows the A-Z
- * index (the current letter is marked; tap or slide to jump), and while a query is typed it shows page dots instead.
+ * index (the current letter is marked; tap or slide to jump), and while a query is typed it shows page dots instead,
+ * drawn where the design draws them. With no app matching, the page says "No apps match", aligned like the rows; the
+ * Settings row follows it only when the query matches Settings itself.
  * [onPageFlip] is called once per real page change (the refresh controller counts it), never when nothing changed.
  * Nothing scrolls or animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0;
  * Enter launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears
@@ -181,6 +193,7 @@ fun AppListScreen(
                 Box(Modifier.clearAndSetSemantics {}) { LauncherAppRow(label = "Ag", layout = settings.appRowLayout, onClick = {}) }
             }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
             val rows = Paging.rowsPerPage(height, rowHeight)
+            val firstRowHeight = rowHeight.toDp()
             val pageCount = Paging.pageCount(shown.size, rows)
             val currentPage = Paging.clampPage(page, pageCount)
             latest[1] = pageCount
@@ -196,9 +209,15 @@ fun AppListScreen(
                         .testTag(APP_LIST_PAGE_TAG)
                         .launcherGestures(onNextPage = next, onPreviousPage = previous),
                 ) {
+                    val noMatch = query.isNotBlank() && shown.isEmpty()
                     PageRows(
-                        entries = Paging.pageEntries(shown, currentPage, rows),
-                        showNoMatch = query.isNotBlank() && shown.isEmpty(),
+                        // Design 04: with no match the page holds only the message, unless Settings itself matches.
+                        entries = if (noMatch && !search.matchesSettings) {
+                            emptyList()
+                        } else {
+                            Paging.pageEntries(shown, currentPage, rows)
+                        },
+                        showNoMatch = noMatch,
                         layout = settings.appRowLayout,
                         onLaunch = { launch(it) },
                         onLongPress = onLongPress,
@@ -220,15 +239,20 @@ fun AppListScreen(
                                 LetterIndex.pageForLetter(labels, letter, rows)?.let { jumpTo(it) }
                             },
                             modifier = Modifier.testTag(APP_LIST_LETTER_INDEX_TAG),
+                            firstRowHeight = firstRowHeight,
                         )
                     } else {
+                        // The dots keep the index's 48 dp column, so the rows keep their width; their targets fill
+                        // its outer part, which puts every dot's centre where the design draws it.
                         PageDots(
                             currentPage,
                             pageCount,
                             onPageSelected = { jumpTo(it) },
                             modifier = Modifier
                                 .fillMaxHeight()
+                                .padding(start = EInkTheme.sizes.MinTouchTarget - DOT_CENTRE_FROM_EDGE * 2)
                                 .testTag(APP_LIST_PAGE_DOTS_TAG),
+                            targetWidth = DOT_CENTRE_FROM_EDGE * 2,
                         )
                     }
                 }
@@ -241,7 +265,7 @@ fun AppListScreen(
     }
 }
 
-/** The rows of one page, top-aligned. */
+/** The rows of one page, top-aligned; the "No apps match" message is aligned like the rows. */
 @Composable
 private fun PageRows(
     entries: List<PageEntry<AppEntry>>,
@@ -256,8 +280,10 @@ private fun PageRows(
         if (showNoMatch) {
             Text(
                 text = NO_APPS_MATCH_TEXT,
+                modifier = Modifier.fillMaxWidth(),
                 style = EInkTheme.typography.body,
                 color = EInkTheme.colors.content,
+                textAlign = if (layout == AppRowLayout.CENTERED) TextAlign.Center else TextAlign.Start,
             )
         }
         entries.forEach { entry ->

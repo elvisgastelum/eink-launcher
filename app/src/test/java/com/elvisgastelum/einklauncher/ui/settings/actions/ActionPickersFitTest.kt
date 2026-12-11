@@ -5,7 +5,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -77,7 +79,10 @@ class ActionPickersFitTest {
                     result.size.height < result.multiParagraph.height
                 if (cut) failures += "CUT \"$text\" ($context)"
             }
-        compose.onAllNodes(hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+        // The A–Z index is one 48 dp wide strip where the letter is picked by position; its letters keep the design's
+        // tight line spacing (one 24 sp label line at M), so they are not held to the 48 dp button height.
+        val button = hasClickAction() and !hasAnyAncestor(hasTestTag(APP_PICKER_LETTER_INDEX_TAG))
+        compose.onAllNodes(button, useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
             val heightDp = node.boundsInRoot.height / density
             if (heightDp < 48f) failures += "SHORT ${node.config.getOrNull(SemanticsProperties.Text)} ($context): ${heightDp}dp"
         }

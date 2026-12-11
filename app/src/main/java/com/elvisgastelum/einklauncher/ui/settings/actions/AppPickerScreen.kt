@@ -16,8 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import com.elvisgastelum.einklauncher.domain.index.LetterIndex
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
@@ -57,6 +59,10 @@ fun AppPickerScreen(
 
     val measurer = rememberTextMeasurer()
     val rowHeightPx = settingsRowHeightPx()
+    // A one-line app row: the index centres its first letter on it, as the design does.
+    val oneLineRowHeight = with(LocalDensity.current) {
+        pickerRowHeightPx(measurer, "Ag", note = null, widthPx = Constraints.Infinity).toDp()
+    }
     val items = remember(apps) {
         // The app list's order: the catalog already sorts apps A-Z for the phone's language, so both indexes match.
         apps.filterNot { it.isHidden }
@@ -118,6 +124,7 @@ fun AppPickerScreen(
                     pageOfLetter(letter)?.let { page = it }
                 },
                 modifier = Modifier.testTag(APP_PICKER_LETTER_INDEX_TAG),
+                firstRowHeight = oneLineRowHeight,
             )
         }
     }

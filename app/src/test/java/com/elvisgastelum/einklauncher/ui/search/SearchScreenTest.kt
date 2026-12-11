@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
@@ -180,14 +184,61 @@ class SearchScreenTest {
     }
 
     @Test
-    fun noMatchShowsMessageAndSettingsRow() {
+    fun noMatchShowsOnlyTheMessage() {
         show(calendarApps())
         type("zzzzqq")
+        assertTrue(exists(NO_APPS_MATCH_TEXT))
+        assertFalse("Settings row must not show for a query that matches nothing", exists("Settings"))
+    }
+
+    @Test
+    fun noAppButSettingsMatchShowsTheMessageThenSettings() {
+        show(calendarApps())
+        type("settings")
         assertTrue(exists(NO_APPS_MATCH_TEXT))
         assertTrue(exists("Settings"))
         val message = compose.onNode(hasText(NO_APPS_MATCH_TEXT)).fetchSemanticsNode().boundsInRoot.top
         val settingsRow = compose.onNode(hasText("Settings")).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(message < settingsRow)
+        assertTrue("message top $message should be above Settings top $settingsRow", message < settingsRow)
+    }
+
+    /** Left and right x of the drawn first line of the text node showing [text] (unmerged tree), in root pixels. */
+    private fun drawnLine(text: String): Pair<Float, Float> {
+        val node = compose.onNode(
+            hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.first()
+        val left = node.boundsInRoot.left
+        // A row's Text wraps its label, so its node is the drawn line, while its paragraph may be laid out wider, with
+        // line offsets in the paragraph's own coordinates. A full-width Text (the message) places its line by them.
+        if (layout.multiParagraph.width > layout.size.width + 0.5f) return left to node.boundsInRoot.right
+        return (left + layout.getLineLeft(0)) to (left + layout.getLineRight(0))
+    }
+
+    @Test
+    fun noMatchMessageStartsWithTheRowsUnderLeft() {
+        show(calendarApps(), LauncherSettings(appRowLayout = AppRowLayout.LEFT))
+        type("settings")
+        val message = drawnLine(NO_APPS_MATCH_TEXT)
+        val settings = drawnLine("Settings")
+        assertEquals("message drawn left ${message.first} vs Settings drawn left ${settings.first}", settings.first, message.first, 1f)
+    }
+
+    @Test
+    fun noMatchMessageIsCentredWithTheRowsUnderCentered() {
+        show(calendarApps(), LauncherSettings(appRowLayout = AppRowLayout.CENTERED))
+        type("settings")
+        val message = drawnLine(NO_APPS_MATCH_TEXT)
+        val settings = drawnLine("Settings")
+        val messageCentre = (message.first + message.second) / 2f
+        val settingsCentre = (settings.first + settings.second) / 2f
+        assertEquals("message drawn centre $messageCentre vs Settings drawn centre $settingsCentre", settingsCentre, messageCentre, 2f)
+        val areaLeft = compose.onNodeWithTag(APP_LIST_PAGE_TAG).fetchSemanticsNode().boundsInRoot.left
+        val minLeft = areaLeft + 16 * compose.density.density
+        assertTrue("message drawn left ${message.first} should be right of $minLeft", message.first > minLeft)
     }
 
     @Test
