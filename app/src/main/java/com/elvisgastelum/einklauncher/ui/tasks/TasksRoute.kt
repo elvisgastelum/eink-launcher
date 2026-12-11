@@ -48,8 +48,9 @@ import java.util.Locale
  * opens the Tasks field with the task's text and returns to the Completed page, on the page it was on, after Save
  * or Back, unless the Completed page was opened and left again during the edit. At the bottom of the Completed
  * page the auto clear box turns auto clear on or off, the text next to it opens the delay pop-up (screen G, which
- * also turns it on), and Clear list asks before deleting every done task (screen F1). Ticking the box deletes
- * nothing at once: auto clear still runs only when the app starts and when Tasks opens.
+ * also turns it on), and Clear list asks before deleting every done task (screen F1). Ticking the box, or picking a
+ * delay, clears at once the done tasks older than the delay; unticking deletes nothing. Auto clear also still runs when
+ * the app starts and when Tasks opens.
  */
 @Composable
 fun TasksRoute(

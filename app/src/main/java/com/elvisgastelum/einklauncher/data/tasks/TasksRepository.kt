@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.retryWhen
 import java.io.IOException
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -136,16 +137,25 @@ class TasksRepository(
     /** Clear list: deletes every done task. */
     suspend fun clearDone() = update(TaskRules::clearDone)
 
-    /** Turning it on the first time uses the 7-day preset; turning it off keeps the chosen delay. */
+    /**
+     * Turning it on the first time uses the 7-day preset, and deletes at once, in the same write, the done tasks
+     * older than the delay (as [runAutoClear]). Turning it off deletes nothing and keeps the chosen delay.
+     */
     suspend fun setAutoClearEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.AUTO_CLEAR] = enabled }
+        val now = clock.instant()
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_CLEAR] = enabled
+            clearExpired(prefs, now)
+        }
     }
 
-    /** Picking a delay also turns auto clear on. */
+    /** Picking a delay also turns auto clear on, and deletes at once, in the same write, the done tasks older than it. */
     suspend fun setAutoClearDelay(delay: AutoClearDelay) {
-        dataStore.edit {
-            it[Keys.AUTO_CLEAR_DAYS] = delay.days
-            it[Keys.AUTO_CLEAR] = true
+        val now = clock.instant()
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_CLEAR_DAYS] = delay.days
+            prefs[Keys.AUTO_CLEAR] = true
+            clearExpired(prefs, now)
         }
     }
 
@@ -155,27 +165,32 @@ class TasksRepository(
 
     /**
      * Deletes done tasks older than the delay when auto clear is on; call it when the app starts and
-     * when Tasks opens. Returns how many were deleted. A failed write is skipped and returns 0;
-     * the next run (when Tasks opens) tries again.
+     * when Tasks opens (turning auto clear on or picking a delay also does it). Returns how many were
+     * deleted. A failed write is skipped and returns 0; the next run (when Tasks opens) tries again.
      */
     suspend fun runAutoClear(): Int {
         var removed = 0
         val now = clock.instant()
         try {
-            dataStore.edit { prefs ->
-                val setting = readAutoClear(prefs)
-                if (!setting.enabled) return@edit
-                val current = readTasks(prefs)
-                val next = TaskRules.autoClear(current, setting, now)
-                if (next != current) {
-                    writeTasks(prefs, next)
-                    removed = current.size - next.size
-                }
-            }
+            dataStore.edit { prefs -> removed = clearExpired(prefs, now) }
         } catch (_: IOException) {
             return 0
         }
         return removed
+    }
+
+    /**
+     * The auto clear rule for one edit: when the stored setting is on, removes the done tasks it says have expired
+     * at [now] ([TaskRules.autoClear]; open tasks never match). Returns how many were removed; 0 when it is off.
+     */
+    private fun clearExpired(prefs: MutablePreferences, now: Instant): Int {
+        val setting = readAutoClear(prefs)
+        if (!setting.enabled) return 0
+        val current = readTasks(prefs)
+        val next = TaskRules.autoClear(current, setting, now)
+        if (next == current) return 0
+        writeTasks(prefs, next)
+        return current.size - next.size
     }
 
     // Every mutation is one DataStore.edit, which is atomic and serialized across callers.
