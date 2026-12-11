@@ -202,9 +202,12 @@ class LanFileServer(
     /** Stops sharing: closes the socket and every connection and signs every browser out. */
     @Synchronized
     fun stop() {
-        session?.close()
-        session = null
-        mutableState.value = LanServerState.Stopped()
+        try {
+            session?.close()
+        } finally {
+            session = null
+            mutableState.value = LanServerState.Stopped()
+        }
     }
 
     private fun stopped(failure: LanFailure): LanServerState =
@@ -414,22 +417,35 @@ class LanFileServer(
             }
         }
 
+        /** Every step runs even if an earlier one throws, so one failure never leaves the port, a connection or the name held. */
         fun close() {
             active = false
-            auth.endAllSessions()
+            quietly(auth::endAllSessions)
             closeQuietly(serverSocket)
-            connections.toList().forEach(::drop)
-            workers.shutdownNow()
-            watchdog.shutdownNow()
-            // After the page is gone: saying goodbye and waiting for the responder takes a moment.
-            try {
-                announcement.close()
-            } catch (e: RuntimeException) {
-                // Its socket and lock are released on every path; nothing else is left to stop.
-            }
+            // Walked in place, not copied: connections close on their own threads meanwhile, and this set's iterator
+            // skips one that is gone, where toList() counts first and then fails to read the one it counted.
+            for (connection in connections) quietly { drop(connection) }
+            quietly(workers::shutdownNow)
+            quietly(watchdog::shutdownNow)
+            // After the page is gone: saying goodbye and waiting for the responder takes a moment. Its socket and lock
+            // are released on every path, even when it throws.
+            quietly(announcement::close)
             // On Linux a listening socket stays open until the thread blocked in accept() wakes up, so wait
             // for it: otherwise the port still answers after stop(), and an immediate start() finds it busy.
-            acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
+            try {
+                acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+
+        /** Runs one step of [close]; a step that throws is skipped so the next ones still run. */
+        private inline fun quietly(step: () -> Unit) {
+            try {
+                step()
+            } catch (e: RuntimeException) {
+                // Nothing more can be done for this step.
+            }
         }
     }
 
@@ -437,9 +453,12 @@ class LanFileServer(
     private fun failed(failedSession: Session, failure: LanFailure) {
         synchronized(this) {
             if (session !== failedSession) return
-            failedSession.close()
-            session = null
-            mutableState.value = LanServerState.Stopped(failure)
+            try {
+                failedSession.close()
+            } finally {
+                session = null
+                mutableState.value = LanServerState.Stopped(failure)
+            }
         }
     }
 
