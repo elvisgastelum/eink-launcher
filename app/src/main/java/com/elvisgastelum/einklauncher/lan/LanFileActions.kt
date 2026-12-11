@@ -116,7 +116,7 @@ internal class LanFileActions(
     fun move(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse {
         val path = request.query["path"].orEmpty()
         val place = place(path) ?: return missingFolder(path)
-        if (request.contentLength > MAX_FORM_BYTES) return tooMany(place)
+        if (request.contentLength > MAX_FORM_BYTES) return tooLarge(place)
         val form = readForm(request) ?: return badForm()
         val names = itemNames(form) ?: return badItem()
         if (names.isEmpty()) return badItem()
@@ -172,7 +172,7 @@ internal class LanFileActions(
     fun delete(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val path = request.query["path"].orEmpty()
         val place = place(path) ?: return missingFolder(path)
-        if (request.contentLength > MAX_FORM_BYTES) return tooMany(place)
+        if (request.contentLength > MAX_FORM_BYTES) return tooLarge(place)
         val form = readForm(request) ?: return badForm()
         val names = itemNames(form) ?: return badItem()
         if (names.isEmpty()) return badItem()
@@ -231,7 +231,7 @@ internal class LanFileActions(
     fun selection(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val path = request.query["path"].orEmpty()
         val place = place(path) ?: return missingFolder(path)
-        if (request.contentLength > MAX_FORM_BYTES) return tooMany(place)
+        if (request.contentLength > MAX_FORM_BYTES) return tooLarge(place)
         val form = readForm(request) ?: return badForm()
         val names = itemNames(form) ?: return badItem()
         if (names.size > MAX_SELECTED_ITEMS) return tooMany(place)
@@ -453,6 +453,12 @@ internal class LanFileActions(
     private fun tooMany(place: Place): HttpResponse = notices.redirect(
         place.href,
         Notice("Too many items selected. Select up to ${String.format(Locale.ROOT, "%,d", MAX_SELECTED_ITEMS)} at a time. Nothing changed."),
+    )
+
+    /** A form over [MAX_FORM_BYTES]: long names, such as ones in Chinese, fill it well before [MAX_SELECTED_ITEMS]. */
+    private fun tooLarge(place: Place): HttpResponse = notices.redirect(
+        place.href,
+        Notice("The selected names are too long to send at once. Select fewer items. Nothing changed."),
     )
 
     /**

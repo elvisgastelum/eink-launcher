@@ -413,11 +413,18 @@ class LanRouterSelectionTest {
 
     @Test
     fun aSelectionFormOverTheSizeLimitIsRefusedAndNothingChanges() {
-        val huge = "x".repeat(130 * 1024)
-        for (route in listOf("/selection?path=Books", "/delete?path=Books", "/move?path=Books")) {
-            val response = post(route, "item" to "Dune.epub", "item" to huge, "files" to "1", "to" to "Documents", "do" to "delete")
-            assertRedirectsTo("/?path=Books", response)
-            assertTrue(follow(response).bodyText().contains("Too many items selected. Select up to 1,000 at a time. Nothing changed."))
+        // 400 names of 40 Chinese characters: well under 1,000 items, but each name is about 360 bytes once encoded.
+        val long = (1..400).map { "item" to "${"書".repeat(40)} $it.epub" }
+        val huge = listOf("item" to "x".repeat(130 * 1024))
+        for (names in listOf(long, huge)) {
+            for (route in listOf("/selection?path=Books", "/delete?path=Books", "/move?path=Books")) {
+                val fields = listOf("item" to "Dune.epub") + names + listOf("files" to "1", "to" to "Documents", "do" to "delete")
+                val response = post(route, *fields.toTypedArray())
+                assertRedirectsTo("/?path=Books", response)
+                val page = follow(response).bodyText()
+                assertTrue(page, page.contains("The selected names are too long to send at once. Select fewer items. Nothing changed."))
+                assertFalse(page, page.contains("Too many items selected."))
+            }
         }
         assertTrue(File(root, "Books/Dune.epub").exists())
     }
