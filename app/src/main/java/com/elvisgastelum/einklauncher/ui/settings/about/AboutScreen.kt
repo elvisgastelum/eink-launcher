@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +37,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.isSpecified
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
-import com.elvisgastelum.einklauncher.ui.settings.SettingsDisabledRow
+import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -75,7 +76,8 @@ internal val LICENCES = listOf(
  * About & licences: app version, the no-network and no-analytics statements, and the bundled licence
  * texts read from assets/licenses. Opens from the settings screen; [onBack] returns to it. Opening a
  * licence shows its text paged by measured lines; Back (system or row) goes licence -> about -> settings.
- * Text only, paged, no scrolling and no animations.
+ * Both views page by swipe up/down and the page dots of [PagedScreen]. Text only, no scrolling and no
+ * animations.
  */
 @Composable
 fun AboutScreen(
@@ -85,42 +87,56 @@ fun AboutScreen(
     var openLicence by rememberSaveable { mutableStateOf<String?>(null) }
     var licencePage by rememberSaveable { mutableIntStateOf(0) }
     var listPage by rememberSaveable { mutableIntStateOf(0) }
+    // Measured inside the page content (the area depends on the dots column), reported up for the dots.
+    var listPageCount by remember { mutableIntStateOf(1) }
+    var licencePageCount by remember { mutableIntStateOf(1) }
     // Composed after SettingsNavigation's handler, so it wins while a licence is open.
     BackHandler(enabled = openLicence != null) { openLicence = null }
 
     val licence = LICENCES.firstOrNull { it.file == openLicence }
-    Column(
-        modifier
-            .fillMaxSize()
-            .testTag(ABOUT_SCREEN_TAG)
-            .systemBarsAndImeFinalPadding()
-            .padding(EInkTheme.spacing.M),
-    ) {
-        if (licence == null) {
-            AboutMain(
-                page = listPage,
-                onPageChange = { listPage = it },
-                onBack = onBack,
-                onOpen = {
-                    licencePage = 0
-                    openLicence = it.file
-                },
-            )
-        } else {
-            LicenceTextView(
-                licence = licence,
-                page = licencePage,
-                onPageChange = { licencePage = it },
-                onBack = { openLicence = null },
-            )
+    // The root keeps the About tag; PagedScreen keeps its own `pagedScreen` tag one level down.
+    Box(modifier.fillMaxSize().testTag(ABOUT_SCREEN_TAG)) {
+        PagedScreen(
+            pageCount = if (licence == null) listPageCount else licencePageCount,
+            currentPage = if (licence == null) listPage else licencePage,
+            onPageChange = { if (licence == null) listPage = it else licencePage = it },
+            modifier = Modifier.systemBarsAndImeFinalPadding(),
+        ) { page ->
+            if (licence == null) {
+                AboutMain(
+                    page = page,
+                    onPageCount = { listPageCount = it },
+                    onBack = onBack,
+                    onOpen = {
+                        licencePage = 0
+                        licencePageCount = 1
+                        openLicence = it.file
+                    },
+                )
+            } else {
+                LicenceTextView(
+                    licence = licence,
+                    page = page,
+                    onPageCount = { licencePageCount = it },
+                    onBack = { openLicence = null },
+                )
+            }
         }
     }
 }
 
+/** The Back action at the start of a page. */
 @Composable
-private fun ColumnScope.AboutMain(
+private fun BackHeader(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextAction("Back", onClick = onBack)
+    }
+}
+
+@Composable
+private fun AboutMain(
     page: Int,
-    onPageChange: (Int) -> Unit,
+    onPageCount: (Int) -> Unit,
     onBack: () -> Unit,
     onOpen: (Licence) -> Unit,
 ) {
@@ -147,31 +163,33 @@ private fun ColumnScope.AboutMain(
     val pageCount = if (fitsRow) maxOf(1, pages.size) else 1
     val current = Paging.clampPage(page, pageCount)
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
+    SideEffect { onPageCount(pageCount) }
 
-    SettingsTitle("About & licences")
-    PagingControls(current, pageCount, onPageChange, onBack)
-    if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
-    SettingsStatus("Version $version")
-    SettingsStatus("No network access. No analytics or crash reporting.")
+    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+        BackHeader(onBack)
+        SettingsTitle("About & licences")
+        SettingsStatus("Version $version")
+        SettingsStatus("No network access. No analytics or crash reporting.")
 
-    Box(
-        Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .clipToBounds()
-            .onSizeChanged { areaHeightPx = it.height },
-    ) {
-        Column {
-            visible.forEach { AppRow(label = it.label, onClick = { onOpen(it) }) }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .onSizeChanged { areaHeightPx = it.height },
+        ) {
+            Column {
+                visible.forEach { AppRow(label = it.label, onClick = { onOpen(it) }) }
+            }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.LicenceTextView(
+private fun LicenceTextView(
     licence: Licence,
     page: Int,
-    onPageChange: (Int) -> Unit,
+    onPageCount: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -202,6 +220,7 @@ private fun ColumnScope.LicenceTextView(
     }
     val pageCount = maxOf(1, ranges.size)
     val current = Paging.clampPage(page, pageCount)
+    SideEffect { onPageCount(pageCount) }
     // The raw slice ends with the line's '\n'; render without it so no blank line is added.
     val pageSlice = if (measured && layout != null && ranges.isNotEmpty()) {
         val range = ranges[current]
@@ -213,50 +232,31 @@ private fun ColumnScope.LicenceTextView(
     // Null until this page's text has laid out, so a test never reads a stale or missing result.
     var overflowed by remember(pageText, style, area) { mutableStateOf<Boolean?>(null) }
 
-    SettingsTitle(licence.title)
-    PagingControls(current, pageCount, onPageChange, onBack)
-    if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
-    Box(
-        Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .clipToBounds()
-            .testTag(LICENCE_TEXT_AREA_TAG)
-            .onSizeChanged { area = it },
-    ) {
-        if (pageText.isNotEmpty()) {
-            Text(
-                text = pageText,
-                style = style,
-                onTextLayout = { overflowed = it.didOverflowHeight },
-                modifier = Modifier
-                    .testTag(LICENCE_PAGE_TEXT_TAG)
-                    .semantics {
-                        overflowed?.let { licencePageOverflow = it }
-                        licencePageSlice = pageSlice
-                    },
-            )
-        }
-    }
-}
-
-/** Previous / Next (only when paged) and the Back row, laid out like the settings controls. */
-@Composable
-private fun PagingControls(current: Int, pageCount: Int, onPageChange: (Int) -> Unit, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (pageCount > 1) {
-            if (current > 0) {
-                AppRow(label = "Previous", onClick = { onPageChange(current - 1) }, modifier = Modifier.weight(1f))
-            } else {
-                SettingsDisabledRow("Previous", Modifier.weight(1f))
-            }
-            if (current < pageCount - 1) {
-                AppRow(label = "Next", onClick = { onPageChange(current + 1) }, modifier = Modifier.weight(1f))
-            } else {
-                SettingsDisabledRow("Next", Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+        BackHeader(onBack)
+        SettingsTitle(licence.title)
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .testTag(LICENCE_TEXT_AREA_TAG)
+                .onSizeChanged { area = it },
+        ) {
+            if (pageText.isNotEmpty()) {
+                Text(
+                    text = pageText,
+                    style = style,
+                    onTextLayout = { overflowed = it.didOverflowHeight },
+                    modifier = Modifier
+                        .testTag(LICENCE_PAGE_TEXT_TAG)
+                        .semantics {
+                            overflowed?.let { licencePageOverflow = it }
+                            licencePageSlice = pageSlice
+                        },
+                )
             }
         }
-        AppRow(label = "Back", onClick = onBack, modifier = Modifier.weight(1f))
     }
 }
 

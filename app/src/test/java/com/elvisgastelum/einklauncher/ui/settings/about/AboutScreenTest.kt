@@ -4,13 +4,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
@@ -40,7 +49,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w360dp-h640dp")
 class AboutScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -50,6 +59,10 @@ class AboutScreenTest {
 
     private val job = Job()
     private lateinit var repository: SettingsRepository
+
+    private var doubleTaps = 0
+    private var leftToRight = 0
+    private var rightToLeft = 0
 
     private val licences = listOf(
         "Apache-2.0 (this app)" to "Apache-2.0.txt",
@@ -77,7 +90,15 @@ class AboutScreenTest {
             BackHandler { }
             val settings by repository.settings.collectAsState(LauncherSettings(textSize = textSize))
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
-                SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                ProvideLauncherGestures(
+                    LauncherGestureActions(
+                        onSwipeLeftToRight = { leftToRight++ },
+                        onSwipeRightToLeft = { rightToLeft++ },
+                        onDoubleTap = { doubleTaps++ },
+                    ),
+                ) {
+                    SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                }
             }
         }
         settle()
@@ -115,11 +136,49 @@ class AboutScreenTest {
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
     }
 
+    private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
+
+    private fun dotCount(): Int = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().size
+
+    private fun hasDot(index: Int) = compose.onAllNodesWithTag("pageDot:$index").fetchSemanticsNodes().isNotEmpty()
+
+    private fun swipeUp() {
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            val start = Offset(px(120), px(400))
+            swipe(start, start + Offset(0f, -px(120)), durationMillis = 200)
+        }
+        settle()
+    }
+
+    private fun swipeSideways(leftToRight: Boolean) {
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            val start = Offset(px(if (leftToRight) 60 else 240), px(580))
+            swipe(start, start + Offset(px(if (leftToRight) 120 else -120), 0f), durationMillis = 200)
+        }
+        settle()
+    }
+
+    /** Double taps at [at] (relative to the node tagged [tag]), a spot with no clickable row. */
+    private fun doubleTapEmptySpace(tag: String, at: Offset? = null) {
+        compose.onNodeWithTag(tag).performTouchInput { doubleClick(at ?: Offset(px(120), px(560))) }
+        settle()
+    }
+
+    /** Opens [label] from the About main list, swiping up to its page first when needed. */
     private fun openLicence(label: String) {
-        while (existsClickable("Previous")) click("Previous")
         var guard = 0
-        while (!exists(label) && existsClickable("Next") && guard++ < 10) click("Next")
+        while (!existsClickable(label) && dotCount() > 0 && guard++ < 10) swipeUp()
         click(label)
+    }
+
+    private fun assertNoOldPagingControls() {
+        val indicator = Regex("""\d+ / \d+""")
+        assertFalse(exists("Previous"))
+        assertFalse(exists("Next"))
+        val texts = compose.onAllNodes(hasText("")).fetchSemanticsNodes().flatMap { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        }
+        assertTrue("old indicator in $texts", texts.none { indicator.containsMatchIn(it) })
     }
 
     private fun pressBack() {
@@ -162,12 +221,11 @@ class AboutScreenTest {
         show(size)
         openAbout()
         val found = mutableSetOf<String>()
-        while (existsClickable("Previous")) click("Previous")
         var guard = 0
         while (guard++ < 10) {
             licences.forEach { (label, _) -> if (existsClickable(label)) found += label }
-            if (!existsClickable("Next")) break
-            click("Next")
+            if (!hasDot(guard)) break
+            swipeUp()
         }
         assertEquals("labels at $size", licences.map { it.first }.toSet(), found)
     }
@@ -188,8 +246,8 @@ class AboutScreenTest {
             assertFalse("clipped line on page $pages of $file", pageOverflowed())
             collected.append(pageSlice())
             pages++
-            if (!existsClickable("Next")) break
-            click("Next")
+            if (!hasDot(pages)) break
+            swipeUp()
             assertTrue("runaway paging in $file", pages < 500)
         }
         if (requirePaging) assertTrue("expected more than one page for $file", pages > 1)
@@ -235,4 +293,87 @@ class AboutScreenTest {
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
         assertTrue(exists("Apache-2.0 (this app)"))
     }
+
+    @Test
+    fun mainViewHasNoPreviousNextOrIndicator() {
+        show()
+        openAbout()
+        assertNoOldPagingControls()
+    }
+
+    @Test
+    fun licenceViewHasNoPreviousNextOrIndicatorAndShowsDots() {
+        show()
+        openAbout()
+        openLicence("Apache-2.0 (this app)")
+        assertNoOldPagingControls()
+        assertEquals(1, dotCount())
+        assertTrue(hasDot(0))
+        assertTrue(hasDot(1))
+        assertTrue(Regex("""Page 1 of \d+""").matches(dotDescription(0)))
+        swipeUp()
+        assertNoOldPagingControls()
+        assertTrue(Regex("""Page 2 of \d+""").matches(dotDescription(1)))
+    }
+
+    @Test
+    fun tappingADotJumpsToThatPage() {
+        show()
+        openAbout()
+        openLicence("Apache-2.0 (this app)")
+        val first = pageSlice()
+        compose.onNodeWithTag("pageDot:1").performClick()
+        settle()
+        assertFalse(first == pageSlice())
+        compose.onNodeWithTag("pageDot:0").performClick()
+        settle()
+        assertEquals(first, pageSlice())
+    }
+
+    @Test
+    fun gesturesReachTheProvidedActionsOnTheMainView() {
+        show()
+        openAbout()
+        doubleTapEmptySpace("pagedScreen")
+        assertEquals(1, doubleTaps)
+        swipeSideways(leftToRight = true)
+        assertEquals(1, leftToRight)
+        assertEquals(0, rightToLeft)
+        swipeSideways(leftToRight = false)
+        assertEquals(1, rightToLeft)
+        assertEquals(1, leftToRight)
+        assertEquals(1, doubleTaps)
+    }
+
+    @Test
+    fun gesturesReachTheProvidedActionsOnAnOpenLicence() {
+        show()
+        openAbout()
+        openLicence("Inter font (OFL)")
+        doubleTapEmptySpace(LICENCE_TEXT_AREA_TAG, Offset(px(120), px(100)))
+        assertEquals(1, doubleTaps)
+        swipeSideways(leftToRight = true)
+        assertEquals(1, leftToRight)
+        assertEquals(0, rightToLeft)
+        swipeSideways(leftToRight = false)
+        assertEquals(1, rightToLeft)
+        assertEquals(1, leftToRight)
+        assertEquals(1, doubleTaps)
+    }
+
+    @Test
+    fun backActionStepsLicenceToMainToSettings() {
+        show()
+        openAbout()
+        openLicence("Inter font (OFL)")
+        click("Back")
+        compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+        assertTrue(exists("Apache-2.0 (this app)"))
+        click("Back")
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    private fun dotDescription(index: Int): String =
+        compose.onNodeWithTag("pageDot:$index").fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull().orEmpty()
 }
