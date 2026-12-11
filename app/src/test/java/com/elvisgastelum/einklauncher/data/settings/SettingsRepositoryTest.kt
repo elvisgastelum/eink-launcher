@@ -683,4 +683,52 @@ class SettingsRepositoryTest {
         job.cancelAndJoin()
         assertEquals(TasksOnHome.THIS_WEEK, open(file).repo.current().tasksOnHome)
     }
+
+    @Test
+    fun lanNameDefaultsToHibreak() = test {
+        val repo = newRepo()
+        assertEquals("hibreak", repo.current().lanName)
+    }
+
+    @Test
+    fun lanNameRoundTripsAcrossRepositories() = test {
+        val file = File(tmp.root, "lan_name.preferences_pb")
+        val handle = open(file)
+        assertTrue(handle.repo.setLanName("my-phone-2"))
+        handle.job.cancelAndJoin()
+        val reader = open(file)
+        assertEquals("my-phone-2", reader.repo.current().lanName)
+        reader.job.cancelAndJoin()
+    }
+
+    @Test
+    fun lanNameIsStoredNormalizedUnderLanName() = test {
+        val file = File(tmp.root, "lan_name_key.preferences_pb")
+        val handle = open(file)
+        assertTrue(handle.repo.setLanName("My-Phone"))
+        handle.job.cancelAndJoin()
+        val job = Job()
+        jobs += job
+        val raw = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).data.first()
+        assertEquals("my-phone", raw[stringPreferencesKey("lan_name")])
+    }
+
+    @Test
+    fun invalidLanNameStoresNothingAndKeepsThePreviousName() = test {
+        val repo = newRepo()
+        assertTrue(repo.setLanName("kitchen"))
+        assertEquals(false, repo.setLanName("bad name"))
+        assertEquals("kitchen", repo.current().lanName)
+    }
+
+    @Test
+    fun invalidStoredLanNameLoadsAsHibreak() = test {
+        val file = File(tmp.root, "lan_name_bogus.preferences_pb")
+        val job = Job()
+        jobs += job
+        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
+            .edit { it[stringPreferencesKey("lan_name")] = "bad name" }
+        job.cancelAndJoin()
+        assertEquals("hibreak", open(file).repo.current().lanName)
+    }
 }

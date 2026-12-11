@@ -653,7 +653,7 @@ class SettingsScreenTest {
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button", "Footer note",
             "Tasks on home", "Double tap", "Swipe left to right", "Swipe right to left", "Long-press \u00b7 Settings \u00b7 always",
             "Notification access", "Count on home", "Badges on favorites",
-            "LAN sharing", "All files access",
+            "LAN sharing", "Name", "All files access",
             "Favorites order", "Hidden apps", "About & licences",
         )
         assertEquals(expected, names)

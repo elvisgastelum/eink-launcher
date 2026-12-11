@@ -67,6 +67,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowNotificationBadges(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_BADGES] = value }
     suspend fun setTasksOnHome(value: TasksOnHome) = edit { it[Keys.TASKS_ON_HOME] = value.storageId }
 
+    /** Stores the [LanName.normalize]d [value] and returns true, or stores nothing and returns false when it is not valid. */
+    suspend fun setLanName(value: String): Boolean {
+        val name = LanName.validOrNull(value) ?: return false
+        edit { it[Keys.LAN_NAME] = name }
+        return true
+    }
+
     /** Stored as a single line; an empty result removes the key. Not trimmed (called per keystroke). */
     suspend fun setFooterNote(value: String) = edit {
         val line = LauncherSettings.singleLineFooter(value)
@@ -177,6 +184,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
         // Added with Tasks; stores written before it load as This week.
         tasksOnHome = TasksOnHome.fromStorageId(prefs[Keys.TASKS_ON_HOME]),
+        // Added with MVP-80; stores written before it, or holding a name that is not valid, load as hibreak.
+        lanName = prefs[Keys.LAN_NAME]?.let(LanName::validOrNull) ?: LanName.DEFAULT,
         actionBindings = ActionBinding.entries.associateWith { it.decode(prefs[Keys.action(it)]) },
     )
 
@@ -224,6 +233,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_NOTIFICATION_COUNT = booleanPreferencesKey("show_notification_count")
         val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
         val TASKS_ON_HOME = stringPreferencesKey("tasks_on_home")
+        val LAN_NAME = stringPreferencesKey("lan_name")
 
         fun action(binding: ActionBinding) = stringPreferencesKey("action:" + binding.storageId)
     }

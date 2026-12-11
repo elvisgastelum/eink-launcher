@@ -123,6 +123,7 @@ class LanSectionTest {
         reveal("LAN SHARING")
         compose.onNodeWithText("LAN SHARING").assertIsDisplayed()
         compose.onNode(shows("LAN sharing", "Off")).assertIsDisplayed()
+        reveal("All files access")
         compose.onNode(shows("All files access", "Off")).assertIsDisplayed()
     }
 
@@ -133,6 +134,7 @@ class LanSectionTest {
         reveal("All files access")
         compose.onNode(shows("All files access", "On")).assertIsDisplayed()
         // Sharing is only ever on while its own screen is open, so the list always reads Off.
+        reveal("LAN sharing")
         compose.onNode(shows("LAN sharing", "Off")).assertIsDisplayed()
     }
 
@@ -197,5 +199,29 @@ class LanSectionTest {
         settle()
         assertEquals(1, lan.accessPagesOpened)
         assertFalse(screenShown())
+    }
+
+    @Test
+    fun nameRowReadsHibreakLocalByDefault() {
+        show()
+        reveal("Name")
+        compose.onNode(shows("Name", "hibreak.local")).assertIsDisplayed()
+    }
+
+    @Test
+    fun nameRowReadsTheStoredNameAfterItChanges() {
+        runBlocking { repository.setLanName("kitchen") }
+        show()
+        reveal("Name")
+        compose.onNode(shows("Name", "kitchen.local")).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingNameOpensTheNamePage() {
+        show()
+        reveal("Name")
+        compose.onNode(clickable("Name")).performClick()
+        settle()
+        compose.onNodeWithText("The address your computer opens.").assertIsDisplayed()
     }
 }

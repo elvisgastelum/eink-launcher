@@ -9,12 +9,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingRoute
 import com.elvisgastelum.einklauncher.ui.lan.rememberLanSharingDeps
 
 /**
  * LAN sharing: a row that opens its screen (it always reads Off, because sharing is only on while that screen is
- * open) and the All files access state, which opens Android's own page where the switch is.
+ * open), the Name a computer opens (`<name>.local`, edited on its own page) and the All files access state, which
+ * opens Android's own page where the switch is.
  */
 val lanSection = SettingsSection(
     id = "lan",
@@ -24,11 +26,13 @@ val lanSection = SettingsSection(
         val accessOn = rememberAllFilesAccess()
         listOf(
             SettingRow.Item("LAN sharing", "Off") { openSubPage("sharing") },
+            SettingRow.Item("Name", settings.lanName + LanName.SUFFIX) { openSubPage("name") },
             SettingRow.Item("All files access", if (accessOn) "On" else "Off") { deps.openAllFilesAccess() },
         )
     },
     subPages = mapOf(
         "sharing" to { LanSharingRoute(onBack = onBack, modifier = modifier) },
+        "name" to { LanNameEditor(repository, settings, onBack, modifier) },
     ),
 )
 
