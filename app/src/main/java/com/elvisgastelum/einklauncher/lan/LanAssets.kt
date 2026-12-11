@@ -286,6 +286,17 @@ input.cb[hidden]{display:none}
       }
       send(skipped);
     });
+  } else {
+    // A folder Android keeps to itself has no upload: a dragged file is refused, never opened in place of the page.
+    var refuse = function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      try {
+        event.dataTransfer.dropEffect = "none";
+      } catch (ignored) {}
+    };
+    document.addEventListener("dragover", refuse);
+    document.addEventListener("drop", refuse);
   }
 
   // Forms marked data-once go out a single time; the button goes off after the submit has started.
