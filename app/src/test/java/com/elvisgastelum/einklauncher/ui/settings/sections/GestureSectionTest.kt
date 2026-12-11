@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -86,10 +87,14 @@ class GestureSectionTest {
     }
 
     @Test
-    fun thereIsNoRowForLongPressOrTheHomeButton() {
-        // Page through the whole list: no gesture row mentions long press or the home button.
-        compose.revealOnPagedScreen(::settle) { exists("Long", substring = true) || exists("Home button", substring = true) }
+    fun thereIsNoRowForLongPressAndTheHomeButtonRowIsOnlyTheHomeSectionOne() {
+        // Page through the whole list: no row mentions long press, and the home button appears once, from the home section.
+        compose.revealOnPagedScreen(::settle) { exists("Long", substring = true) }
         assertFalse(exists("Long", substring = true))
-        assertFalse(exists("Home button", substring = true))
+        val homeButtonRows = {
+            compose.onAllNodes(hasText("Home button", substring = true)).fetchSemanticsNodes().size
+        }
+        compose.revealOnPagedScreen(::settle) { exists("Home button", substring = true) }
+        assertEquals(1, homeButtonRows())
     }
 }

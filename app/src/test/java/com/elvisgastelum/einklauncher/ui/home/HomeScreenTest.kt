@@ -44,6 +44,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
+private const val LONG_NOTE = "A footer note that is far too long to fit on one line of a small screen at any text size"
+
 /** Home at 360x640 dp: measured rows per page, paging, no overlap, gestures and row taps. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
@@ -82,8 +84,9 @@ class HomeScreenTest {
         textSize: TextSize = TextSize.M,
         layout: AppRowLayout = AppRowLayout.DEFAULT,
         bindDoubleTap: Boolean = false,
+        footerNote: String = "",
     ) {
-        settings = LauncherSettings(textSize = textSize, appRowLayout = layout, firstRunDone = true)
+        settings = LauncherSettings(textSize = textSize, appRowLayout = layout, firstRunDone = true, footerNote = footerNote)
         val actions = if (bindDoubleTap) LauncherGestureActions(onDoubleTap = { doubleTaps++ }) else LauncherGestureActions()
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
@@ -135,7 +138,7 @@ class HomeScreenTest {
             val b = n.getUnclippedBoundsInRoot()
             boxes += "row" to DpRect(b.left, b.top, b.right, b.bottom)
         }
-        listOf(HOME_CLOCK_TIME_TAG, HOME_STATUS_DATE_TAG).forEach { tag ->
+        listOf(HOME_CLOCK_TIME_TAG, HOME_STATUS_DATE_TAG, HOME_ACTION_BUTTON_TAG, HOME_FOOTER_TAG).forEach { tag ->
             val nodes = compose.onAllNodesWithTag(tag).fetchSemanticsNodes()
             if (nodes.isNotEmpty()) {
                 val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
@@ -170,7 +173,7 @@ class HomeScreenTest {
     fun `every text size reaches all 24 favorites once without overlap or cut off`() {
         for (size in TextSize.entries) {
             val all = favorites(24)
-            show(all, size)
+            show(all, size, footerNote = LONG_NOTE)
             val seen = mutableListOf<String>()
             var guard = 0
             while (guard++ < 30) {
@@ -181,6 +184,10 @@ class HomeScreenTest {
                 swipePage(up = true)
             }
             assertEquals("$size", all.map { it.label }, seen)
+            val opened = openSettings
+            compose.onNodeWithTag(HOME_CLOCK_TIME_TAG).performTouchInput { longClick() }
+            settle()
+            assertEquals("$size: long press on the clock opens settings", opened + 1, openSettings)
             // The saved page now survives the recreate, so return to page 1 before the next size starts.
             repeat(8) { swipePage(up = false) }
             compose.activityRule.scenario.recreate()
