@@ -146,11 +146,11 @@ class TasksRouteTest {
      * it is cleared; a phone is in touch mode once the screen is touched. Compose test input does not pass through the
      * window root, so touch mode is entered directly.
      */
-    private fun enterTouchMode() = compose.runOnUiThread {
+    private fun enterTouchMode(on: Boolean = true) = compose.runOnUiThread {
         val root: Any = compose.activity.window.decorView.parent
         root.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType)
             .apply { isAccessible = true }
-            .invoke(root, true)
+            .invoke(root, on)
     }
 
     private fun waitForText(text: String) =
@@ -320,6 +320,32 @@ class TasksRouteTest {
         pressBack()
         compose.waitUntil(timeoutMillis = 5_000) { callerBacks == 1 }
         assertTrue(tabsExist() && exists("Close") && barExists())
+    }
+
+    @Test
+    fun switchingBetweenKeysAndTouchWhileTheFieldHasTheFocusLeavesTheLayoutAsItIs() {
+        show(touch = false)
+        focusField()
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsFocused()
+        enterTouchMode()
+        compose.waitForIdle()
+        assertTrue("focus taken with keys: nothing hides on a later tap", tabsExist() && exists("Close") && barExists())
+        pressBack()
+        compose.waitUntil(timeoutMillis = 5_000) { callerBacks == 1 }
+    }
+
+    @Test
+    fun usingKeysWhileAddingKeepsAddingModeUntilItEnds() {
+        show()
+        focusField()
+        assertAdding()
+        enterTouchMode(on = false)
+        compose.waitForIdle()
+        assertAdding()
+        pressBack()
+        // Outside touch mode Android hands the focus straight back to the field, which then counts as not adding.
+        compose.waitUntil(timeoutMillis = 5_000) { tabsExist() && exists("Close") && barExists() }
+        assertEquals(0, callerBacks)
     }
 
     @Test

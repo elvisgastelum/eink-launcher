@@ -105,13 +105,14 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * the first one when [tab] changes. A task whose page is shown whenever it lands on another page is named by
  * [followId] (for example the task just added).
  *
- * While the field has the focus in touch mode (design B, with the on-screen keyboard up) the screen is in adding
+ * While the field has a focus it got in touch mode (design B, with the on-screen keyboard up) the screen is in adding
  * mode: the tabs, Close and the Completed bar are not composed (the title keeps its height) and the list takes the
  * space under the field; [onAddingStart] is called when it starts. Add, Save, the keyboard's Done and Back end it by
  * clearing the focus, which closes the keyboard; text typed stays in the field when it ends without Add. During an
  * edit Back is left to the caller, which cancels the edit. Outside touch mode (a hardware keyboard or D-pad, with no
  * on-screen keyboard to make room for) nothing hides: there Android hands the focus straight back to the field
- * whenever it is cleared, so focus alone could never end adding mode.
+ * whenever it is cleared, so focus alone could never end adding mode. A switch between touch and keys while the
+ * field keeps the focus changes nothing until the focus leaves.
  *
  * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
  * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
@@ -142,8 +143,11 @@ internal fun TasksScreen(
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    var fieldFocused by remember { mutableStateOf(false) }
-    val adding = fieldFocused && move == null && LocalInputModeManager.current.inputMode == InputMode.Touch
+    val inputModes = LocalInputModeManager.current
+    // True while the field has the focus it got in touch mode. Read when the focus arrives, so a later switch between
+    // touch and keys leaves the layout as it is, and the focus Android hands back outside touch mode counts as not adding.
+    var focusedByTouch by remember { mutableStateOf(false) }
+    val adding = focusedByTouch && move == null
     LaunchedEffect(adding) { if (adding) onAddingStart() }
     // The field is not composed during a move, so the focus waits until it is back.
     LaunchedEffect(editingId, move == null) {
@@ -167,7 +171,7 @@ internal fun TasksScreen(
                     focusManager.clearFocus(force = true)
                 },
                 onBlankDone = { focusManager.clearFocus(force = true) },
-                onFocusChange = { fieldFocused = it },
+                onFocusChange = { focused -> focusedByTouch = focused && inputModes.inputMode == InputMode.Touch },
                 actionLabel = if (editingId != null) "Save" else "Add",
                 focus = field,
                 modifier = Modifier.padding(horizontal = space),
