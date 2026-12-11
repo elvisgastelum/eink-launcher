@@ -83,4 +83,27 @@ class PagingTest {
         val keyboardOpen = Paging.recomputePage(1, 4, 40)
         assertEquals(1, Paging.recomputePage(keyboardOpen, 10, 40))
     }
+
+    @Test
+    fun withoutSettingsTheListHoldsOnlyTheApps() {
+        assertEquals(5, Paging.itemCount(5, withSettings = false))
+        assertEquals(1, Paging.pageCount(0, 10, withSettings = false))
+        assertTrue(Paging.pageEntries(emptyList<String>(), 0, 10, withSettings = false).isEmpty())
+    }
+
+    @Test
+    fun withoutSettingsNoPageHoldsTheRowAndPagesFollowTheApps() {
+        val apps = apps(10)
+        assertEquals(2, Paging.pageCount(apps.size, 5, withSettings = false))
+        assertEquals(3, Paging.pageCount(apps.size, 5))
+
+        val pages = (0 until 2).map { Paging.pageEntries(apps, it, 5, withSettings = false) }
+        assertTrue(pages.flatten().none { it == PageEntry.Settings })
+        assertEquals(apps.map { PageEntry.App(it) }, pages.flatten())
+    }
+
+    @Test
+    fun recomputePageWithoutSettingsClampsToTheShorterList() {
+        assertEquals(1, Paging.recomputePage(2, 5, 10, withSettings = false))
+    }
 }

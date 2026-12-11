@@ -57,6 +57,7 @@ import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
+import com.elvisgastelum.einklauncher.ui.search.LAUNCHER_SETTINGS_LABEL
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -665,7 +666,7 @@ class NavigationTest {
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
 
         openListFromHome()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText(LAUNCHER_SETTINGS_LABEL).performClick()
         settle()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
         compose.runOnIdle { navigator.goHome() }
@@ -685,7 +686,7 @@ class NavigationTest {
     fun settingsRowOpensSettingsAndBackReturnsToList() {
         show()
         openListFromHome()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText(LAUNCHER_SETTINGS_LABEL).performClick()
         settle()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
         pressBack()

@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasText
@@ -63,6 +64,7 @@ class SearchScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var flips = 0
+    private val launcherSettings = "E-Ink Launcher Settings"
     private var settingsOpened = 0
     private var closes = 0
     private var keyboardShows = 0
@@ -202,20 +204,75 @@ class SearchScreenTest {
     @Test
     fun noMatchShowsOnlyTheMessage() {
         show(calendarApps())
-        type("zzzzqq")
+        type("zzq")
         assertTrue(exists(NO_APPS_MATCH_TEXT))
         assertFalse("Settings row must not show for a query that matches nothing", exists("Settings"))
+        assertFalse("Launcher settings row must not show for a query that matches nothing", exists(launcherSettings))
     }
 
     @Test
     fun noAppButSettingsMatchShowsTheMessageThenSettings() {
         show(calendarApps())
         type("settings")
-        assertTrue(exists(NO_APPS_MATCH_TEXT))
+        for (query in listOf("settings", "launcher", "e-ink")) {
+            if (query != "settings") replaceQuery(query)
+            assertTrue("message for $query", exists(NO_APPS_MATCH_TEXT))
+            assertTrue("launcher settings row for $query", exists(launcherSettings))
+            val message = compose.onNode(hasText(NO_APPS_MATCH_TEXT)).fetchSemanticsNode().boundsInRoot.top
+            val settingsRow = compose.onNode(hasText(launcherSettings)).fetchSemanticsNode().boundsInRoot.top
+            assertTrue("message top $message should be above row top $settingsRow for $query", message < settingsRow)
+        }
+        compose.onNode(hasText(launcherSettings)).performClick()
+        settle()
+        assertEquals(1, settingsOpened)
+    }
+
+    @Test
+    fun queryThatDoesNotMatchTheLauncherLabelHidesItsRow() {
+        show(calendarApps())
+        type("ca")
+        assertTrue(exists("Calendar"))
+        assertTrue(exists("Camera"))
+        assertFalse(exists(launcherSettings))
+        assertFalse("phone check MVP-98 listed the settings row for \"ca\"", exists("Settings"))
+        assertFalse(exists(NO_APPS_MATCH_TEXT))
+    }
+
+    @Test
+    fun androidSettingsAppAndLauncherSettingsRowShowTogether() {
+        val androidSettings = entry("Settings", "android.settings")
+        show(calendarApps() + androidSettings)
+        type("settings")
         assertTrue(exists("Settings"))
-        val message = compose.onNode(hasText(NO_APPS_MATCH_TEXT)).fetchSemanticsNode().boundsInRoot.top
-        val settingsRow = compose.onNode(hasText("Settings")).fetchSemanticsNode().boundsInRoot.top
-        assertTrue("message top $message should be above Settings top $settingsRow", message < settingsRow)
+        assertTrue(exists(launcherSettings))
+        val android = compose.onNode(hasText("Settings")).fetchSemanticsNode().boundsInRoot.top
+        val launcher = compose.onNode(hasText(launcherSettings)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("launcher row top $launcher should be below Settings app top $android", launcher > android)
+        assertFalse(exists(NO_APPS_MATCH_TEXT))
+        pressEnter()
+        assertEquals(listOf(androidSettings), launched)
+        assertEquals(0, settingsOpened)
+    }
+
+    @Test
+    fun pageCountFollowsTheRowsShown() {
+        var current by mutableStateOf(numbered(40))
+        compose.setContent { EInkTheme { list(current, LauncherSettings()) } }
+        settle()
+        type("App")
+        val rows = compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            .filter { Regex("App \\d\\d").matches(it) }
+            .distinct()
+            .size
+        assertTrue("first page should hold fewer than 40 rows, held $rows", rows in 1..39)
+        current = numbered(rows)
+        settle()
+        assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
+        val before = flips
+        swipeNext()
+        assertEquals(before, flips)
+        assertTrue(exists("App 00"))
     }
 
     /** Left and right x of the drawn first line of the text node showing [text] (unmerged tree), in root pixels. */
@@ -239,7 +296,7 @@ class SearchScreenTest {
         show(calendarApps(), LauncherSettings(appRowLayout = AppRowLayout.LEFT))
         type("settings")
         val message = drawnLine(NO_APPS_MATCH_TEXT)
-        val settings = drawnLine("Settings")
+        val settings = drawnLine(launcherSettings)
         assertEquals("message drawn left ${message.first} vs Settings drawn left ${settings.first}", settings.first, message.first, 1f)
     }
 
@@ -248,7 +305,7 @@ class SearchScreenTest {
         show(calendarApps(), LauncherSettings(appRowLayout = AppRowLayout.CENTERED))
         type("settings")
         val message = drawnLine(NO_APPS_MATCH_TEXT)
-        val settings = drawnLine("Settings")
+        val settings = drawnLine(launcherSettings)
         val messageCentre = (message.first + message.second) / 2f
         val settingsCentre = (settings.first + settings.second) / 2f
         assertEquals("message drawn centre $messageCentre vs Settings drawn centre $settingsCentre", settingsCentre, messageCentre, 2f)
@@ -299,9 +356,9 @@ class SearchScreenTest {
     }
 
     @Test
-    fun enterOnExactSettingsOpensSettings() {
+    fun enterOnTheWholeLauncherSettingsLabelOpensSettings() {
         show(calendarApps())
-        type("settings")
+        type("e-ink launcher settings")
         pressEnter()
         assertEquals(1, settingsOpened)
         assertTrue(launched.isEmpty())
