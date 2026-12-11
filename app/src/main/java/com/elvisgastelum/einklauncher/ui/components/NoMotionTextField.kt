@@ -51,7 +51,7 @@ fun NoMotionTextField(
 ) {
     val colors = EInkTheme.colors
     val style = EInkTheme.typography.field
-    // The line spans the whole field at its bottom edge, like a caller's own 4 dp line drawn there (the Tasks field).
+    // The line spans the whole field at its bottom edge; callers draw no line of their own.
     val fieldModifier = modifier
         .drawBehind {
             val line = HeavyLine.toPx()
