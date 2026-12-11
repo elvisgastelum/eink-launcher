@@ -41,7 +41,7 @@ import java.util.Locale
  * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu, opens the
  * Completed page or starts another add. The Completed page is opened by the bar, on its first page, and closed by its
  * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose]. A
- * right-to-left swipe on the list, the Completed page or the month page also calls [onClose], back home; a
+ * right-to-left swipe on the list, the Completed page or the month page calls [onGoHome], home from anywhere; a
  * left-to-right swipe there runs its saved binding (`resolveSwipe` holds these rules for every screen).
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
@@ -65,6 +65,7 @@ fun TasksRoute(
     repository: TasksRepository,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onGoHome: () -> Unit = onClose,
     locale: Locale = Locale.getDefault(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -190,7 +191,7 @@ fun TasksRoute(
             ),
         )
     }
-    ProvideScreenGestures(ScreenGestures(GestureScreen.Tasks, onGoHome = onClose)) {
+    ProvideScreenGestures(ScreenGestures(GestureScreen.Tasks, onGoHome = onGoHome)) {
         if (showingCompleted) {
             CompletedTasksScreen(
                 tasks = doneTasks,
