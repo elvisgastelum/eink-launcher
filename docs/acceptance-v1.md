@@ -153,7 +153,7 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 6.1 | On home, swipe right to left. | The all-apps list opens. | ☐ Pass ☐ Fail |
-| 6.2 | On page 1 of the list, swipe down. Press Back to hide the keyboard, then slide a finger down the A–Z letters. | The swipe focuses the "Search apps" field and the keyboard comes up; the list stays on page 1 and home does not open. The slide only jumps between letters: the field is not focused again and home does not open. | ☐ Pass ☐ Fail |
+| 6.2 | On page 1 of the list, swipe down. Press Back to hide the keyboard, then slide a finger down the A–Z letters. | The swipe focuses the "Search apps" field and the keyboard comes up; the list stays on page 1 and home does not open. The slide only jumps between letters: the keyboard stays down and home does not open. | ☐ Pass ☐ Fail |
 | 6.3 | On page 2 of the list, swipe down twice. | First page 1, then the "Search apps" field is focused with the keyboard up. | ☐ Pass ☐ Fail |
 | 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
 | 6.5 | Open the all-apps list and tap the "Search apps" field. | The keyboard comes up. | ☐ Pass ☐ Fail |
@@ -180,12 +180,12 @@ These three need the launcher's accessibility service, which is off after instal
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 6.18 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
-| 6.19 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
-| 6.20 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
-| 6.21 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
-| 6.22 | Set "Double tap" to "Notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
-| 6.23 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
+| 6.20 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
+| 6.21 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
+| 6.22 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
+| 6.23 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
+| 6.24 | Set "Double tap" to "Notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
+| 6.25 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
 
 ## 7. Android "Allow restricted settings"
 
