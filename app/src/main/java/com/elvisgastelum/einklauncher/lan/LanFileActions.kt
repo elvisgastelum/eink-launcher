@@ -250,6 +250,10 @@ internal class LanFileActions(
         if (names.size > MAX_SELECTED_ITEMS) return tooMany(place)
         val action = form.single("do")
         if (action !in SELECTION_ACTIONS) return badForm()
+        // The Delete dialog's confirm sends these names again with one count each, and must fit the same limit.
+        if (action == "delete" && request.contentLength + names.size * COUNT_FIELD_BYTES + DELETE_FORM_EXTRA_BYTES > MAX_FORM_BYTES) {
+            return tooLarge(place)
+        }
         if (names.isEmpty()) return notices.redirect(place.href, Notice("Nothing was selected."))
         return when (action) {
             "zip" -> zip(place, names, keepAlive)
@@ -615,6 +619,12 @@ internal class LanFileActions(
          * destination. A bigger form is refused before its body is read.
          */
         private const val MAX_FORM_BYTES = 128 * 1024L
+
+        /** The most one `files` field adds to the Delete confirm: `&files=100000%2B`. */
+        private val COUNT_FIELD_BYTES = "&files=${SharedStorage.MAX_COUNTED_FILES}%2B".length
+
+        /** Room for the rest the Delete confirm adds to the selection's names, such as `&sel=` and its id. */
+        private const val DELETE_FORM_EXTRA_BYTES = 64
 
         /** The most items one selection, Move or Delete may name. */
         private const val MAX_SELECTED_ITEMS = 1000
