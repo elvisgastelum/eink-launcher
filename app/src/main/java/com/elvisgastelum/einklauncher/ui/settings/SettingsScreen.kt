@@ -1,11 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.settings
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -14,21 +10,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
-import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSectionScope
-import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Test tag of the settings root. */
 const val SETTINGS_SCREEN_TAG = "settings_screen"
@@ -38,7 +29,7 @@ const val SETTINGS_SCREEN_TAG = "settings_screen"
  * tapping a row cycles the latest stored value to the next one, applies it immediately and persists it.
  * [page] and [onPageChange] hold the current page, owned by the caller so it survives sub-screens. [onClose] goes back
  * to the list. The rows come from [sections], in order; a row opening a sub-page calls [onOpenSubPage] with its
- * section id and page key. Paged, no scrolling and no
+ * section id and page key. Paged by swipe and page dots, no scrolling and no
  * animations.
  */
 @Composable
@@ -84,40 +75,27 @@ fun SettingsScreen(
     val current = Paging.clampPage(page, pageCount)
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .testTag(SETTINGS_SCREEN_TAG)
-            .launcherGestures()
-            .systemBarsAndImeFinalPadding()
-            .padding(EInkTheme.spacing.M),
-    ) {
-        SettingsTitle("Settings")
-        // Exits first, so a squeezed Column never takes their height.
-        SettingsHeader(pageCount, current, onPageChange = onPageChange, exitLabel = "Close", onExit = onClose)
-        if (pageCount > 1) SettingsStatus(Paging.indicatorText(current, pageCount))
-
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clipToBounds()
-                .onSizeChanged {
-                    areaHeightPx = it.height
-                    areaWidthPx = it.width
-                },
-        ) {
-            Column {
-                visible.forEach { row ->
-                    when (row) {
-                        is SettingRow.Item -> SettingsWrappedRow(label = row.label, onClick = row.onClick)
-                        is SettingRow.Stepper -> {
-                            SettingsWrappedRow(label = row.label, onClick = null)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                AppRow(label = "-", onClick = row.onMinus, modifier = Modifier.weight(1f))
-                                AppRow(label = "+", onClick = row.onPlus, modifier = Modifier.weight(1f))
-                            }
-                        }
+    SettingsPagedLayout(
+        title = "Settings",
+        exitLabel = "Close",
+        onExit = onClose,
+        pageCount = pageCount,
+        currentPage = current,
+        onPageChange = onPageChange,
+        onAreaSizeChanged = {
+            areaHeightPx = it.height
+            areaWidthPx = it.width
+        },
+        modifier = modifier.testTag(SETTINGS_SCREEN_TAG),
+    ) { _ ->
+        visible.forEach { row ->
+            when (row) {
+                is SettingRow.Item -> SettingsWrappedRow(label = row.label, onClick = row.onClick)
+                is SettingRow.Stepper -> {
+                    SettingsWrappedRow(label = row.label, onClick = null)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        AppRow(label = "-", onClick = row.onMinus, modifier = Modifier.weight(1f))
+                        AppRow(label = "+", onClick = row.onPlus, modifier = Modifier.weight(1f))
                     }
                 }
             }

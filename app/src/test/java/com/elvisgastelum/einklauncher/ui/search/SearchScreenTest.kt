@@ -15,15 +15,17 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
-import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_INDICATOR_TAG
+import com.elvisgastelum.einklauncher.ui.list.APP_LIST_LETTER_INDEX_TAG
+import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
-import com.elvisgastelum.einklauncher.ui.list.APP_LIST_TAP_ZONE_BOTTOM_TAG
-import com.elvisgastelum.einklauncher.ui.list.APP_LIST_TAP_ZONE_TOP_TAG
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
@@ -43,6 +45,7 @@ class SearchScreenTest {
 
     private var flips = 0
     private var settingsOpened = 0
+    private var closes = 0
     private val launched = mutableListOf<AppEntry>()
     private val longPressed = mutableListOf<AppEntry>()
 
@@ -73,6 +76,7 @@ class SearchScreenTest {
             onLongPress = { longPressed += it },
             onOpenSettings = { settingsOpened++ },
             onPageFlip = { flips++ },
+            onClose = { closes++ },
         )
     }
 
@@ -103,11 +107,8 @@ class SearchScreenTest {
         settle()
     }
 
-    private fun indicator(): String =
-        compose.onNodeWithTag(APP_LIST_PAGE_INDICATOR_TAG).fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString("")
-
-    private fun pageCount(): Int = indicator().substringAfter("/").trim().toInt()
+    private fun tagExists(tag: String): Boolean =
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private fun queryText(): String =
         compose.onNodeWithTag(SEARCH_FIELD_TAG).fetchSemanticsNode()
@@ -116,13 +117,13 @@ class SearchScreenTest {
     private fun exists(text: String): Boolean =
         compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun tapBottom() {
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
+    private fun swipeNext() {
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeUp() }
         settle()
     }
 
-    private fun tapTop() {
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_TOP_TAG).performClick()
+    private fun swipePrevious() {
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeDown() }
         settle()
     }
 
@@ -144,11 +145,11 @@ class SearchScreenTest {
     @Test
     fun queryResetsToFirstPage() {
         show(numbered())
-        tapBottom()
-        tapBottom()
+        swipeNext()
+        swipeNext()
         assertEquals(2, flips)
         type("App")
-        assertTrue(indicator().startsWith("1 / "))
+        assertTrue(exists("App 00"))
         assertEquals(2, flips)
     }
 
@@ -179,7 +180,8 @@ class SearchScreenTest {
         pressEnter()
         assertEquals(listOf(calendar), launched)
         assertEquals("", queryText())
-        assertTrue(indicator().startsWith("1 / "))
+        assertTrue(exists("Calendar"))
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -255,35 +257,44 @@ class SearchScreenTest {
     }
 
     @Test
-    fun pagingStillWorksWithQuery() {
+    fun typedQueryShowsDotsInsteadOfLetters() {
         show(numbered())
         type("App")
-        val total = pageCount()
-        assertTrue(total >= 2)
-        tapBottom()
-        assertEquals("2 / $total", indicator())
-        assertEquals(1, flips)
+        assertFalse(tagExists(APP_LIST_LETTER_INDEX_TAG))
+        compose.onNodeWithTag(APP_LIST_PAGE_DOTS_TAG).assertIsDisplayed()
     }
 
     @Test
-    fun swipeStillWorksWithQuery() {
+    fun swipeUpPagesResultsWithQuery() {
         show(numbered())
         type("App")
-        val total = pageCount()
-        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeUp() }
-        settle()
-        assertEquals("2 / $total", indicator())
+        swipeNext()
+        assertFalse(exists("App 00"))
         assertEquals(1, flips)
+        swipePrevious()
+        assertTrue(exists("App 00"))
+        assertEquals(2, flips)
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun swipeDownOnFirstPageOfResultsClosesAndDiscardsQuery() {
+        show(numbered())
+        type("App")
+        swipePrevious()
+        assertEquals(1, closes)
+        assertEquals(0, flips)
+        assertEquals("", queryText())
     }
 
     @Test
     fun blankQueryRestoresList() {
         show(numbered())
-        val total = pageCount()
         type("x")
         clearQuery()
         assertTrue(exists("App 00"))
-        assertEquals("1 / $total", indicator())
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
     }
 
     @Test

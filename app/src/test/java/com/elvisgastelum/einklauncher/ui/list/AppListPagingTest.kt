@@ -7,7 +7,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.components.LAUNCHER_APP_ROW_MONOGRAM_TAG
+import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
+import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -17,10 +39,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,9 +65,15 @@ class AppListPagingTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var flips = 0
+    private var closes = 0
     private var settingsOpened = 0
+    private var searchFocused = 0
+    private var ltr = 0
+    private var rtl = 0
+    private var doubleTaps = 0
     private val launched = mutableListOf<AppEntry>()
     private val longPressed = mutableListOf<AppEntry>()
+    private val density get() = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
 
     @Before
     fun setUp() {
@@ -60,24 +87,44 @@ class AppListPagingTest {
 
     private fun apps(count: Int = 40) = List(count, ::app)
 
+    /** Eight apps per letter A..H, labelled "Ax 00", "Ax 01", ... so the index has several letters. */
+    private fun lettered(): List<AppEntry> = ('A'..'H').flatMap { letter ->
+        List(8) { n ->
+            val label = "${letter}x %02d".format(n)
+            AppEntry(AppKey("com.example.$letter$n/.Main", 0), label = label, isSystemApp = false, isHidden = false)
+        }
+    }
+
     private fun show(
         apps: List<AppEntry> = apps(),
         settings: LauncherSettings = LauncherSettings(),
+        focusSearch: Boolean = false,
     ) {
-        compose.setContent { EInkTheme { list(apps, settings) } }
+        compose.setContent { EInkTheme { list(apps, settings, focusSearch) } }
         settle()
     }
 
     @androidx.compose.runtime.Composable
-    private fun list(apps: List<AppEntry>, settings: LauncherSettings) {
-        AppListScreen(
-            apps = apps,
-            settings = settings,
-            onLaunch = { launched += it },
-            onLongPress = { longPressed += it },
-            onOpenSettings = { settingsOpened++ },
-            onPageFlip = { flips++ },
-        )
+    private fun list(apps: List<AppEntry>, settings: LauncherSettings, focusSearch: Boolean = false) {
+        ProvideLauncherGestures(
+            LauncherGestureActions(
+                onSwipeLeftToRight = { ltr++ },
+                onSwipeRightToLeft = { rtl++ },
+                onDoubleTap = { doubleTaps++ },
+            ),
+        ) {
+            AppListScreen(
+                apps = apps,
+                settings = settings,
+                onLaunch = { launched += it },
+                onLongPress = { longPressed += it },
+                onOpenSettings = { settingsOpened++ },
+                onPageFlip = { flips++ },
+                focusSearch = focusSearch,
+                onSearchFocused = { searchFocused++ },
+                onClose = { closes++ },
+            )
+        }
     }
 
     private fun settle() {
@@ -87,45 +134,62 @@ class AppListPagingTest {
         compose.waitForIdle()
     }
 
-    private fun indicator(): String =
-        compose.onNodeWithTag(APP_LIST_PAGE_INDICATOR_TAG).fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString("")
-
-    private fun pageCount(): Int = indicator().substringAfter("/").trim().toInt()
-
     private fun exists(text: String): Boolean =
         compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun rowsOnFirstPage(): Int =
-        compose.onAllNodes(hasText("App ", substring = true)).fetchSemanticsNodes().size
+    private fun tagExists(tag: String): Boolean =
+        compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun tapBottom() {
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
-        settle()
-    }
+    /** Labels of the app rows on screen ("App NN" or "Lx NN"), in display order. */
+    private fun shownLabels(pattern: Regex = Regex("App \\d\\d")): List<String> =
+        compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            .filter { pattern.matches(it) }
+            .distinct()
+            .sorted()
 
-    private fun tapTop() {
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_TOP_TAG).performClick()
-        settle()
-    }
+    private fun rowsOnFirstPage(): Int = shownLabels().size
+
+    private fun pagesFor(count: Int, rows: Int) = (count + 1 + rows - 1) / rows
 
     private fun swipePage(gesture: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
         compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput(gesture)
         settle()
     }
 
-    private fun goToLastPage() {
-        val last = pageCount()
-        repeat(last - 1) { tapBottom() }
-        assertEquals("$last / $last", indicator())
+    private fun swipeNext() = swipePage { swipeUp() }
+
+    private fun goToLastPage(count: Int = 40, rows: Int) {
+        repeat(pagesFor(count, rows) - 1) { swipeNext() }
+    }
+
+    private fun slide(dxDp: Int) = swipePage {
+        val start = Offset(width * 0.4f, height * 0.5f)
+        swipe(start, start + Offset(dxDp * density, 0f), durationMillis = 200)
+    }
+
+    private fun tapLetterSlot(slot: Int, count: Int) {
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).performTouchInput {
+            click(Offset(width / 2f, (slot + 0.5f) * height / count))
+        }
+        settle()
+    }
+
+    private fun boldIndexLetters(): List<Char> = ('A'..'H').filter { letter ->
+        compose.onAllNodes(
+            hasAnyAncestor(hasTestTag(APP_LIST_LETTER_INDEX_TAG)) and hasText(letter.toString()) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().any { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            results.firstOrNull()?.layoutInput?.style?.fontWeight == FontWeight.Bold
+        }
     }
 
     @Test
     fun firstPageShowsOnlyItsOwnRows() {
         show()
-        val total = pageCount()
-        assertTrue(total >= 2)
-        assertEquals("1 / $total", indicator())
         assertTrue(exists("App 00"))
         val rows = rowsOnFirstPage()
         assertTrue(rows >= 1)
@@ -135,57 +199,76 @@ class AppListPagingTest {
     }
 
     @Test
-    fun swipesFlipOnePageEach() {
+    fun noTapZonesAndNoPageText() {
         show()
-        val total = pageCount()
-        swipePage { swipeUp() }
-        assertEquals("2 / $total", indicator())
-        assertEquals(1, flips)
-        swipePage { swipeDown() }
-        assertEquals("1 / $total", indicator())
-        assertEquals(2, flips)
-        swipePage { swipeLeft() }
-        assertEquals("2 / $total", indicator())
-        assertEquals(3, flips)
-        swipePage { swipeRight() }
-        assertEquals("1 / $total", indicator())
-        assertEquals(4, flips)
+        assertFalse(exists("1 / ${pagesFor(40, rowsOnFirstPage())}"))
+        assertTrue(compose.onAllNodes(hasText(" / ", substring = true)).fetchSemanticsNodes().isEmpty())
+        assertFalse(tagExists("app_list_tap_zone_top"))
+        assertFalse(tagExists("app_list_tap_zone_bottom"))
     }
 
     @Test
-    fun previousOnFirstPageDoesNothing() {
+    fun swipeUpGoesToNextPageAndSwipeDownGoesBack() {
         show()
-        val total = pageCount()
+        val rows = rowsOnFirstPage()
+        swipeNext()
+        assertFalse(exists("App 00"))
+        assertTrue(exists(app(rows).label))
+        assertEquals(1, flips)
         swipePage { swipeDown() }
-        swipePage { swipeRight() }
-        tapTop()
-        assertEquals("1 / $total", indicator())
+        assertTrue(exists("App 00"))
+        assertFalse(exists(app(rows).label))
+        assertEquals(2, flips)
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun swipeDownOnFirstPageClosesOnceWithoutFlip() {
+        show()
+        swipePage { swipeDown() }
+        assertEquals(1, closes)
         assertEquals(0, flips)
+        assertTrue(exists("App 00"))
     }
 
     @Test
     fun nextOnLastPageDoesNothing() {
         show()
-        val total = pageCount()
-        goToLastPage()
-        assertEquals(total - 1, flips)
-        tapBottom()
-        swipePage { swipeUp() }
-        swipePage { swipeLeft() }
-        assertEquals("$total / $total", indicator())
-        assertEquals(total - 1, flips)
+        val rows = rowsOnFirstPage()
+        goToLastPage(rows = rows)
+        val atLast = flips
+        assertEquals(pagesFor(40, rows) - 1, atLast)
+        swipeNext()
+        assertEquals(atLast, flips)
+        assertTrue(exists("Settings"))
+        assertEquals(0, closes)
     }
 
     @Test
-    fun defaultTapZonesBottomNextTopPrevious() {
+    fun sidewaysSwipesAndDoubleTapRunBindingsWithoutPaging() {
+        show(apps(3))
+        slide(60)
+        slide(-60)
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { doubleClick(Offset(width * 0.3f, height * 0.9f)) }
+        settle()
+        assertEquals(1, ltr)
+        assertEquals(1, rtl)
+        assertEquals(1, doubleTaps)
+        assertEquals(0, flips)
+        assertEquals(0, closes)
+        assertTrue(exists("App 00"))
+        assertEquals(0, launched.size)
+    }
+
+    @Test
+    fun sidewaysSwipesDoNotPageOnALongList() {
         show()
-        val total = pageCount()
-        tapBottom()
-        assertEquals("2 / $total", indicator())
-        assertEquals(1, flips)
-        tapTop()
-        assertEquals("1 / $total", indicator())
-        assertEquals(2, flips)
+        slide(60)
+        slide(-60)
+        assertEquals(1, ltr)
+        assertEquals(1, rtl)
+        assertEquals(0, flips)
+        assertTrue(exists("App 00"))
     }
 
     @Test
@@ -197,7 +280,7 @@ class AppListPagingTest {
         val rows = rowsOnFirstPage()
         current = apps(2 * rows - 1)
         settle()
-        goToLastPage()
+        goToLastPage(2 * rows - 1, rows)
         compose.onNodeWithText("Settings").performClick()
         settle()
         assertEquals(1, settingsOpened)
@@ -207,12 +290,13 @@ class AppListPagingTest {
     @Test
     fun launchingWithoutQueryKeepsPage() {
         show()
-        tapBottom()
-        val label = "App %02d".format(rowsOnFirstPage())
-        compose.onNodeWithText(label).performClick()
+        val rows = rowsOnFirstPage()
+        swipeNext()
+        compose.onNodeWithText(app(rows).label).performClick()
         settle()
         assertEquals(1, launched.size)
-        assertTrue(indicator().startsWith("2 / "))
+        assertTrue(exists(app(rows).label))
+        assertFalse(exists("App 00"))
         assertEquals(1, flips)
     }
 
@@ -226,6 +310,7 @@ class AppListPagingTest {
         settle()
         assertEquals(listOf(app(1)), longPressed)
         assertEquals(0, flips)
+        assertEquals(0, doubleTaps)
     }
 
     @Test
@@ -234,14 +319,14 @@ class AppListPagingTest {
         compose.setContent { EInkTheme { list(current, LauncherSettings()) } }
         settle()
         val rows = rowsOnFirstPage()
-        val total = pageCount()
-        goToLastPage()
+        val total = pagesFor(40, rows)
+        goToLastPage(rows = rows)
         current = apps(20)
         settle()
-        val expected = (20 + 1 + rows - 1) / rows
+        val expected = pagesFor(20, rows)
         assertTrue(expected < total)
-        assertEquals("$expected / $expected", indicator())
         assertTrue(exists("Settings"))
+        assertTrue(exists("App 19"))
         assertEquals(total - 1, flips)
     }
 
@@ -252,26 +337,25 @@ class AppListPagingTest {
             EInkTheme { Box(Modifier.height(height)) { list(apps(), LauncherSettings()) } }
         }
         settle()
-        val total = pageCount()
-        goToLastPage()
+        val rows = rowsOnFirstPage()
+        goToLastPage(rows = rows)
         val flipsBefore = flips
         height = 600.dp
         settle()
-        val newTotal = pageCount()
-        assertTrue(newTotal < total)
-        assertEquals("$newTotal / $newTotal", indicator())
+        assertTrue(exists("Settings"))
+        assertFalse(exists("App 00"))
         assertEquals(flipsBefore, flips)
     }
 
     @Test
-    fun firstFrameAlreadyShowsFinalIndicator() {
+    fun firstFrameAlreadyShowsFinalRows() {
         compose.setContent { EInkTheme { list(apps(), LauncherSettings()) } }
         compose.mainClock.advanceTimeByFrame()
-        val firstFrame = indicator()
+        val firstFrame = shownLabels()
         settle()
-        assertEquals(indicator(), firstFrame)
-        assertTrue(firstFrame.startsWith("1 / "))
-        assertTrue(pageCount() >= 2)
+        assertEquals(shownLabels(), firstFrame)
+        assertTrue(firstFrame.isNotEmpty())
+        assertEquals("App 00", firstFrame.first())
     }
 
     @Test
@@ -286,26 +370,26 @@ class AppListPagingTest {
         val tester = StateRestorationTester(compose)
         tester.setContent { EInkTheme { list(current, LauncherSettings()) } }
         settle()
-        val total = pageCount()
-        tapBottom()
-        assertEquals("2 / $total", indicator())
+        val rows = rowsOnFirstPage()
+        swipeNext()
+        assertEquals(app(rows).label, shownLabels().first())
         current = emptyList()
         settle()
         tester.emulateSavedInstanceStateRestore()
         settle()
         current = apps()
         settle()
-        assertEquals("2 / $total", indicator())
+        assertEquals(app(rows).label, shownLabels().first())
     }
 
     @Test
     fun twoFlipsBeforeRecompositionAreTwoChanges() {
         show()
-        val total = pageCount()
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
-        compose.onNodeWithTag(APP_LIST_TAP_ZONE_BOTTOM_TAG).performClick()
+        val rows = rowsOnFirstPage()
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeUp() }
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeUp() }
         settle()
-        assertEquals("3 / $total", indicator())
+        assertEquals(app(2 * rows).label, shownLabels().first())
         assertEquals(2, flips)
     }
 
@@ -314,12 +398,120 @@ class AppListPagingTest {
         val tester = StateRestorationTester(compose)
         tester.setContent { EInkTheme { list(apps(), LauncherSettings()) } }
         settle()
-        val total = pageCount()
-        tapBottom()
-        assertEquals("2 / $total", indicator())
+        val rows = rowsOnFirstPage()
+        swipeNext()
         tester.emulateSavedInstanceStateRestore()
         settle()
-        assertEquals("2 / $total", indicator())
+        assertEquals(app(rows).label, shownLabels().first())
         assertTrue(compose.onAllNodes(hasTestTag(APP_LIST_PAGE_TAG)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun letterIndexIsShownWithoutQueryAndJumpsOnTap() {
+        val all = lettered()
+        show(all)
+        val pattern = Regex("[A-H]x \\d\\d")
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
+        assertEquals(listOf('A'), boldIndexLetters())
+        val rows = shownLabels(pattern).size
+        // Pick a letter whose first app sits mid-page, so the tapped letter differs from the page's first-row letter.
+        val slot = ('A'..'H').indexOfFirst { letter ->
+            val firstIndex = all.indexOfFirst { it.label.startsWith(letter) }
+            firstIndex % rows != 0 && firstIndex / rows > 0
+        }
+        assertTrue("fixture has a mid-page letter on a later page", slot >= 0)
+        val tapped = 'A' + slot
+        tapLetterSlot(slot = slot, count = 8)
+        val first = shownLabels(pattern).first()
+        val expectedPage = all.indexOfFirst { it.label.startsWith(tapped) } / rows
+        assertEquals(all[expectedPage * rows].label, first)
+        assertEquals(1, flips)
+        assertEquals(listOf(tapped), boldIndexLetters())
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun slidingOverLetterIndexJumpsToEndLetter() {
+        val all = lettered()
+        show(all)
+        val pattern = Regex("[A-H]x \\d\\d")
+        val rows = shownLabels(pattern).size
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).performTouchInput {
+            val x = width / 2f
+            down(Offset(x, 0.5f * height / 8))
+            for (slot in 1..6) moveTo(Offset(x, (slot + 0.5f) * height / 8))
+            up()
+        }
+        settle()
+        val endPage = all.indexOfFirst { it.label.startsWith("G") } / rows
+        assertEquals(all[endPage * rows].label, shownLabels(pattern).first())
+        assertEquals(0, closes)
+        assertTrue(flips >= 1)
+        val pages = listOf(0) + (0..6).map { all.indexOfFirst { a -> a.label.startsWith('A' + it) } / rows }
+        assertEquals(pages.zipWithNext().count { (a, b) -> a != b }, flips)
+    }
+
+    @Test
+    fun typingHidesIndexAndShowsDotsThenClearingBringsIndexBack() {
+        show()
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
+        settle()
+        assertFalse(tagExists(APP_LIST_LETTER_INDEX_TAG))
+        compose.onNodeWithTag(APP_LIST_PAGE_DOTS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextReplacement("")
+        settle()
+        compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
+    }
+
+    @Test
+    fun rowsFollowAlignmentSetting() {
+        show(settings = LauncherSettings(appRowLayout = AppRowLayout.LEFT_WITH_CIRCLES))
+        assertTrue(tagExists(LAUNCHER_APP_ROW_MONOGRAM_TAG))
+    }
+
+    @Test
+    fun centeredRowsHaveNoMonogram() {
+        show(settings = LauncherSettings(appRowLayout = AppRowLayout.CENTERED))
+        assertTrue(exists("App 00"))
+        assertFalse(tagExists(LAUNCHER_APP_ROW_MONOGRAM_TAG))
+    }
+
+    @Test
+    fun focusSearchFocusesFieldAndReportsOnce() {
+        show(focusSearch = true)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+        assertEquals(1, searchFocused)
+    }
+
+    @Test
+    fun everythingFitsAtEveryTextSize() {
+        var size by mutableStateOf(TextSize.M)
+        compose.setContent { EInkTheme(textSize = size) { list(lettered(), LauncherSettings()) } }
+        val screenWidth = 360 * density
+        val screenHeight = 640 * density
+        for (current in TextSize.entries) {
+            size = current
+            settle()
+            val labels = shownLabels(Regex("[A-H]x \\d\\d"))
+            assertTrue("rows at $current", labels.isNotEmpty())
+            labels.forEach { label ->
+                val bounds = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+                assertTrue("$label left at $current", bounds.left >= 0f)
+                assertTrue("$label top at $current", bounds.top >= 0f)
+                assertTrue("$label right at $current", bounds.right <= screenWidth)
+                assertTrue("$label bottom at $current", bounds.bottom <= screenHeight)
+            }
+            compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).assertIsDisplayed()
+            listOf(SEARCH_FIELD_TAG, APP_LIST_LETTER_INDEX_TAG).forEach { tag ->
+                val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                assertTrue("$tag left at $current", bounds.left >= 0f)
+                assertTrue("$tag top at $current", bounds.top >= 0f)
+                assertTrue("$tag right at $current", bounds.right <= screenWidth)
+                assertTrue("$tag bottom at $current", bounds.bottom <= screenHeight)
+            }
+        }
     }
 }

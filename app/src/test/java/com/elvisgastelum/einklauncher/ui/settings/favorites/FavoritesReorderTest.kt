@@ -3,6 +3,9 @@ package com.elvisgastelum.einklauncher.ui.settings.favorites
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,9 +14,12 @@ import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,12 +69,12 @@ class FavoritesReorderTest {
     fun listsFavoritesInStoredOrderWithMoveButtons() {
         showFavorites("c", "a", "b")
         assertEquals(listOf("App c", "App a", "App b"), host.appLabels())
-        // Move up is inert on the first item, Move down on the last; Remove is always live.
+        // The first item has no Move up and the last no Move down (empty slots, no inert text); Remove is always live.
         assertEquals(2, clickableCount("Move up"))
         assertEquals(2, clickableCount("Move down"))
         assertEquals(3, clickableCount("Remove"))
-        assertEquals(3, compose.onAllNodes(hasText("Move up")).fetchSemanticsNodes().size)
-        assertEquals(3, compose.onAllNodes(hasText("Move down")).fetchSemanticsNodes().size)
+        assertEquals(2, compose.onAllNodes(hasText("Move up")).fetchSemanticsNodes().size)
+        assertEquals(2, compose.onAllNodes(hasText("Move down")).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -134,20 +140,46 @@ class FavoritesReorderTest {
         assertFalse(host.existsClickable("Remove"))
     }
 
+    private fun assertNoPagingText() {
+        assertFalse(host.exists("Previous"))
+        assertFalse(host.exists("Next"))
+        assertFalse(host.exists(" / "))
+    }
+
     @Test
-    fun pagingNextShowsLaterItemsAndMoveDownFollowsTheItem() {
+    fun firstItemHasNoMoveUpAndLastHasNoMoveDown() {
+        showFavorites("a", "b")
+        assertEquals(1, compose.onAllNodes(hasText("Move up")).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodes(hasText("Move down")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun pagingBySwipeAndDotsMovesDownFollowsTheItem() {
         showFavorites(*names.toTypedArray())
-        // Eight four-line items cannot fit one screen: paging controls and an indicator appear.
-        assertTrue(host.existsClickable("Next"))
-        assertTrue(host.exists("1 / "))
+        // Eight four-line items cannot fit one screen: page dots appear, never Previous, Next or "n / N".
+        val (start, count) = host.position()
+        assertEquals(0, start)
+        assertTrue(count > 1)
+        assertNoPagingText()
         val firstPage = host.appLabels()
         assertTrue(firstPage.size < names.size)
         assertEquals(names.take(firstPage.size).map { "App $it" }, firstPage)
 
-        host.click("Next")
-        assertTrue(host.exists("2 / "))
+        host.swipeUpOnPage()
+        assertEquals(1 to count, host.position())
         assertFalse(host.exists(firstPage.first()))
-        host.click("Previous")
+        assertNoPagingText()
+        host.swipeDownOnPage()
+        assertEquals(0 to count, host.position())
+        assertEquals(firstPage, host.appLabels())
+
+        compose.onNodeWithTag("pageDot:1").performClick()
+        host.settle()
+        assertEquals(1 to count, host.position())
+        assertFalse(host.exists(firstPage.first()))
+        compose.onNodeWithTag("pageDot:0").performClick()
+        host.settle()
+        assertEquals(0 to count, host.position())
         assertEquals(firstPage, host.appLabels())
 
         // Move the last item of page 1 down: it lands on page 2 and the view follows it.
@@ -156,9 +188,53 @@ class FavoritesReorderTest {
         downs[downs.fetchSemanticsNodes().size - 1].performClickAndSettle()
         val moved = names[firstPage.size - 1]
         host.await { favorites.first()[firstPage.size] == key(moved) }
-        assertTrue(host.exists("2 / "))
+        host.awaitUi { host.position().first == 1 && host.exists(last) }
         compose.onNodeWithText(last).assertIsDisplayed()
         assertFalse(host.exists(firstPage.first()))
+        assertNoPagingText()
+    }
+
+    @Test
+    fun backFromALaterPageReturnsToSettings() {
+        showFavorites(*names.toTypedArray())
+        host.swipeUpOnPage()
+        assertEquals(1, host.position().first)
+        host.click("Back")
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(FAVORITES_ORDER_SCREEN_TAG))
+    }
+
+    @Test
+    fun rightToLeftSwipeOpensTheList() {
+        showFavorites("a")
+        host.swipeLeftOn(FAVORITES_ORDER_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(FAVORITES_ORDER_SCREEN_TAG))
+    }
+
+    @Test
+    fun leftToRightSwipeOpensTheListWithSearch() {
+        showFavorites("a")
+        host.swipeRightOn(FAVORITES_ORDER_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        host.awaitUi {
+            compose.onAllNodes(hasTestTag(SEARCH_FIELD_TAG)).fetchSemanticsNodes()
+                .firstOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
+        }
+    }
+
+    @Test
+    fun doubleTapRunsItsBinding() {
+        host.show {
+            addFavorite(key("a"))
+            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
+        }
+        host.openSettingsScreen("Favorites order")
+        compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
+        host.doubleTapOn(FAVORITES_ORDER_SCREEN_TAG)
+        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
     }
 
     @Test

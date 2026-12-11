@@ -35,6 +35,7 @@ import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
@@ -135,11 +136,6 @@ class NavigationTest {
     /** Opens the list from home with the default right-to-left binding. */
     private fun openListFromHome() = swipeLeftOn(HOME_SCREEN_TAG)
 
-    private fun swipeUpOnHomeToOpenList() {
-        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
-        settle()
-    }
-
     private fun swipeLeftOn(tag: String) {
         compose.onNodeWithTag(tag).performTouchInput { swipeLeft() }
         settle()
@@ -175,9 +171,17 @@ class NavigationTest {
         show(apps = apps, favorites = names.reversed().map(::key))
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(APP_LIST_SCREEN_TAG))
-        val shown = compose.onAllNodes(hasText("App ", substring = true))
-            .fetchSemanticsNodes()
-            .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
+        // Home is paged: swipe up page by page and collect every row shown.
+        val shown = mutableListOf<String>()
+        repeat(10) {
+            val page = compose.onAllNodes(hasText("App ", substring = true))
+                .fetchSemanticsNodes()
+                .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
+            if (page.isNotEmpty() && page.last() == shown.lastOrNull()) return@repeat
+            shown += page
+            compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
+            settle()
+        }
         assertEquals(names.reversed().take(24).map { "App $it" }, shown)
         assertFalse(tagText("App a"))
     }
@@ -205,19 +209,34 @@ class NavigationTest {
     }
 
     @Test
-    fun swipeUpOpensListAndShortDownSwipeDoesNot() {
+    fun swipeUpOnHomeDoesNotOpenTheList() {
         show()
-        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
-            swipeDown(startY = centerY, endY = centerY + 30f)
-        }
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
         settle()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
         assertEquals(0, swaps)
+    }
 
-        swipeUpOnHomeToOpenList()
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    @Test
+    fun longPressOnHomeClockOpensSettings() {
+        show()
+        compose.onNodeWithTag(HOME_CLOCK_TIME_TAG).performTouchInput { longClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        settle()
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(HOME_SCREEN_TAG))
-        assertEquals(1, swaps)
+    }
+
+    @Test
+    fun pageFlipOnHomeEmitsExactlyOnePageFlipEvent() {
+        val names = ('a'..'x').map { it.toString() }
+        show(apps = names.map(::app), favorites = names.map(::key))
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
+        settle()
+        assertEquals(listOf(RefreshEvent.PAGE_FLIP), events)
+        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
