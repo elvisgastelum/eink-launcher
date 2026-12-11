@@ -40,7 +40,7 @@ enum class LanStopReason {
     /** The phone left Wi-Fi (or had none when sharing started). */
     WifiLost,
 
-    /** The phone moved to another Wi-Fi network, so the address the server listened on is gone. */
+    /** The phone moved to another Wi-Fi network, so the network the server listened on is gone. */
     WifiChanged,
 
     /** The launcher went to the background or the screen turned off. */
@@ -51,6 +51,9 @@ enum class LanStopReason {
 
     /** The server failed. */
     ServerError,
+
+    /** Too many wrong PINs since sharing started; starting again makes a new PIN. */
+    TooManyWrongPins,
 }
 
 /**
@@ -62,8 +65,9 @@ enum class LanStopReason {
  * the server as soon as the bind returns. So once [stop] is called, the server ends up stopped even when a start was
  * still on its way, and nothing listens after the screen is gone.
  *
- * While sharing, a watch on [wifi] stops it when the phone has no Wi-Fi ([LanStopReason.WifiLost]) or no longer has the
- * address the server bound to ([LanStopReason.WifiChanged]), and records a failure the server reports by itself.
+ * While sharing, a watch on [wifi] stops it when the phone has no Wi-Fi ([LanStopReason.WifiLost]) or when no network
+ * that held the server's address at the start still holds it ([LanStopReason.WifiChanged]): moving to another network
+ * stops sharing even when the new one hands out the same address. It also records a failure the server reports by itself.
  * [stopReason] says why the last sharing ended when the owner did not stop it; [busy] is true from a request until the
  * worker has finished it.
  */
@@ -98,9 +102,9 @@ class LanSharingController(
             if (mutableBusy.value) return
             cancelWatchLocked()
             mutableBusy.value = true
+            mutableStopReason.value = null
             ++ticket
         }
-        mutableStopReason.value = null
         worker.execute { runStart(mine) }
     }
 
@@ -114,14 +118,14 @@ class LanSharingController(
         val mine = synchronized(lock) {
             cancelWatchLocked()
             mutableBusy.value = true
+            if (reason == null) mutableStopReason.value = null
             ++ticket
         }
-        if (reason == null) mutableStopReason.value = null
         worker.execute {
             try {
                 val wasSharing = server.state.value is LanServerState.Running
                 server.stop()
-                if (reason != null && wasSharing && isNewest(mine)) mutableStopReason.value = reason
+                if (reason != null && wasSharing) setReasonIfNewest(mine, reason)
             } finally {
                 finish(mine)
             }
@@ -135,6 +139,8 @@ class LanSharingController(
             val result = try {
                 server.start()
             } catch (e: RuntimeException) {
+                // The server may already say Running (it sets its state before its accept thread starts): close it.
+                stopQuietly()
                 LanServerState.Stopped(LanFailure.ServerError)
             }
             if (!isNewest(mine)) {
@@ -144,7 +150,7 @@ class LanSharingController(
             }
             when (result) {
                 is LanServerState.Running -> watch(mine, result.host)
-                is LanServerState.Stopped -> mutableStopReason.value = reasonFor(result.failure)
+                is LanServerState.Stopped -> setReasonIfNewest(mine, reasonFor(result.failure))
             }
         } finally {
             finish(mine)
@@ -159,15 +165,19 @@ class LanSharingController(
                 server.state.collect { state ->
                     // The server stopped by itself: keep its reason and end this watch.
                     if (state is LanServerState.Stopped && state.failure != null) {
-                        if (isNewest(mine)) mutableStopReason.value = reasonFor(state.failure)
+                        setReasonIfNewest(mine, reasonFor(state.failure))
                         sharing.cancel()
                     }
                 }
             }
+            // The networks that held the address when sharing started; the first value is read when the watch begins.
+            var bound: Set<String>? = null
             wifi.updates().collect { state ->
+                val holding = state?.networks.orEmpty().filterValues { host in it }.keys
+                val owners = bound ?: holding.also { bound = it }
                 val reason = when {
                     state == null -> LanStopReason.WifiLost
-                    host !in state.addresses -> LanStopReason.WifiChanged
+                    owners.none { it in holding } -> LanStopReason.WifiChanged
                     else -> null
                 }
                 if (reason != null && isNewest(mine) && server.state.value is LanServerState.Running) {
@@ -186,9 +196,23 @@ class LanSharingController(
         // Binding fails when the address vanished on the way, so no Wi-Fi now means the Wi-Fi went.
         LanFailure.PortUnavailable -> if (wifi.current() == null) LanStopReason.WifiLost else LanStopReason.PortUnavailable
         LanFailure.ServerError -> LanStopReason.ServerError
+        LanFailure.TooManyWrongPins -> LanStopReason.TooManyWrongPins
     }
 
     private fun isNewest(mine: Long): Boolean = synchronized(lock) { ticket == mine }
+
+    /** Keeps [reason] only while [mine] is the newest request, so it never overwrites what a later request set. */
+    private fun setReasonIfNewest(mine: Long, reason: LanStopReason?) {
+        synchronized(lock) { if (ticket == mine) mutableStopReason.value = reason }
+    }
+
+    private fun stopQuietly() {
+        try {
+            server.stop()
+        } catch (e: RuntimeException) {
+            // Nothing more can be closed.
+        }
+    }
 
     private fun finish(mine: Long) {
         synchronized(lock) { if (ticket == mine) mutableBusy.value = false }

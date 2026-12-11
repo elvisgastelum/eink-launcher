@@ -43,6 +43,7 @@ fun LanStopReason.message(): String = when (this) {
     LanStopReason.LeftScreen -> "Sharing stopped when the launcher left this screen."
     LanStopReason.PortUnavailable -> "Sharing could not start because no port was free. Try again."
     LanStopReason.ServerError -> "Sharing stopped after an error. Try again."
+    LanStopReason.TooManyWrongPins -> "Sharing stopped after too many wrong PINs. Start again for a new PIN."
 }
 
 /** The PIN in two groups of three ("482 913"), joined by a no-break space so the groups never part. */
