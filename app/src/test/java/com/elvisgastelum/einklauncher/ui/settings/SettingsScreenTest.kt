@@ -455,6 +455,7 @@ class SettingsScreenTest {
         val expected = listOf(
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every N", "Layout",
             "Double tap", "Swipe left to right", "Swipe right to left",
+            "Notification access", "Notification count", "Notification badges",
             "Favorites order", "Hidden apps", "About & licences",
         )
         assertEquals(expected.size, labels.size)

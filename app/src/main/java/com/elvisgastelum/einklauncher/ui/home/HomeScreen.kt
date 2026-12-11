@@ -102,7 +102,6 @@ fun HomeScreen(
                         Column(Modifier.weight(1f)) {
                             HomeClock(
                                 clockFormat = settings.clockFormat,
-                                showDate = settings.showDate,
                                 onMinuteChange = onClockMinute,
                             )
                             HomeStatusLine(settings)

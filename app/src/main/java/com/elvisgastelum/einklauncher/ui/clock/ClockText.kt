@@ -18,7 +18,7 @@ internal fun formatClockTime(time: ZonedDateTime, use24Hour: Boolean, locale: Lo
     format(time, if (use24Hour) "Hm" else "hm", locale)
 
 internal fun formatClockDate(time: ZonedDateTime, locale: Locale): String =
-    format(time, "EEEEMMMMd", locale)
+    format(time, "EEEMMMd", locale)
 
 /** ICU formats any locale's best pattern, including letters java.time may not accept. */
 private fun format(time: ZonedDateTime, skeleton: String, locale: Locale): String {

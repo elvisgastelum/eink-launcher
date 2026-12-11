@@ -58,11 +58,10 @@ class ClockTest {
 
     private fun show(
         format: ClockFormat = ClockFormat.AUTOMATIC,
-        showDate: Boolean = false,
     ) {
         compose.setContent {
             EInkTheme {
-                HomeClock(format, showDate, onMinuteChange = { minutes++ }, now = { current })
+                HomeClock(format, onMinuteChange = { minutes++ }, now = { current })
             }
         }
         compose.waitForIdle()
@@ -126,20 +125,6 @@ class ClockTest {
     }
 
     @Test
-    fun showsDateOnlyWhenAsked() {
-        show(showDate = true)
-        val text = compose.onNodeWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString("")
-        assertTrue(text, text.contains("December 10"))
-    }
-
-    @Test
-    fun hidesDateWhenNotAsked() {
-        show(showDate = false)
-        compose.onNodeWithTag(HOME_CLOCK_DATE_TAG).assertDoesNotExist()
-    }
-
-    @Test
     fun receiverIsRegisteredOnlyWhileStarted() {
         show()
         assertEquals(1, tickReceivers())
@@ -198,16 +183,14 @@ class ClockTest {
             val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 EInkTheme {
-                    HomeClock(ClockFormat.AUTOMATIC, true, onMinuteChange = { minutes++ }, now = { current })
+                    HomeClock(ClockFormat.AUTOMATIC, onMinuteChange = { minutes++ }, now = { current })
                 }
             }
         }
         compose.waitForIdle()
         locale = Locale.GERMANY
         compose.waitForIdle()
-        val text = compose.onNodeWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString("")
-        assertTrue(text, text.contains("Dezember"))
+        timeText().assertTextEquals("13:05")
         assertEquals(0, minutes)
     }
 
@@ -234,16 +217,13 @@ class ClockTest {
     @Test
     fun recompositionDoesNotReportMinute() {
         var format by mutableStateOf(ClockFormat.AUTOMATIC)
-        var date by mutableStateOf(false)
         compose.setContent {
             EInkTheme {
-                HomeClock(format, date, onMinuteChange = { minutes++ }, now = { current })
+                HomeClock(format, onMinuteChange = { minutes++ }, now = { current })
             }
         }
         compose.waitForIdle()
         format = ClockFormat.H12
-        compose.waitForIdle()
-        date = true
         compose.waitForIdle()
         format = ClockFormat.H24
         compose.waitForIdle()
@@ -264,7 +244,7 @@ class ClockTest {
         var visible by mutableStateOf(true)
         compose.setContent {
             EInkTheme {
-                if (visible) HomeClock(ClockFormat.AUTOMATIC, false, onMinuteChange = {}, now = { current })
+                if (visible) HomeClock(ClockFormat.AUTOMATIC, onMinuteChange = {}, now = { current })
             }
         }
         compose.waitForIdle()

@@ -31,7 +31,6 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
-import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_DATE_TAG
 import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
@@ -136,7 +135,7 @@ class HomeScreenTest {
             val b = n.getUnclippedBoundsInRoot()
             boxes += "row" to DpRect(b.left, b.top, b.right, b.bottom)
         }
-        listOf(HOME_CLOCK_TIME_TAG, HOME_CLOCK_DATE_TAG).forEach { tag ->
+        listOf(HOME_CLOCK_TIME_TAG, HOME_STATUS_DATE_TAG).forEach { tag ->
             val nodes = compose.onAllNodesWithTag(tag).fetchSemanticsNodes()
             if (nodes.isNotEmpty()) {
                 val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
@@ -227,7 +226,7 @@ class HomeScreenTest {
         // page dots, then the top right corner.
         val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getBoundsInRoot()
         val dots = compose.onNodeWithTag("pageDots").getBoundsInRoot()
-        val blockTag = if (compose.onAllNodesWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNodes().isNotEmpty()) HOME_CLOCK_DATE_TAG else HOME_CLOCK_TIME_TAG
+        val blockTag = if (compose.onAllNodesWithTag(HOME_STATUS_DATE_TAG).fetchSemanticsNodes().isNotEmpty()) HOME_STATUS_DATE_TAG else HOME_CLOCK_TIME_TAG
         val blockBottom = compose.onNodeWithTag(blockTag).getUnclippedBoundsInRoot().bottom
         val firstRowTop = rowNodes().first().getUnclippedBoundsInRoot().top
         val gapY = (blockBottom.value + firstRowTop.value) / 2f
