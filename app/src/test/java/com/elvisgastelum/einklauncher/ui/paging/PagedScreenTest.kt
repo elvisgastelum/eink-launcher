@@ -167,6 +167,23 @@ class PagedScreenTest {
     }
 
     @Test
+    fun `each dot is drawn with its centre 14 dp from the right edge, as the design draws it`() {
+        // The design draws every page dot's centre 20.5 px from the edge of its 600 px wide sketch of the 720 px
+        // phone: 24.6 px there, 14 dp at 276 dpi. The tap target stays in the 16 dp margin.
+        show(3)
+        val screen = compose.onNodeWithTag("pagedScreen").getUnclippedBoundsInRoot()
+        (0..2).forEach {
+            val mark = compose.onNodeWithTag("pageDotMark:$it", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val target = compose.onNodeWithTag("pageDot:$it").getUnclippedBoundsInRoot()
+            assertEquals("dot $it centre", (screen.right - 14.dp).value, ((mark.left + mark.right) / 2).value, 0.5f)
+            assertEquals("dot $it size", 8f, (mark.right - mark.left).value, 0.5f)
+            assertEquals((target.top + target.bottom).value / 2, ((mark.top + mark.bottom) / 2).value, 0.5f)
+            assertEquals(screen.right.value, target.right.value, 0.5f)
+            assertEquals((screen.right - MARGIN).value, target.left.value, 0.5f)
+        }
+    }
+
+    @Test
     fun `tapping row text next to a dot opens the row and tapping the dot turns the page`() {
         show(2) {
             Box(Modifier.fillMaxSize().padding(end = MARGIN)) {
