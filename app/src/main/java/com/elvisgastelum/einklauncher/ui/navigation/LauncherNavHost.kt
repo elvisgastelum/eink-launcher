@@ -104,9 +104,9 @@ fun LauncherNavHost(
                             settings = settings,
                             onLaunch = onLaunch,
                             onLongPress = { navigator.openActions(it.key) },
-                            onSwipeUp = navigator::openList,
                             onOpenSettings = navigator::openSettings,
                             onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                            onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
                         )
                         Destination.LIST -> AppListScreen(
                             apps = visibleApps,
