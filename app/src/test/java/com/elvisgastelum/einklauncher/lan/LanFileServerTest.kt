@@ -10,10 +10,12 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -46,9 +48,11 @@ class LanFileServerTest {
         address: Inet4Address? = loopback,
         random: SequenceRandom = SequenceRandom(482913, 105726, 333333),
         timeouts: LanTimeouts = LanTimeouts(),
+        announcer: LanNameAnnouncer = LanNameAnnouncer.None,
+        // Last, so a test can pass it as a trailing lambda.
         realSleep: ((Long) -> Unit)? = null,
     ): LanFileServer = if (realSleep != null) {
-        LanFileServer(temp.root, { address }, ports, random = random, sleep = realSleep, timeouts = timeouts)
+        LanFileServer(temp.root, { address }, ports, random = random, sleep = realSleep, timeouts = timeouts, announcer = announcer)
     } else {
         LanFileServer(
             storageRoot = temp.root,
@@ -58,6 +62,7 @@ class LanFileServerTest {
             nanoTime = { now },
             sleep = { now += it },
             timeouts = timeouts,
+            announcer = announcer,
         )
     }.also { servers += it }
 
@@ -535,11 +540,114 @@ class LanFileServerTest {
     }
 
     @Test
+    fun stopStillStopsWhenTheLastConnectionClosesWhileItRuns() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        val browser = openRequest(port, "GET / HTTP/1.1\r\n")
+        waitUntil { server.openConnections == 1 }
+        // Between stop() counting the one connection and reading it, the browser closes it and the server drops it.
+        whenStopReadsTheConnections(server) {
+            browser.close()
+            waitUntil { server.openConnections == 0 }
+        }
+
+        server.stop()
+
+        assertEquals(LanServerState.Stopped(), server.state.value)
+        assertThrows(ConnectException::class.java) { Socket(loopback, port).close() }
+    }
+
+    @Test
+    fun stopStillRunsTheLaterStepsWhenDroppingAConnectionThrows() {
+        val port = freePort()
+        val goodbyes = AtomicInteger()
+        val server = server(
+            listOf(port),
+            announcer = { _, _ -> LanAnnouncement(LanNameStatus.Announced) { goodbyes.incrementAndGet() } },
+        )
+        server.start()
+        val browser = openRequest(port, "GET / HTTP/1.1\r\n")
+        waitUntil { server.openConnections == 1 }
+        swapConnections(server) { open, stopping ->
+            object : MutableSet<Any?> by open {
+                override fun remove(element: Any?): Boolean {
+                    if (Thread.currentThread() === stopping) throw IllegalStateException("The drop failed")
+                    return open.remove(element)
+                }
+            }
+        }
+
+        server.stop()
+
+        assertEquals(LanServerState.Stopped(), server.state.value)
+        // Closing the announcement comes after the connections: it still said goodbye.
+        assertEquals(1, goodbyes.get())
+        assertThrows(ConnectException::class.java) { Socket(loopback, port).close() }
+        browser.close()
+    }
+
+    @Test
+    fun stopEndsTheSessionEvenWhenClosingItFailsWithAnError() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        swapConnections(server) { open, stopping ->
+            object : MutableSet<Any?> by open {
+                override fun iterator(): MutableIterator<Any?> {
+                    if (Thread.currentThread() === stopping) throw CloseFailed()
+                    return open.iterator()
+                }
+            }
+        }
+
+        assertThrows(CloseFailed::class.java) { server.stop() }
+
+        assertEquals(LanServerState.Stopped(), server.state.value)
+        assertNull(server.boundAddress)
+    }
+
+    private class CloseFailed : Error()
+
+    @Test
     fun stoppingAStoppedServerIsHarmless() {
         val server = server(listOf(freePort()))
         server.stop()
         assertEquals(LanServerState.Stopped(), server.state.value)
     }
+
+    /**
+     * Replaces the running session's private set of open connections with [wrap] of it, so a test decides what happens
+     * while stop() uses it. The server has no seam for this, so it swaps the set by reflection; a renamed field fails
+     * here loudly. A wrapper should act only on `stopping`, the thread that calls this: the server's own threads use the
+     * set too (each accept, each closing connection, the watchdog).
+     */
+    private fun swapConnections(server: LanFileServer, wrap: (open: MutableSet<Any?>, stopping: Thread) -> MutableSet<Any?>) {
+        val session = LanFileServer::class.java.getDeclaredField("session").apply { isAccessible = true }.get(server)!!
+        val field = session.javaClass.getDeclaredField("connections").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val open = field.get(session) as MutableSet<Any?>
+        field.set(session, wrap(open, Thread.currentThread()))
+    }
+
+    /**
+     * Runs [meanwhile] the first time stop() walks the open connections, before the walk reads any of them, so a test
+     * decides what happens between stop() counting the connections and reading them.
+     */
+    private fun whenStopReadsTheConnections(server: LanFileServer, meanwhile: () -> Unit) =
+        swapConnections(server) { open, stopping ->
+            object : MutableSet<Any?> by open {
+                private var pending = true
+
+                override fun iterator(): MutableIterator<Any?> {
+                    if (pending && Thread.currentThread() === stopping) {
+                        pending = false
+                        meanwhile()
+                    }
+                    return open.iterator()
+                }
+            }
+        }
 
     private fun waitUntil(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 5_000_000_000
