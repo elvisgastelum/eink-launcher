@@ -154,6 +154,16 @@ class HomeScreenTest {
         assertEquals(listOf("App 02"), launched.map { it.label })
     }
 
+    /** Rebuilds the screen from its saved state. The rebuild only happens while the test clock runs on its own. */
+    private fun restoreSavedState(tester: StateRestorationTester) {
+        compose.mainClock.autoAdvance = true
+        try {
+            tester.emulateSavedInstanceStateRestore()
+        } finally {
+            compose.mainClock.autoAdvance = false
+        }
+    }
+
     private fun settle() {
         // Two rounds: a state change made by a gesture needs a second frame to reach the semantics tree.
         repeat(2) {
@@ -446,7 +456,7 @@ class HomeScreenTest {
         assertTrue(page3 != first)
         pageFlips = 0
 
-        tester.emulateSavedInstanceStateRestore()
+        restoreSavedState(tester)
         settle()
         assertEquals(page3, visibleLabels())
         assertEquals(0, pageFlips)

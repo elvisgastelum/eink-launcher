@@ -129,6 +129,16 @@ class AppListPagingTest {
         }
     }
 
+    /** Rebuilds the screen from its saved state. The rebuild only happens while the test clock runs on its own. */
+    private fun restoreSavedState(tester: StateRestorationTester) {
+        compose.mainClock.autoAdvance = true
+        try {
+            tester.emulateSavedInstanceStateRestore()
+        } finally {
+            compose.mainClock.autoAdvance = false
+        }
+    }
+
     private fun settle() {
         compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
@@ -383,7 +393,7 @@ class AppListPagingTest {
         assertEquals(app(rows).label, shownLabels().first())
         current = emptyList()
         settle()
-        tester.emulateSavedInstanceStateRestore()
+        restoreSavedState(tester)
         settle()
         current = apps()
         settle()
@@ -408,7 +418,7 @@ class AppListPagingTest {
         settle()
         val rows = rowsOnFirstPage()
         swipeNext()
-        tester.emulateSavedInstanceStateRestore()
+        restoreSavedState(tester)
         settle()
         assertEquals(app(rows).label, shownLabels().first())
         assertTrue(compose.onAllNodes(hasTestTag(APP_LIST_PAGE_TAG)).fetchSemanticsNodes().isNotEmpty())
