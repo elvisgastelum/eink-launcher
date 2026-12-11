@@ -217,24 +217,71 @@ class AboutScreenTest {
         assertEquals(root.readText(), assetText("Apache-2.0.txt"))
     }
 
-    private fun assertMainListsAllFourLicences(size: TextSize) {
+    private fun assertMainListsPrivacyAndAllFourLicences(size: TextSize) {
         show(size)
         openAbout()
         val found = mutableSetOf<String>()
         var guard = 0
         while (guard++ < 10) {
-            licences.forEach { (label, _) -> if (existsClickable(label)) found += label }
+            (listOf("Privacy") + licences.map { it.first }).forEach { if (existsClickable(it)) found += it }
             if (!hasDot(guard)) break
             swipeUp()
         }
-        assertEquals("labels at $size", licences.map { it.first }.toSet(), found)
+        assertEquals("labels at $size", (listOf("Privacy") + licences.map { it.first }).toSet(), found)
     }
 
     @Test
-    fun mainViewListsAllFourLicences() = assertMainListsAllFourLicences(TextSize.S)
+    fun mainViewListsPrivacyAndAllFourLicences() = assertMainListsPrivacyAndAllFourLicences(TextSize.S)
 
     @Test
-    fun mainViewListsAllFourLicencesAtLargestSize() = assertMainListsAllFourLicences(TextSize.XL)
+    fun mainViewListsPrivacyAndAllFourLicencesAtLargestSize() =
+        assertMainListsPrivacyAndAllFourLicences(TextSize.XL)
+
+    private fun assertPrivacyFullyReachable(size: TextSize) {
+        show(size)
+        openAbout()
+        openLicence("Privacy")
+        val area = compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG)
+        val collected = StringBuilder()
+        var pages = 0
+        while (true) {
+            area.assertIsDisplayed()
+            assertFalse("clipped line on page $pages of privacy", pageOverflowed())
+            collected.append(pageSlice())
+            pages++
+            if (!hasDot(pages)) break
+            swipeUp()
+            assertTrue("runaway paging in privacy", pages < 500)
+        }
+        val text = collected.toString()
+        assertEquals("privacy text at $size", PRIVACY_TEXT, text)
+        listOf(
+            "No network access",
+            "No analytics",
+            "only to know which apps have notifications and how many",
+            "only for Recent apps, Lock screen and the notifications panel",
+            "reads no screen content",
+        ).forEach { assertTrue("missing '$it'", text.contains(it)) }
+    }
+
+    @Test
+    fun privacyIsFullyReachableAtDefaultSize() = assertPrivacyFullyReachable(TextSize.DEFAULT)
+
+    @Test
+    fun privacyIsFullyReachableAtLargestSize() = assertPrivacyFullyReachable(TextSize.XL)
+
+    @Test
+    fun backFromPrivacyReturnsToAboutMainWithNoOldPagingControls() {
+        show()
+        openAbout()
+        openLicence("Privacy")
+        compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG).assertIsDisplayed()
+        assertNoOldPagingControls()
+        click("Back")
+        compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+        assertTrue(exists("No network access"))
+        assertTrue(existsClickable("Privacy"))
+    }
 
     private fun readAll(label: String, file: String, requirePaging: Boolean) {
         openLicence(label)
