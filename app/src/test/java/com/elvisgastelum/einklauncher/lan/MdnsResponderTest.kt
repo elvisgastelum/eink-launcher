@@ -197,6 +197,27 @@ class MdnsResponderTest {
     }
 
     @Test
+    fun aGoodbyeThatThrowsAnythingStillClosesTheSocketOnce() {
+        val goodbye = MdnsMessages.goodbye(host)
+        val refusingGoodbye = object : MdnsTransport by transport {
+            override fun sendMulticast(message: ByteArray) {
+                if (message.contentEquals(goodbye)) throw IllegalStateException("Refused")
+                transport.sendMulticast(message)
+            }
+        }
+        val responder = MdnsResponder(host, ::onWifiSubnet, refusingGoodbye) { clock.now }
+        val until = clock.now + 2_000
+        transport.onReceive = { now -> if (now >= until) responder.close() }
+
+        responder.serve()
+        responder.close()
+
+        assertTrue(transport.closed)
+        assertEquals(2, transport.multicast.size)
+        assertTrue(transport.multicast.all { it.contentEquals(MdnsMessages.response(host)) })
+    }
+
+    @Test
     fun answersToOneComputerAloneAreCappedPerSecond() {
         val resolver = InetSocketAddress(ipv4("192.168.1.20"), 53_412)
         repeat(50) { transport.arrive(clock.now + 3_000 + it, MdnsPacket(id = it).question("hibreak.local", TYPE_A).build(), resolver) }
