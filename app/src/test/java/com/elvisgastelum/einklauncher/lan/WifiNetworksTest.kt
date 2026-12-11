@@ -123,6 +123,44 @@ class WifiNetworksTest {
         assertEquals(WifiState(name = null, networks = mapOf("wlan" to setOf("192.168.1.77"))), networks.state())
     }
 
+    /** Registering delivers a network's capabilities and its addresses in two calls; the seed may land in between. */
+    @Test
+    fun aSeedFillsTheAddressesOfANetworkReportedOnlyAsWifi() {
+        networks.capabilities("wlan", wifi = true, name = null)
+
+        networks.seed("wlan", wifi = true, name = "Home-5G", addresses = setOf("192.168.1.5"))
+
+        assertEquals(WifiState(name = null, networks = mapOf("wlan" to setOf("192.168.1.5"))), networks.state())
+    }
+
+    @Test
+    fun aSeedFillsTheKindOfANetworkReportedOnlyByItsAddresses() {
+        networks.addresses("wlan", setOf("192.168.1.77"))
+
+        networks.seed("wlan", wifi = true, name = "Home-5G", addresses = setOf("192.168.1.5"))
+
+        assertEquals(WifiState(name = "Home-5G", networks = mapOf("wlan" to setOf("192.168.1.77"))), networks.state())
+    }
+
+    @Test
+    fun anEmptyAddressReportFromACallbackIsKept() {
+        networks.capabilities("wlan", wifi = true, name = null)
+        networks.addresses("wlan", emptySet())
+
+        networks.seed("wlan", wifi = true, name = null, addresses = setOf("192.168.1.5"))
+
+        assertNull(networks.state())
+    }
+
+    @Test
+    fun aSeedWithoutAddressesLeavesThemUnknown() {
+        networks.seed("wlan", wifi = true, name = null, addresses = null)
+        assertNull(networks.state())
+
+        networks.addresses("wlan", setOf("10.0.0.7"))
+        assertEquals(setOf("10.0.0.7"), networks.state()?.addresses)
+    }
+
     @Test
     fun aSeedNeverBringsBackALostNetwork() {
         networks.lost("wlan")
