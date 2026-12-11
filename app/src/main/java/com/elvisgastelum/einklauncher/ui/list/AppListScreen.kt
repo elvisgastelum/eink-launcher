@@ -34,7 +34,6 @@ import com.elvisgastelum.einklauncher.domain.index.LetterIndex
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.index.LetterIndexBar
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PageDots
 import com.elvisgastelum.einklauncher.ui.search.EnterAction
 import com.elvisgastelum.einklauncher.ui.search.NO_APPS_MATCH_TEXT
@@ -151,11 +150,10 @@ fun AppListScreen(
         modifier
             .fillMaxSize()
             .testTag(APP_LIST_SCREEN_TAG)
-            .systemBarsAndImeFinalPadding()
-            .padding(EInkTheme.spacing.M),
+            .padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.M),
     ) {
         SearchField(
-            modifier = Modifier.focusRequester(searchFocus),
+            modifier = Modifier.focusRequester(searchFocus).padding(end = EInkTheme.spacing.M),
             query = query,
             onQueryChange = { text ->
                 if (text != query) {
@@ -207,7 +205,8 @@ fun AppListScreen(
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .padding(end = EInkTheme.spacing.M),
                     )
                     if (query.isBlank()) {
                         val labels = shown.map { it.label }

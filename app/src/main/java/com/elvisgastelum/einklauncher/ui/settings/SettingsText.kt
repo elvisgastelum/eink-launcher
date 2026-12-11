@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -152,7 +151,6 @@ internal fun SettingsPagedLayout(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .systemBarsAndImeFinalPadding()
                     .padding(EInkTheme.spacing.M),
             ) {
                 SettingsTopBar(title, exitLabel, onExit)

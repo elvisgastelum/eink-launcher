@@ -56,45 +56,99 @@ class InsetPaddingTest {
 
     private fun dispatch(
         statusTop: Int = 0,
+        navLeft: Int = 0,
+        navRight: Int = 0,
         navBottom: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutRight: Int = 0,
+        gestureBottom: Int = 0,
+        gestureSides: Int = 0,
         imeBottom: Int = 0,
     ) {
         val builder = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
             .setVisible(WindowInsetsCompat.Type.statusBars(), statusTop > 0)
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
-            .setVisible(WindowInsetsCompat.Type.navigationBars(), navBottom > 0)
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(navLeft, 0, navRight, navBottom))
+            .setVisible(WindowInsetsCompat.Type.navigationBars(), navLeft + navRight + navBottom > 0)
+            .setInsets(WindowInsetsCompat.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, gestureBottom))
+            .setInsets(
+                WindowInsetsCompat.Type.systemGestures(),
+                Insets.of(gestureSides, statusTop, gestureSides, gestureBottom),
+            )
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
             .setVisible(WindowInsetsCompat.Type.ime(), imeBottom > 0)
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(cutoutLeft, 0, cutoutRight, 0))
         val insets = builder.build()
         compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeView!!, insets) }
         compose.waitForIdle()
     }
 
-    /** Pixel distances of the content from the root's (top, bottom) edges. */
-    private fun offsets(): Pair<Int, Int> {
+    /** Pixel distances of the content from the root's (left, top, right, bottom) edges. */
+    private fun offsets(): List<Int> {
         val density = compose.density
         val root = compose.onRoot().getUnclippedBoundsInRoot()
         val content = compose.onNodeWithTag("content").getUnclippedBoundsInRoot()
-        val top = with(density) { (content.top - root.top).roundToPx() }
-        val bottom = with(density) { (root.bottom - content.bottom).roundToPx() }
-        return top to bottom
+        return with(density) {
+            listOf(
+                (content.left - root.left).roundToPx(),
+                (content.top - root.top).roundToPx(),
+                (root.right - content.right).roundToPx(),
+                (root.bottom - content.bottom).roundToPx(),
+            )
+        }
     }
 
     @Test
     fun imeFinalInsetPaddingPadsBottomByImeInset() {
         setScreen { imeFinalInsetPadding() }
         dispatch(imeBottom = 300)
-        assertEquals(0 to 300, offsets())
+        assertEquals(listOf(0, 0, 0, 300), offsets())
     }
 
     @Test
-    fun systemBarsAndImeFinalPaddingClearsBarsAndKeyboard() {
-        setScreen { systemBarsAndImeFinalPadding() }
-        dispatch(statusTop = 50, navBottom = 80)
-        assertEquals(50 to 80, offsets())
-        dispatch(statusTop = 50, navBottom = 80, imeBottom = 300)
-        assertEquals(50 to 300, offsets())
+    fun safeAreaPaddingClearsStatusBarAndGestureStripButNotSideGestureZones() {
+        setScreen { safeAreaAndImeFinalPadding() }
+        dispatch(statusTop = 60, gestureBottom = 55, gestureSides = 51)
+        assertEquals(listOf(0, 60, 0, 55), offsets())
+    }
+
+    @Test
+    fun safeAreaPaddingMakesLeftAndRightEqual() {
+        setScreen { safeAreaAndImeFinalPadding() }
+        dispatch(statusTop = 60, cutoutLeft = 80, navRight = 40, gestureBottom = 55)
+        val (left, _, right, _) = offsets()
+        assertEquals(80, left)
+        assertEquals(80, right)
+    }
+
+    @Test
+    fun safeAreaPaddingPadsBottomByTheFinalKeyboardInset() {
+        setScreen { safeAreaAndImeFinalPadding() }
+        dispatch(statusTop = 60, gestureBottom = 55, gestureSides = 51, imeBottom = 300)
+        assertEquals(listOf(0, 60, 0, 300), offsets())
+    }
+
+    @Test
+    fun imeFinalAndNavigationBarsPaddingSkipsTheTop() {
+        setScreen { imeFinalAndNavigationBarsPadding() }
+        dispatch(statusTop = 60, gestureBottom = 55, gestureSides = 51)
+        assertEquals(listOf(0, 0, 0, 55), offsets())
+    }
+
+    @Test
+    fun imeFinalAndNavigationBarsPaddingPadsBottomByTheFinalKeyboardInset() {
+        setScreen { imeFinalAndNavigationBarsPadding() }
+        dispatch(statusTop = 60, gestureBottom = 55, gestureSides = 51, imeBottom = 300)
+        assertEquals(listOf(0, 0, 0, 300), offsets())
+    }
+
+    @Test
+    fun imeFinalAndNavigationBarsPaddingKeepsEqualSideMargins() {
+        setScreen { imeFinalAndNavigationBarsPadding() }
+        dispatch(statusTop = 60, cutoutLeft = 80, gestureBottom = 55)
+        val (left, _, right, _) = offsets()
+        assertEquals(80, left)
+        assertEquals(80, right)
     }
 
     @Test

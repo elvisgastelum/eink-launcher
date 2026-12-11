@@ -5,14 +5,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +32,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 /**
  * Vertical letter index for the right edge: one slot per entry of [letters], sharing the height. Tapping or sliding over
  * a slot calls [onLetterSelected] letter by letter. [currentLetter] is drawn larger and bold. Every touch on the strip is
- * consumed, so a parent `launcherGestures` neither pages nor swipes while the finger is on the index.
+ * consumed, so a parent `launcherGestures` neither pages nor swipes while the finger is on the index. It adds no insets
+ * of its own: the app shell keeps it inside the safe area.
  */
 @Composable
 fun LetterIndexBar(
@@ -51,7 +47,6 @@ fun LetterIndexBar(
     val currentSelected by rememberUpdatedState(onLetterSelected)
     BoxWithConstraints(
         modifier
-            .windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
             .width(EInkTheme.sizes.MinTouchTarget)
             .fillMaxHeight()
             .pointerInput(letters) {

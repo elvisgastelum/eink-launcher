@@ -2,7 +2,6 @@ package com.elvisgastelum.einklauncher.ui.paging
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +15,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,8 +24,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -62,7 +68,6 @@ class PagedScreenTest {
         pageCount: Int,
         startPage: Int = 0,
         withHandler: Boolean = false,
-        insets: WindowInsets? = null,
     ) {
         page = startPage
         compose.setContent {
@@ -72,22 +77,12 @@ class PagedScreenTest {
                     page = it
                 }
                 val handler: (() -> Unit)? = if (withHandler) ({ downOnFirst++ }) else null
-                if (insets != null) {
-                    PagedScreen(
-                        pageCount = pageCount,
-                        currentPage = page,
-                        onPageChange = onChange,
-                        onSwipeDownOnFirstPage = handler,
-                        gestureInsets = insets,
-                    ) { Box(Modifier.fillMaxSize().testTag(CONTENT)) }
-                } else {
-                    PagedScreen(
-                        pageCount = pageCount,
-                        currentPage = page,
-                        onPageChange = onChange,
-                        onSwipeDownOnFirstPage = handler,
-                    ) { Box(Modifier.fillMaxSize().testTag(CONTENT)) }
-                }
+                PagedScreen(
+                    pageCount = pageCount,
+                    currentPage = page,
+                    onPageChange = onChange,
+                    onSwipeDownOnFirstPage = handler,
+                ) { Box(Modifier.fillMaxSize().testTag(CONTENT)) }
             }
         }
         settle()
@@ -197,16 +192,21 @@ class PagedScreenTest {
     }
 
     @Test
-    fun `dots stay inside the gesture insets`() {
-        show(30, insets = WindowInsets(left = 0.dp, top = 32.dp, right = 40.dp, bottom = 32.dp))
-        val root = compose.onNodeWithTag("pagedScreen").getBoundsInRoot()
-        val visible = visibleDots(30)
-        visible.forEach {
-            val bounds = compose.onNodeWithTag("pageDot:$it").getBoundsInRoot()
-            assertTrue(bounds.right <= root.right - 40.dp)
+    fun `dots ignore system gesture insets and sit at the right edge`() {
+        show(30)
+        compose.activityRule.scenario.onActivity { WindowCompat.setDecorFitsSystemWindows(it.window, false) }
+        compose.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemGestures(), Insets.of(51, 60, 51, 55))
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(compose.activity.window.decorView, insets)
         }
-        assertTrue(compose.onNodeWithTag("pageDot:${visible.min()}").getBoundsInRoot().top >= 32.dp)
-        assertTrue(compose.onNodeWithTag("pageDot:${visible.max()}").getBoundsInRoot().bottom <= root.bottom - 32.dp)
+        settle()
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val dot = compose.onNodeWithTag("pageDot:0").getUnclippedBoundsInRoot()
+        val density = compose.density
+        val gap = with(density) { (root.right - dot.right).roundToPx() }
+        assertTrue("dot right edge is $gap px inside the root", abs(gap) <= 1)
     }
 
     private companion object {
