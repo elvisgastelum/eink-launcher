@@ -135,7 +135,8 @@ class PermissionExplanationScreenTest {
             listOf(
                 "shows how many notifications",
                 "Only which app posted a notification",
-                "Titles, text, senders, images",
+                "Titles, text, senders, images or any other content. Nothing it reads leaves the phone; the app never " +
+                    "connects to the internet.",
                 "Open Settings > Apps > E-Ink Launcher.",
                 "Come back and turn the service on.",
             ),
@@ -151,7 +152,7 @@ class PermissionExplanationScreenTest {
             listOf(
                 "open recent apps, lock the screen",
                 "Nothing. It only performs",
-                "What is on screen, what you type",
+                "What is on screen, what you type, or any app events. The app never connects to the internet.",
                 "Open Settings > Apps > E-Ink Launcher.",
                 "Come back and turn the service on.",
             ),

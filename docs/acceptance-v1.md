@@ -1,6 +1,6 @@
 # v1 acceptance checklist
 
-Manual checks run on the device (ticket MVP-27). Every step lists what to do and what you must see. Mark each step Pass or Fail, and write a note for every Fail.
+Manual checks run on the device (ticket MVP-27, updated for the redesign, LAN sharing and Tasks in ticket MVP-73). Every step lists what to do and what you must see. Mark each step Pass or Fail, and write a note for every Fail.
 
 - Build (version under Settings > About & licences): ___
 - Device: HiBreak S, Android 14
@@ -12,14 +12,16 @@ Manual checks run on the device (ticket MVP-27). Every step lists what to do and
 - Have the APK of this build on a computer with `adb`, and the phone connected with USB debugging on.
 - Have at least 30 apps installed, so the all-apps list has at least 2 pages at every text size. Call four of them A, B, C and D. Have at least one app that posts notifications you can trigger (for example a messaging app you can send yourself messages in).
 - Note whether the phone's system clock is 12-hour or 24-hour.
-- Buttons and text actions are shown in capitals (for example "BACK", "CLOSE"). This checklist writes them as they are spelled in the code ("Back", "Close").
+- For the LAN sharing sections (15 and 16), have a computer with a browser on the same Wi-Fi as the phone. Have a few files and a folder in the phone's shared storage, for example a "Books" folder with 2 files.
+- Buttons are bold text in sentence case (for example "Back", "Close"), as wide as their text, with no outline. The main action on a screen is white text on a black box. A disabled button is grey. This checklist writes every on-screen label as it is spelled in the code.
+- Settings rows show the name with the value below it. This checklist writes a setting as "Name: value" (for example "Text size: M").
 - Start every sideways swipe at least a thumb's width away from the screen's left and right edges: a swipe that starts on the edge is Android's own Back gesture.
 
 Ways to open Settings (the launcher's settings, not the Android Settings app):
 
 - Long-press empty space on home, or the clock.
 - Open the all-apps list, go to its last page and tap the very last row, "Settings".
-- In search, type "Settings" and tap the "Settings" row.
+- In the all-apps list, type "Settings" in the "Search apps" field and tap the "Settings" row.
 
 ## 1. Upgrade over the installed build
 
@@ -27,14 +29,14 @@ Run this first, on the build that is installed now, before anything else touches
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 1.1 | On the installed build, write down: the favorites in order, the hidden apps, any renamed app and its name, and the values of every Settings row. | — | — |
+| 1.1 | On the installed build, write down: the favorites in order, the hidden apps, any renamed app and its name, and the values of every Settings row (including "Layout" and "Swipe left to right"). | — | — |
 | 1.2 | Install the new APK over it without uninstalling: `adb install -r <apk>`. | Install succeeds. If it fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the builds are signed with different keys: stop, do not uninstall, and mark this section Blocked. | ☐ Pass ☐ Fail |
 | 1.3 | Press Home. | Home opens in the new look. The first-run screen does not appear. | ☐ Pass ☐ Fail |
-| 1.4 | Compare home and Settings with the notes from 1.1. | The same favorites in the same order, the same hidden apps (not in the list or search, listed under Settings > "Hidden apps"), the same renamed app names, and the same text size, theme, typeface, clock, date, refresh flash and flash every N values. The old "tap zones" row is gone. | ☐ Pass ☐ Fail |
+| 1.4 | Compare home and Settings with the notes from 1.1. | The same favorites in the same order, the same hidden apps (not in the list or search, listed under Settings > "Hidden apps"), the same renamed app names, and the same text size, theme, typeface, clock, date, refresh flash and flash every values. A saved "Left with circles" layout now reads "Layout: Left". "Swipe left to right" reads "Tasks" unless you had changed it; a gesture you had changed keeps your choice. "Count on home" and "Badges on favorites" keep the values the old notification count and badge rows had. | ☐ Pass ☐ Fail |
 
 ## 2. First run
 
-This step erases the launcher's data: favorites, hidden apps, renamed apps and settings go back to their defaults. Skip it if you want to keep them, and write "skipped" in the results.
+This step erases the launcher's data: favorites, hidden apps, renamed apps, settings and tasks go back to their defaults. Skip it if you want to keep them, and write "skipped" in the results.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
@@ -42,57 +44,85 @@ This step erases the launcher's data: favorites, hidden apps, renamed apps and s
 | 2.2 | Double tap empty space. | The screen flashes once (black, then back). | ☐ Pass ☐ Fail |
 | 2.3 | Swipe left to right and right to left. | Nothing happens. | ☐ Pass ☐ Fail |
 | 2.4 | Tap "Set as default home" and choose E-Ink Launcher. | Back on the screen, the status reads "This launcher is your default home." and "Continue" shows. | ☐ Pass ☐ Fail |
-| 2.5 | Tap "Continue". | "Pick up to 24 favorites" with "0 of 24 selected". The list pages by swipe up and down and by the page dots on the right edge. | ☐ Pass ☐ Fail |
-| 2.6 | Tap 3 apps (A, B, C). | Each shows "✓" before its name; the count reads "3 of 24 selected". Tapping one again clears it. | ☐ Pass ☐ Fail |
-| 2.7 | Tap "Back", then "Continue". | Back returns to "Set as default home"; Continue returns to the picker. | ☐ Pass ☐ Fail |
-| 2.8 | Tap "Done". | Home opens with the picked favorites. | ☐ Pass ☐ Fail |
+| 2.5 | After 2.1, tap "Set as default home" and decline the choice (press Back in Android's chooser). Skip this step if you already chose E-Ink Launcher in 2.4. | The screen reads "Not set as default home." with "Skip" and "Open home settings". "Skip" goes to the next step. | ☐ Pass ☐ Fail ☐ Skipped |
+| 2.6 | Tap "Continue" (or "Skip"). | "Pick favorites" with "0 of 24 selected". The heading is only "Pick favorites". The list pages by swipe up and down and by the page dots on the right edge. | ☐ Pass ☐ Fail |
+| 2.7 | Tap 3 apps (A, B, C). | Each shows "✓" before its name, in a space that is always reserved, so no name moves when ticked. The count reads "3 of 24 selected". Tapping one again clears it. | ☐ Pass ☐ Fail |
+| 2.8 | Tick apps until you reach 24, then try one more. | The count line reads "You can pick up to 24 favorites." and the app is not added. | ☐ Pass ☐ Fail |
+| 2.9 | Tap "Back", then "Continue". | Back returns to "Set as default home"; Continue returns to the picker. | ☐ Pass ☐ Fail |
+| 2.10 | Tap "Done". | Home opens with the picked favorites. | ☐ Pass ☐ Fail |
 
 ## 3. Look in both themes
 
-Open every screen below once with "Theme: Light" and once with "Theme: Dark" (Settings, tap the Theme row to switch).
+Open every screen below once with "Theme: Light" and once with "Theme: Dark" (Settings, tap the Theme row, then pick "Light" or "Dark").
 
-Pass for a screen when: text is pure black on white (Light) or pure white on black (Dark); nothing scrolls or animates; nothing overlaps or is cut off; no screen shows "Previous" or "Next" rows or page text like "1 / 3"; a screen with more than one page shows dots on the right edge with the current page filled.
+Pass for a screen when:
+
+- Text is pure black on white (Light) or pure white on black (Dark).
+- Nothing scrolls or animates, and nothing overlaps or is cut off.
+- No screen shows "Previous" or "Next" rows or page text like "1 / 3". A screen with more than one page shows dots on the right edge with the current page filled.
+- There are no outlined buttons. Buttons are as wide as their text. The main action is white text on a black box (Light) or the reverse (Dark).
+- Content stays clear of the status bar and of the bottom gesture strip, with equal left and right margins.
+- Text is in Inter by default.
 
 | Screen | How to open | Light | Dark |
 |---|---|---|---|
 | Home | Home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | All-apps list | Swipe right to left on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Search | Swipe left to right on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Action menu | Long-press an app row | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Rename | Action menu > "Rename" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Search | All-apps list > tap the "Search apps" field | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| App menu | Long-press an app row in the list | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| App menu from a favorite | Long-press a favorite on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home while moving a favorite | App menu from a favorite > "Move" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Rename | App menu > "Rename" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Settings | Long-press empty space on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Choice pop-up | Settings > "Text size: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Action picker | Settings > "Double tap: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | App picker | Action picker > "Open app" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home button picker | Settings > "Home button: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Footer note | Settings > "Footer note: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Favorites order | Settings > "Favorites order" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Hidden apps | Settings > "Hidden apps" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | About & licences | Settings > "About & licences" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Privacy | About > "Privacy" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| A licence text | About > "Apache-2.0 (this app)" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| A licence text | About > "E-Ink Launcher · Apache-2.0" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Notification access page | Settings > "Notification access: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Accessibility service page | Set a gesture to "Recent apps" while the service is off (section 6) | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Tasks (All, Today, This week) | Swipe left to right on home; look at each tab | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Task menu | Tasks > long-press a task | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Due date pop-up | Task menu > "Set date" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Pick a date page | Due date pop-up > "Pick a date…" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Priority pop-up | Task menu > "Priority" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Completed page | Tasks > "Completed · N ›" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Clear list confirmation | Completed page > "Clear list" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Auto clear pop-up | Completed page > "Auto clear after … ›" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Tasks on home pop-up | Settings > "Tasks on home: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| LAN sharing (Needs access, Ready, Sharing, No Wi-Fi) | Top-right icon on home; look at each state | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| LAN Name page | Settings > "Name: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | First run | Section 2 | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 
 Also, at "Text size: XL":
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 3.1 | With 24 favorites, the top-right button shown and a footer note set, look at every home page. | Clock, status line, favorites, page dots, button and footer never overlap; every favorite is reachable by paging. | ☐ Pass ☐ Fail |
-| 3.2 | Open the action menu on an app. | Every row of the menu can be reached and tapped. | ☐ Pass ☐ Fail |
-| 3.3 | Open each licence and page to its end. | No line is cut off at the bottom of a page; each page continues where the previous one stopped. | ☐ Pass ☐ Fail |
+| 3.1 | With 24 favorites, the LAN icon and the home button shown, a footer note set and a task count on the status line (set "Tasks on home: All" with at least one open task), look at every home page. | Clock, status line, favorites, page dots, LAN icon, home button and footer never overlap; every favorite is reachable by paging. | ☐ Pass ☐ Fail |
+| 3.2 | Open the app menu on an app. | Every row of the menu can be reached and tapped. | ☐ Pass ☐ Fail |
+| 3.3 | Open the Privacy text and each licence, and page to the end of each. | No line is cut off at the bottom of a page; each page continues where the previous one stopped. | ☐ Pass ☐ Fail |
 
 ## 4. Home
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 4.1 | Look at home. | A large clock; under it one status line with the short date, the battery percent (for example "87%") and, when you have notifications, the count with a bell, separated by " · ". | ☐ Pass ☐ Fail |
+| 4.1 | Look at home. | A large clock; under it one status line with the short date, the battery percent (for example "87%"), when you have notifications the count with a bell, and last the task count (for example "3 this week"), separated by " · ". | ☐ Pass ☐ Fail |
 | 4.2 | Leave home open while the battery level changes (charge or use the phone for a while). | The battery percent follows the level. | ☐ Pass ☐ Fail |
 | 4.3 | Settings > "Clock": set the format opposite to the phone's (12 h or 24 h), then "Automatic". | The home clock uses the chosen format, then the phone's format again. | ☐ Pass ☐ Fail |
 | 4.4 | Settings > "Date: Off", then "Date: On". | The date leaves the status line, then comes back. | ☐ Pass ☐ Fail |
 | 4.5 | Tap a favorite. | The app opens. | ☐ Pass ☐ Fail |
-| 4.6 | Long-press a favorite. | The action menu for that app opens. | ☐ Pass ☐ Fail |
+| 4.6 | Long-press a favorite. | The app menu opens at the bottom over a dimmed home, with "Move" as its first item. | ☐ Pass ☐ Fail |
 | 4.7 | Long-press empty space, then go back; long-press the clock. | Both open Settings. | ☐ Pass ☐ Fail |
-| 4.8 | With no favorites, look at home. | "No favorites yet". | ☐ Pass ☐ Fail |
+| 4.8 | With no favorites, look at home. | "No favorites yet" and "Long-press an app in the list to add one.". | ☐ Pass ☐ Fail |
+| 4.9 | With "Layout: Left" and "Text size: M", look at the favorites. | Each favorite is its name only, with no monogram or circle. About 10 fit on one page. | ☐ Pass ☐ Fail |
+| 4.10 | Tap the icon in the top-right corner of home (a folder with an arc; TalkBack says "LAN sharing"). | The "LAN sharing" screen opens. | ☐ Pass ☐ Fail |
+| 4.11 | Tap the icon in the bottom-right corner (a 3 × 3 grid of dots). | The all-apps list opens. | ☐ Pass ☐ Fail |
+| 4.12 | Start a swipe in the status bar, and another in the bottom gesture strip. | The launcher gets no home gesture from them: no page turn and no bound action. Home gestures start only inside the content area. | ☐ Pass ☐ Fail |
 
 ## 5. Paging
 
@@ -105,32 +135,33 @@ Also, at "Text size: XL":
 | 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". The current letter is larger and bold. | ☐ Pass ☐ Fail |
 | 5.6 | Tap a letter, then slide a finger along the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter. | ☐ Pass ☐ Fail |
 | 5.7 | Go to the last page of the list. | Its last row is "Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
-| 5.8 | Page through Settings, Favorites order, Hidden apps, About and a licence by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
+| 5.8 | Page through Settings, Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
 
 Known limit: app names in non-Latin scripts are all grouped under "#".
 
 ## 6. Gestures and actions
 
-Defaults: double tap is "Refresh screen", swipe left to right is "Search", swipe right to left is "App list". Gestures work on empty space on home, the all-apps list, Settings and its pages, About and the permission pages.
+Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe right to left is "App list". Gestures work on empty space on home, the all-apps list, Settings and its pages, About and the permission pages.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 6.1 | On home, swipe right to left. | The all-apps list opens. | ☐ Pass ☐ Fail |
 | 6.2 | On page 1 of the list, swipe down. | Home opens. | ☐ Pass ☐ Fail |
 | 6.3 | On page 2 of the list, swipe down twice. | First page 1, then home. | ☐ Pass ☐ Fail |
-| 6.4 | On home, swipe left to right. | The list opens with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
-| 6.5 | Type a few letters. | The letter index is hidden; matching apps show, with dots if they need more than one page; with no match, "No apps match". | ☐ Pass ☐ Fail |
-| 6.6 | With letters typed, swipe down on page 1 of the results. | Home opens. Opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
-| 6.7 | Type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
-| 6.8 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
-| 6.9 | Double tap on a favorite row and on the top-right button. | No flash: the row or button acts on its own tap instead. | ☐ Pass ☐ Fail |
-| 6.10 | Settings has rows "Double tap: …", "Swipe left to right: …" and "Swipe right to left: …". Open one. | The action picker lists: Refresh screen, Open app, App list, Search, Settings, Recent apps, Open notifications panel, Lock screen, Nothing. The current one is marked "(current)". | ☐ Pass ☐ Fail |
-| 6.11 | Set "Swipe left to right" to "Open app" and pick app A. | The row reads "Swipe left to right: Open app: A" (A's name). On home, swiping left to right opens A. | ☐ Pass ☐ Fail |
-| 6.12 | Set "Double tap" to "Settings", then to "Nothing". | Double tap on home opens Settings, then does nothing. | ☐ Pass ☐ Fail |
-| 6.13 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens search. | ☐ Pass ☐ Fail |
-| 6.14 | Swipe sideways and double tap on Settings, on About and on the all-apps list. | The bound actions run there too. | ☐ Pass ☐ Fail |
-| 6.15 | Settings has no row for long-press. | Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
-| 6.16 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from. Back on home does nothing. | ☐ Pass ☐ Fail |
+| 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
+| 6.5 | Open the all-apps list and tap the "Search apps" field. | The keyboard comes up. | ☐ Pass ☐ Fail |
+| 6.6 | Type a few letters. | The letter index is hidden; matching apps show, with dots if they need more than one page; with no match, "No apps match". | ☐ Pass ☐ Fail |
+| 6.7 | With letters typed, swipe down on page 1 of the results. | Home opens. Opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
+| 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
+| 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
+| 6.10 | Double tap on a favorite row, on the LAN icon and on the home button. | No flash: the row or icon acts on its own tap instead. | ☐ Pass ☐ Fail |
+| 6.11 | Settings has rows "Double tap: …", "Swipe left to right: …" and "Swipe right to left: …". Open one. | The action picker lists, in this order: Refresh screen, Open app, App list, Search, Settings, Tasks, Recent apps, Notifications panel, Lock screen, Nothing. The current one is underlined. Recent apps, Notifications panel and Lock screen each show "Needs the accessibility service". | ☐ Pass ☐ Fail |
+| 6.12 | Set "Swipe left to right" to "Open app" and pick app A. | The row reads "Swipe left to right: A" (A's name). On home, swiping left to right opens A. | ☐ Pass ☐ Fail |
+| 6.13 | Set "Double tap" to "Settings", then to "Nothing". | Double tap on home opens Settings, then does nothing. | ☐ Pass ☐ Fail |
+| 6.14 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens the all-apps list with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
+| 6.15 | Swipe sideways and double tap on Settings, on About and on the all-apps list. | The bound actions run there too. | ☐ Pass ☐ Fail |
+| 6.16 | Look at the Gestures rows in Settings. | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
+| 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from. Back on home does nothing. | ☐ Pass ☐ Fail |
 
 Put the bindings back to their defaults when done.
 
@@ -140,12 +171,12 @@ These three need the launcher's accessibility service, which is off after instal
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 6.17 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and an "Open accessibility settings" row. | ☐ Pass ☐ Fail |
-| 6.18 | Tap "Open accessibility settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
-| 6.19 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
-| 6.20 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
-| 6.21 | Set "Double tap" to "Open notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
-| 6.22 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
+| 6.18 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
+| 6.19 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
+| 6.20 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
+| 6.21 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
+| 6.22 | Set "Double tap" to "Notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
+| 6.23 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
 
 ## 7. Android "Allow restricted settings"
 
@@ -156,19 +187,19 @@ Android 13 and later can block notification access and accessibility services fo
 | 7.1 | When Android shows "Restricted setting", open Settings > Apps > E-Ink Launcher, tap the menu (three dots), "Allow restricted settings", and confirm. | The steps on the launcher's permission pages match what Android shows. | ☐ Pass ☐ Fail |
 | 7.2 | Go back and turn the service or access on. | It turns on. | ☐ Pass ☐ Fail |
 
-## 8. Notification count and badges
+## 8. Notifications on home
 
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 8.1 | With notification access off, look at home and Settings. | No bell and no "*" on favorites, even with notifications present. Settings reads "Notification access: Off". | ☐ Pass ☐ Fail |
-| 8.2 | Tap "Notification access: Off". | The "Notification access" page opens with the same sections as the accessibility page and an "Open notification access settings" row. | ☐ Pass ☐ Fail |
-| 8.3 | Tap "Open notification access settings", allow "E-Ink Launcher" (section 7 if blocked), and go back to Settings. | The row reads "Notification access: On". | ☐ Pass ☐ Fail |
+| 8.2 | Tap "Notification access: Off". | The "Notification access" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", and a main button "Open settings". | ☐ Pass ☐ Fail |
+| 8.3 | Tap "Open settings", allow "E-Ink Launcher notification counts" (section 7 if blocked), and go back to Settings. | The row reads "Notification access: On". | ☐ Pass ☐ Fail |
 | 8.4 | Make sure favorite A has no notifications, then send yourself a notification in A. | The status line shows the total with a bell. A shows "*" after its name. | ☐ Pass ☐ Fail |
 | 8.5 | Send another notification, then dismiss one, then dismiss all. | The total goes up and down with them; with none left, the bell is gone and A has no "*". | ☐ Pass ☐ Fail |
 | 8.6 | Start something with an ongoing notification (music playback, a download). | It is not counted. | ☐ Pass ☐ Fail |
-| 8.7 | Get notifications from an app, then hide that app (action menu > "Hide"). | Its notifications are no longer counted. Unhide it afterwards. | ☐ Pass ☐ Fail |
-| 8.8 | "Notification count: Off", then back On. | The bell goes away while the "*" badges stay, then the bell comes back. | ☐ Pass ☐ Fail |
-| 8.9 | "Notification badges: Off", then back On. | The "*" badges go away while the bell stays, then the badges come back. | ☐ Pass ☐ Fail |
+| 8.7 | Get notifications from an app, then hide that app (app menu > "Hide"). | Its notifications are no longer counted. Unhide it afterwards. | ☐ Pass ☐ Fail |
+| 8.8 | "Count on home: Off", then back On. | The bell goes away while the "*" badges stay, then the bell comes back. | ☐ Pass ☐ Fail |
+| 8.9 | "Badges on favorites: Off", then back On. | The "*" badges go away while the bell stays, then the badges come back. | ☐ Pass ☐ Fail |
 | 8.10 | Look at the bell on the e-ink screen. | It is solid, readable and lined up with the date and battery. | ☐ Pass ☐ Fail |
 | 8.11 | If the phone has a work profile, get a notification from a work app. | It is counted, and the work app's name shows correctly in the list and on its favorite row. | ☐ Pass ☐ Fail ☐ No work profile |
 
@@ -176,27 +207,35 @@ Android 13 and later can block notification access and accessibility services fo
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 9.1 | Look at the top-right corner of home. | A round outlined button with a tap mark. | ☐ Pass ☐ Fail |
+| 9.1 | Look at the bottom-right corner of home. | A 3 × 3 grid of dots, with no circle and no outline. | ☐ Pass ☐ Fail |
 | 9.2 | Tap it. | The all-apps list opens ("Home button: App list" is the default). | ☐ Pass ☐ Fail |
-| 9.3 | Settings > "Home button: App list" > "Search", then tap the button. | Search opens. | ☐ Pass ☐ Fail |
-| 9.4 | Set "Home button" to "Nothing". | The button is gone and nothing else moves into its place. Set it back to "App list". | ☐ Pass ☐ Fail |
-| 9.5 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
-| 9.6 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |
-| 9.7 | Set a note far longer than the screen width, with "Save". | Home shows it on one line ending with "…". | ☐ Pass ☐ Fail |
-| 9.8 | Open the note, tap "Clear", then "Save". | The row reads "Footer note: Off" and home shows no footer. | ☐ Pass ☐ Fail |
-| 9.9 | Open the note, type text, then press Back. | Nothing is saved. | ☐ Pass ☐ Fail |
-| 9.10 | Look at the button and the footer on the e-ink screen. | Both are crisp and readable, with no grey or ghosting. | ☐ Pass ☐ Fail |
+| 9.3 | Settings > "Home button: App list". | A picker page titled "Home button" opens, with the same actions as the gesture pickers. | ☐ Pass ☐ Fail |
+| 9.4 | Pick "Search", then tap the button on home. | The all-apps list opens with the "Search apps" field focused. The button now shows a tap mark (a dot with two arcs above it) instead of the dot grid. | ☐ Pass ☐ Fail |
+| 9.5 | Set "Home button" to "Nothing". | The button is gone and no other control takes its place. Set it back to "App list". | ☐ Pass ☐ Fail |
+| 9.6 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
+| 9.7 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |
+| 9.8 | Set a note far longer than the screen width, with "Save". | Home shows it on one line ending with "…". | ☐ Pass ☐ Fail |
+| 9.9 | Open the note, tap "Clear", then "Save". | The row reads "Footer note: Off" and home shows no footer. | ☐ Pass ☐ Fail |
+| 9.10 | Open the note, type text, then press Back. | Nothing is saved. | ☐ Pass ☐ Fail |
+| 9.11 | Look at the button and the footer on the e-ink screen. | Both are crisp and readable, with no grey or ghosting. | ☐ Pass ☐ Fail |
 
 ## 10. Apps and favorites
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 10.1 | Long-press an app in the list. | The menu shows the app's name and "Add to favorites", "Rename", "Hide", "App info", "Uninstall" (only for apps you installed) and "Cancel". | ☐ Pass ☐ Fail |
+| 10.1 | Long-press an app in the list. | A menu opens at the bottom over a dimmed screen. It shows the app's name and "Add to favorites" (or "Remove from favorites" for a favorite), "Rename", "Hide", "App info", "Uninstall" (only for apps you installed) and "Cancel". There is no "Move" in the list. | ☐ Pass ☐ Fail |
 | 10.2 | With 24 favorites, try "Add to favorites" on another app. | "Favorites are full (24). Remove one first." | ☐ Pass ☐ Fail |
-| 10.3 | "Rename" an app, type a new name, "Save". | The new name shows in the list, search and home. | ☐ Pass ☐ Fail |
-| 10.4 | "Hide" app D. | D is gone from the list and search, and listed under Settings > "Hidden apps" with "Unhide". | ☐ Pass ☐ Fail |
-| 10.5 | Settings > "Favorites order": use "Move up", "Move down" and "Remove". | Home follows the new order; a removed favorite leaves home. | ☐ Pass ☐ Fail |
-| 10.6 | Settings > "Layout": switch between "Left with circles" and "Centered". | Rows on home and in the list show a circle with the app's initials before the name, or just the name centred. | ☐ Pass ☐ Fail |
+| 10.3 | "Rename" an app. | The title reads "Rename <app>", with a field, the hint "Leave empty to use the app's own name.", and "Cancel" and "Save". | ☐ Pass ☐ Fail |
+| 10.4 | Type a new name, "Save". Then rename it again, clear the field and "Save". | The new name shows in the list, search and home. With an empty field, the app's own name comes back. | ☐ Pass ☐ Fail |
+| 10.5 | "Hide" app D. | D is gone from the list and search, and listed under Settings > "Hidden apps" with "Unhide". | ☐ Pass ☐ Fail |
+| 10.6 | Settings > "Favorites order". | The page reads "Tap a favorite, then move it." "Up", "Down" and "Remove" are grey. | ☐ Pass ☐ Fail |
+| 10.7 | Tap a favorite, then use "Up", "Down" and "Remove". | A tapped favorite is underlined and "Remove" turns black ("Up" and "Down" are grey at the ends of the list). It stays selected, so you can keep moving it. Home follows the new order; a removed favorite leaves home. | ☐ Pass ☐ Fail |
+| 10.8 | Long-press a favorite on home. | The menu opens over a dimmed home with "Move" first, then "Remove from favorites", "Rename", "Hide", "App info", "Uninstall" (only for apps you installed) and "Cancel". | ☐ Pass ☐ Fail |
+| 10.9 | Tap "Move". | The favorite is underlined, the status line reads "Moving <app>", the LAN icon and the footer note are hidden, and "Up", "Down" and "Done" sit at the bottom centre. Long-presses do nothing. | ☐ Pass ☐ Fail |
+| 10.10 | Tap "Up" and "Down", with enough favorites for 2 pages. Carry the favorite across a page boundary. | The favorite moves one place per tap and the page follows it. "Up" is grey on the first favorite and "Down" on the last. | ☐ Pass ☐ Fail |
+| 10.11 | Move a favorite one place, then at once force stop the launcher (`adb shell am force-stop com.elvisgastelum.einklauncher`) and press Home. | The favorite is in its new place: each step is saved when you tap it. | ☐ Pass ☐ Fail |
+| 10.12 | Start a move and tap "Done". Then start another and press Back. Then start another and tap a different app. | Each one ends the move. Home returns to normal, and the tap on the other app launches nothing. | ☐ Pass ☐ Fail |
+| 10.13 | Settings > "Layout", pick "Left", then "Centered". | The pop-up lists "Left" and "Centered". Rows on home and in the list show just the name: left aligned, or centred. There are no circles. | ☐ Pass ☐ Fail |
 
 ## 11. Screen refresh
 
@@ -204,7 +243,7 @@ Android 13 and later can block notification access and accessibility services fo
 |---|---|---|---|
 | 11.1 | Set "Refresh flash: Off". Page through the list and Settings for a while. | No automatic flash. | ☐ Pass ☐ Fail |
 | 11.2 | With "Refresh flash: Off" and "Double tap: Refresh screen", double tap on home. | The screen flashes once. | ☐ Pass ☐ Fail |
-| 11.3 | Set "Refresh flash: On" and "Flash every N" to 3 with "-" (the row loses "(default)"). Flip pages in the all-apps list. | After the first flash, exactly every 3rd page flip flashes. | ☐ Pass ☐ Fail |
+| 11.3 | Set "Refresh flash: On". On the "Flash every" row, tap "−" until it reads "3 page turns" (the row loses " (default)"). Flip pages in the all-apps list. | After the first flash, exactly every 3rd page flip flashes. | ☐ Pass ☐ Fail |
 | 11.4 | With refresh flash still on, stay on home. Right after the clock's minute changes, make the status line change at least 3 times before the next minute (send and dismiss notifications). | No flash while the clock shows the same minute: status line changes do not count toward the flash. | ☐ Pass ☐ Fail |
 
 Count flashes in the all-apps list, not on home: each clock minute change, page flip and switch between home and the list counts toward the next flash. The count starts again at zero after every restart.
@@ -213,35 +252,148 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 12.1 | Settings > "About & licences". | "Version …" matches the build, and "No network access. No analytics or crash reporting." | ☐ Pass ☐ Fail |
-| 12.2 | Tap "Privacy" and page to its end. | It states no network and no analytics; notification access is used only to know which apps have notifications and how many; the accessibility service is used only for Recent apps, Lock screen and the notifications panel and reads no screen content. | ☐ Pass ☐ Fail |
-| 12.3 | Android Settings > Apps > E-Ink Launcher > Permissions. | No network or other runtime permission is listed. | ☐ Pass ☐ Fail |
+| 12.1 | Settings > "About & licences". | "E-Ink Launcher · Version …" matches the build, and the text reads "No internet access. LAN sharing uses your Wi-Fi only while its screen is open. No analytics or crash reporting." | ☐ Pass ☐ Fail |
+| 12.2 | Tap "Privacy" and page to its end. | The text says: your settings, favorites, hidden apps, custom app names, footer note and tasks stay on this phone only; the launcher never connects to the internet and has no analytics or crash reporting; LAN sharing works only while its screen is open, behind a PIN that changes every time, never over mobile data, and reaches only shared storage; the connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust; All files access is off until you turn it on; notification access is used only to know which apps have notifications and how many; the accessibility service is used only for Recent apps, Lock screen and the notifications panel and reads no screen content. | ☐ Pass ☐ Fail |
+| 12.3 | Android Settings > Apps > E-Ink Launcher > Permissions. | Nothing is allowed, except All files access if you turned it on for LAN sharing (Android may list it under Files or under Special app access). No location, camera, microphone, contacts, phone or SMS permission is listed. | ☐ Pass ☐ Fail |
 
-## 13. Settings persistence
+## 13. Settings and pop-ups (redesign)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 13.1 | Open Settings and page through it. | The group headers, in upper case, are DISPLAY, HOME, GESTURES, NOTIFICATIONS, LAN SHARING and MORE, in that order. "Close" sits at the right of the title "Settings". | ☐ Pass ☐ Fail |
+| 13.2 | Tap "Text size". | A pop-up titled "TEXT SIZE" lists "S", "M", "L" and "XL", with the current one underlined. | ☐ Pass ☐ Fail |
+| 13.3 | Tap "L". | The pop-up closes and the row reads "Text size: L". Text on every screen is larger. Set it back to "M". | ☐ Pass ☐ Fail |
+| 13.4 | Tap "Theme". | A pop-up lists "Light" and "Dark", with the current one underlined. Tapping one saves it and closes the pop-up. | ☐ Pass ☐ Fail |
+| 13.5 | Tap "Typeface" and pick each choice in turn. | The pop-up lists "Inter", "Public Sans", "Atkinson Hyperlegible" and "System", with "Inter" the default. Text on every screen changes to the chosen typeface. Set it back to "Inter". | ☐ Pass ☐ Fail |
+| 13.6 | Tap "Clock". | A pop-up lists "Automatic", "12 h" and "24 h". | ☐ Pass ☐ Fail |
+| 13.7 | Tap "Layout". | A pop-up lists "Left" and "Centered". | ☐ Pass ☐ Fail |
+| 13.8 | Tap "Tasks on home". | A pop-up lists "Off", "All", "Today", "This week", "This sprint (2 weeks)" and "This month". The default is "This week". | ☐ Pass ☐ Fail |
+| 13.9 | Open any pop-up, then tap "Cancel". Do it again with Back, and again by tapping the dimmed screen. | Each one closes the pop-up and changes nothing. | ☐ Pass ☐ Fail |
+| 13.10 | Tap "Date", then "Refresh flash". | Each switches On or Off with one tap and opens no pop-up. Set both back. | ☐ Pass ☐ Fail |
+
+## 14. Tasks
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 14.1 | On home, swipe left to right (the default). | Tasks opens with the title "Tasks" and "Close", a field with the hint "Add a task" and a button "Add", and the tabs "All", "Today" and "This week". | ☐ Pass ☐ Fail |
+| 14.2 | Look at "Add" with an empty field, then type only spaces, then type some text. | "Add" is grey while the field is empty or has only spaces, and black once there is text. | ☐ Pass ☐ Fail |
+| 14.3 | On "All", add "Call dentist" with "Add". Add "Water plants" with the keyboard's Done key. | Each task shows in the list and the field clears. They have no due date line. | ☐ Pass ☐ Fail |
+| 14.4 | On "Today", add "Pay rent". Then on "This week", add "Book trip". | "Pay rent" has the due line "Today". "Book trip" has no due date. | ☐ Pass ☐ Fail |
+| 14.5 | Look at each tab. | "Today" shows tasks due today plus overdue ones. "This week" shows overdue tasks and tasks due by the end of the week. "All" shows every open task. | ☐ Pass ☐ Fail |
+| 14.6 | Go to "This week", tap "Close", then open Tasks again. | Tasks opens on "This week": the last tab used is remembered. | ☐ Pass ☐ Fail |
+| 14.7 | Give tasks different priorities (step 14.17) and look at the list. | "! High" tasks come first with a "! " before the text, then Medium, then Low in grey. | ☐ Pass ☐ Fail |
+| 14.8 | Give tasks dates (steps 14.14 to 14.16), including one in the past, one later this week and one in a later week. | The due line reads "Overdue · Dec 8" for a past date, "Today", "Sat, Dec 12" for a later day this week, and "Dec 20" after that. | ☐ Pass ☐ Fail |
+| 14.9 | Tap a task row. | The task completes and leaves the list. "Completed · N ›" at the bottom goes up by one. | ☐ Pass ☐ Fail |
+| 14.10 | Complete every task on a tab. | The tab reads "Nothing to do." and "Type above to add a task." The "Completed · N ›" bar stays. | ☐ Pass ☐ Fail |
+| 14.11 | Long-press a task. | A menu opens titled with the task's text, with "Edit", "Move", "Set date", "Priority", "Delete" and "Cancel". | ☐ Pass ☐ Fail |
+| 14.12 | Tap "Edit". | The task's text is back in the field, and the button reads "Save". Change the text and tap "Save": the task shows the new text. Back instead leaves the task as it was. | ☐ Pass ☐ Fail |
+| 14.13 | Tap "Move" on a task. | The screen reads `Moving "<task>"`, the task is underlined, and "Up", "Down" and "Done" sit at the bottom. The field, the tabs, "Close" and the Completed bar are hidden. "Up" and "Down" move the task only within its priority group and are grey at its ends. "Done", or a tap on a row, ends the move. | ☐ Pass ☐ Fail |
+| 14.14 | Tap "Set date" on a task. | A pop-up titled "Due date" lists "Today", "Tomorrow", "Next Monday", "Pick a date…" and "No date", with the current one underlined. Picking one sets the date, or removes it for "No date". | ☐ Pass ☐ Fail |
+| 14.15 | Tap "Pick a date…". | A month page titled "Due date" opens with "Back". "‹" and "›" change the month, and so does a swipe up (next) or down (previous). Today is underlined and the chosen day is filled. | ☐ Pass ☐ Fail |
+| 14.16 | Tap a day, then the main button. Then open the page again and tap "Clear". | The main button reads "Set <date>" (for example "Set Sat, Dec 12") and sets that date. "Clear" removes the date. "Back" changes nothing. | ☐ Pass ☐ Fail |
+| 14.17 | Tap "Priority" on a task. | A pop-up titled "Priority" lists "! High", "Medium" and "Low" (grey), with the current one underlined. New tasks are Medium. A changed priority moves the task to the end of its new group. | ☐ Pass ☐ Fail |
+| 14.18 | Tap "Delete" on a task. | A confirmation asks "Delete this task?" with `"<task>" is deleted from the phone.`, "Cancel" and "Delete". "Cancel" keeps the task; "Delete" removes it. | ☐ Pass ☐ Fail |
+| 14.19 | Tap "Completed · N ›". | The "Completed" page opens with "Back". Done tasks are struck through and grey, each with a line "Done today", "Done yesterday" or "Done Dec 1". | ☐ Pass ☐ Fail |
+| 14.20 | Tap a done task. | It is restored to the list, with the date and priority it had. | ☐ Pass ☐ Fail |
+| 14.21 | Long-press a done task. | A menu with "Restore", "Edit", "Delete" and "Cancel". | ☐ Pass ☐ Fail |
+| 14.22 | Tap "Clear list" with 2 done tasks, then with 1. With none, look at it. | With none, "Clear list" is grey. Otherwise it asks "Clear 2 completed tasks?" with "They are deleted from the phone.", or "Clear 1 completed task?" with "It is deleted from the phone.", and "Cancel" and "Clear". "Clear" deletes the done tasks. | ☐ Pass ☐ Fail |
+| 14.23 | Look at the auto clear row on the Completed page. Tick its box, then untick it. | A box with "Auto clear after 7 days ›". Auto clear is off by default. The box turns it on or off, and ticking it deletes nothing at once. | ☐ Pass ☐ Fail |
+| 14.24 | Tap the text "Auto clear after 7 days ›". | A pop-up titled "Clear completed tasks after" lists "1 day", "2 days", "5 days" and "7 days". Picking a delay turns auto clear on and the text shows it. | ☐ Pass ☐ Fail |
+| 14.25 | With auto clear on, complete a task and wait until it has been done for the delay (do this over 2 days with "1 day"). Force stop the launcher, press Home, and open Tasks. | The task is gone from the Completed page: auto clear runs when the app starts and when Tasks opens. | ☐ Pass ☐ Fail |
+| 14.26 | Settings > "Tasks on home": pick each period in turn, with open tasks that match. | The status line ends with "4 tasks" (or "1 task") for "All", "2 today", "3 this week", "4 this sprint" or "9 this month". Overdue tasks always count. At 0 tasks, or with "Off", no count shows. | ☐ Pass ☐ Fail |
+| 14.27 | Tap the task count on home with "Tasks on home: Today", then "This week", then "This month". | Tasks opens on "Today", on "This week", and on "All". Any other period also opens "All". | ☐ Pass ☐ Fail |
+| 14.28 | Set "Swipe left to right" to "Search", force stop the launcher, press Home and swipe left to right. Then set it back to "Tasks". | The changed binding is kept: the swipe opens the all-apps list with the "Search apps" field focused. | ☐ Pass ☐ Fail |
+| 14.29 | Force stop the launcher, press Home and open Tasks. | Every open task and every done task is still there, in the same order, with the same priority and date. | ☐ Pass ☐ Fail |
+
+## 15. LAN sharing on the phone
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 15.1 | Look at the "LAN SHARING" group in Settings. | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "hibreak.local"; "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
+| 15.2 | With All files access off, tap the top-right icon on home. | The screen "LAN sharing" opens with "Back". It reads "To show your files to a computer, the launcher needs All files access." and "Android opens a page with one switch. Turn it on, then come back.", and the main button reads "Allow access". | ☐ Pass ☐ Fail |
+| 15.3 | Tap "Allow access", turn the switch on for E-Ink Launcher, and come back. | The screen shows the ready state. In Settings, the row reads "All files access: On". | ☐ Pass ☐ Fail |
+| 15.4 | Look at the ready state. | "Share this phone's storage with a computer on the same Wi-Fi." Under the header "WI-FI" the network name, or "Connected" (Android gives the name only with location permission, which the launcher does not ask for). Under the header "NAME", "hibreak.local". "Nothing listens on the network until you tap Start sharing." The main button reads "Start sharing". | ☐ Pass ☐ Fail |
+| 15.5 | Before you tap "Start sharing", open the phone's IP address (Android Settings > Wi-Fi, the connected network's details) in the computer's browser. | The page does not open. | ☐ Pass ☐ Fail |
+| 15.6 | Tap "Start sharing". | Under the header "ON YOUR COMPUTER, OPEN" the address "http://hibreak.local" (with ":8080" added when port 80 could not be opened), and under it the IP address ("or http://192.168…"). Under the header "PIN", 6 digits in 2 groups of 3, for example "482 913". "The screen stays on while sharing. Leaving this screen stops sharing." The main button reads "Stop sharing". | ☐ Pass ☐ Fail |
+| 15.7 | Leave the screen on while sharing, for longer than the screen timeout. | The screen stays awake. | ☐ Pass ☐ Fail |
+| 15.8 | Tap "Stop sharing", then "Start sharing". | Sharing stops and the ready state shows. The PIN after the new start is different from the last one. | ☐ Pass ☐ Fail |
+| 15.9 | After "Stop sharing", reload the page open on the computer. | The browser can no longer reach the phone. | ☐ Pass ☐ Fail |
+| 15.10 | Start sharing, then press Back. Start again, then press Home. | Each one leaves the screen and stops sharing: the computer can no longer reach the phone. | ☐ Pass ☐ Fail |
+| 15.11 | Start sharing, then swipe sideways. | Sharing stops and the swipe's bound action runs. | ☐ Pass ☐ Fail |
+| 15.12 | Start sharing, then switch to another app, or open Recents. Then come back to the launcher. | Sharing stopped. The screen reads "Sharing stopped when the launcher left this screen." and shows "Start sharing". | ☐ Pass ☐ Fail |
+| 15.13 | Start sharing, then press the power key to turn the screen off, and unlock. | Sharing stopped. The computer can no longer reach the phone. | ☐ Pass ☐ Fail |
+| 15.14 | Start sharing, then turn Wi-Fi off. | Sharing stops. The screen reads "Sharing stopped because the phone left Wi-Fi." | ☐ Pass ☐ Fail |
+| 15.15 | Start sharing, then move the phone to another Wi-Fi network. | Sharing stops. The screen reads "Sharing stopped because the phone moved to another Wi-Fi network." | ☐ Pass ☐ Fail |
+| 15.16 | Turn All files access off in Android's settings and come back to the launcher. | Sharing is off and the screen shows "Allow access". The computer can no longer reach the phone. Turn the access back on. | ☐ Pass ☐ Fail |
+| 15.17 | Turn Wi-Fi off and open "LAN sharing". | The screen reads "Connect to Wi-Fi to share. Mobile data is never used." and the main button reads "Open Wi-Fi settings". Tapping it opens Android's Wi-Fi settings. | ☐ Pass ☐ Fail |
+| 15.18 | Turn Wi-Fi off and mobile data on, and open "LAN sharing". | Sharing cannot start: there is no "Start sharing" button. | ☐ Pass ☐ Fail |
+| 15.19 | Settings > "Name: hibreak.local". | The "Name" page opens with "Back" and the line "The address your computer opens.". A field has ".local" beside it, and the hint reads "Letters, numbers and hyphens.". | ☐ Pass ☐ Fail |
+| 15.20 | Clear the field. Then type "my_name", then a name of 64 characters, then "-name". | "Save" stays grey and the page says, in turn, "Type a name.", "Use only letters a to z, numbers and hyphens.", "Use 63 characters or fewer." and "A name can't start or end with a hyphen." | ☐ Pass ☐ Fail |
+| 15.21 | Type "Acceptance" and tap "Save". | The page goes back. The name is saved in lower case: the row reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
+| 15.22 | Open the "Name" page, type something else, and tap "Reset". Then press Back. | "Reset" puts "hibreak" in the field without saving it. After Back the row still reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
+| 15.23 | Start sharing. | The renamed address shows: "http://acceptance.local". A rename applies the next time sharing starts. | ☐ Pass ☐ Fail |
+| 15.24 | If another device on the Wi-Fi already uses the name, start sharing. Skip this step if you cannot set that up. | The screen reads "Another device on this Wi-Fi already uses hibreak.local. You can change the name in Settings." The IP address still works. | ☐ Pass ☐ Fail ☐ Skipped |
+
+Put the name back to "hibreak" when done.
+
+## 16. LAN sharing from a computer
+
+Start sharing on the phone first (section 15) and keep its screen open.
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 16.1 | In the computer's browser, open the address from the phone. | The PIN page opens with the title "HiBreak storage", the line "Enter the PIN shown on the phone.", a PIN box, the button "Open" and the hint "Opens on its own after the 6th digit." | ☐ Pass ☐ Fail |
+| 16.2 | Type the 6 digits of the PIN. | The 6th digit sends the PIN at once, and the files page opens. | ☐ Pass ☐ Fail |
+| 16.3 | In a private window, paste the PIN and click "Open". | The files page opens. | ☐ Pass ☐ Fail |
+| 16.4 | Enter a wrong PIN. | A message reads "Wrong PIN. 4 tries left." Further wrong PINs count down to "Wrong PIN. 1 try left." | ☐ Pass ☐ Fail |
+| 16.5 | Enter 5 wrong PINs in a row. | The message reads "Wrong PIN. The phone now shows a new PIN." and the phone shows a new PIN. | ☐ Pass ☐ Fail |
+| 16.6 | Keep entering wrong PINs until the 15th since sharing started. | The page reads "Too many wrong PINs. Sharing stopped on the phone after 15 wrong PINs, counted since sharing started. Start it again there to get a new PIN." The phone reads "Sharing stopped after too many wrong PINs. Start again for a new PIN." Start sharing again for the next steps. | ☐ Pass ☐ Fail |
+| 16.7 | Look at the files page. | The page shows all of the phone's shared storage, with a trail that starts at "Storage". | ☐ Pass ☐ Fail |
+| 16.8 | Open the "Books" folder, then refresh the page. | The address contains "?path=Books". The refresh, and opening that link in a new tab, land in the same folder. | ☐ Pass ☐ Fail |
+| 16.9 | Click "Download" on a file. | The browser downloads the file. | ☐ Pass ☐ Fail |
+| 16.10 | Open the "⋯" menu of a folder and click "Download .zip". | The browser downloads the folder as a .zip. | ☐ Pass ☐ Fail |
+| 16.11 | Click "Upload files" and choose 2 files. | They show in the folder, and the phone has them. | ☐ Pass ☐ Fail |
+| 16.12 | Click "New folder", type a name and click "Create". | The folder shows in the list. | ☐ Pass ☐ Fail |
+| 16.13 | Open the "⋯" menu of a file and click "Rename". Type a new name and click "Rename". | The dialog is titled "Rename <name>". The new name shows in the list. | ☐ Pass ☐ Fail |
+| 16.14 | Open the "⋯" menu of a file and click "Move". | A "Move <name>" dialog opens. Browsing its folders puts "?path=" in the address. "Move here" moves the file into the folder you browsed to. | ☐ Pass ☐ Fail |
+| 16.15 | Move a file into a folder that already holds a file with the same name. | A message reads "<folder> already has a file named <name>. Nothing was moved." Nothing is overwritten. | ☐ Pass ☐ Fail |
+| 16.16 | Open the "⋯" menu of a file and click "Delete". | The dialog asks "Delete <name>?" and says "<name> will be deleted from the phone." with "Cancel" and "Delete". | ☐ Pass ☐ Fail |
+| 16.17 | Do the same on a folder that holds files. | The dialog names the folder and what goes with it, for example "<name> and the 2 files inside it will be deleted from the phone." "Cancel" leaves everything. | ☐ Pass ☐ Fail |
+| 16.18 | Tick the box of two items. | A black bar reads "2 selected" with "Download .zip", "Move", "Delete" and "Clear". | ☐ Pass ☐ Fail |
+| 16.19 | Click "Clear". Then tick the box in the header of the list. | "Clear" unticks everything. The header box ticks everything in the folder. | ☐ Pass ☐ Fail |
+| 16.20 | With 2 items ticked, click "Delete". | One dialog asks "Delete 2 items?" for the whole selection, naming what goes. "Cancel" brings back the same items ticked. | ☐ Pass ☐ Fail |
+| 16.21 | In the address bar, change the path to "?path=..", then to "?path=/data", then to "?path=Nope". | The first two show "This address isn't a folder on the phone." with a button "Open Storage". Nothing outside shared storage shows. The third shows "Folder not found." with a button to the nearest folder that exists. | ☐ Pass ☐ Fail |
+| 16.22 | Open the address in a second browser, or a private window. | It asks for the PIN first. | ☐ Pass ☐ Fail |
+| 16.23 | On the phone, tap "Stop sharing", then "Start sharing". Reload the old tab. | The old tab asks for the new PIN. | ☐ Pass ☐ Fail |
+
+## 17. Settings persistence
 
 Every setting must keep its value after an app restart and after a device reboot.
 
 ### Set the values
 
-1. Text size: tap the row until it reads "Text size: S".
-2. Theme: "Theme: Dark". Do this before Flash every N: the default N is 10 in Light and 5 in Dark.
-3. Typeface: "Typeface: Atkinson Hyperlegible". The whole value must show; at large text sizes it wraps onto a second line, which is fine.
-4. Clock: the format opposite to the phone's ("Clock: 12 h" if the phone uses 24-hour, else "Clock: 24 h"), so a reset to Automatic is visible.
-5. Date: "Date: Off".
-6. "Refresh flash: On".
-7. Flash every N: tap "-" twice, so it reads "Flash every N: 3" with no "(default)".
-8. Layout: "Layout: Centered".
-9. Home button: "Home button: Search".
-10. Footer note: "Acceptance".
-11. Double tap: "Settings". Swipe left to right: "Open app" with app A. Swipe right to left: "Search".
-12. "Notification count: Off" and "Notification badges: Off" (notification access stays on).
-13. Favorites: exactly A, B and C, ordered C, A, B in "Favorites order".
-14. Hidden apps: D hidden. Do not use A, B or C: hiding removes an app from favorites.
-15. Rename B to "Bee".
+1. Tasks: do this first, while "Swipe left to right" still opens Tasks. On "All", add "Call dentist", "Water plants", "Pay rent" and "Old report". Long-press "Pay rent": "Priority" > "! High", then "Set date" > "Today". Long-press "Water plants": "Priority" > "Low". Tap "Old report" to complete it. Tap "Completed · 1 ›", tap "Auto clear after 7 days ›" and pick "2 days" (this turns auto clear on), then "Back". Tap the "Today" tab and "Close".
+2. Text size: tap the row and pick "S" in the pop-up.
+3. Theme: pick "Dark". Do this before Flash every: the default is 10 page turns in Light and 5 in Dark.
+4. Typeface: pick "Atkinson Hyperlegible". The whole value must show; at large text sizes it wraps onto a second line, which is fine.
+5. Clock: the format opposite to the phone's ("Clock: 12 h" if the phone uses 24-hour, else "Clock: 24 h"), so a reset to Automatic is visible.
+6. Date: "Date: Off".
+7. "Refresh flash: On".
+8. Flash every: tap "−" twice, so it reads "3 page turns" with no " (default)".
+9. Layout: "Layout: Centered".
+10. Home button: "Home button: Search".
+11. Footer note: "Acceptance".
+12. Double tap: "Tasks". Swipe left to right: "Open app" with app A. Swipe right to left: "Search".
+13. "Count on home: Off" and "Badges on favorites: Off" (notification access stays on).
+14. Tasks on home: "Tasks on home: This month".
+15. Name (LAN sharing): open the "Name" page, type "acceptance" and tap "Save".
+16. Favorites: exactly A, B and C, ordered C, A, B in "Favorites order".
+17. Hidden apps: D hidden. Do not use A, B or C: hiding removes an app from favorites.
+18. Rename B to "Bee".
 
 ### Restart the app
 
-Android Settings > Apps > See all apps > E-Ink Launcher > Force stop > OK, then press Home. Alternative: `adb shell am force-stop com.elvisgastelum.einklauncher`, then press Home. Fill in the "After app restart" column.
+Android Settings > Apps > See all apps > E-Ink Launcher > Force stop > OK, then press Home. Alternative: `adb shell am force-stop com.elvisgastelum.einklauncher`, then press Home. Fill in the "After app restart" column. Check the "Remembered tab" row first: opening Tasks from the home count changes the remembered tab.
 
 ### Reboot the device
 
@@ -251,22 +403,29 @@ Hold power > Restart, unlock the phone, and press Home. Fill in the "After reboo
 
 | Setting | Expected | After app restart | After reboot |
 |---|---|---|---|
+| Remembered tab | A double tap on home opens Tasks on the "Today" tab (it lists "! Pay rent") | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Tasks | On "All": "! Pay rent", "Call dentist", "Water plants", in that order, with 3 open tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Task priority and date | "! Pay rent" is High with the due line "Today"; "Water plants" is Low (grey); "Call dentist" has no date | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Completed task | "Completed · 1 ›"; "Old report" is struck through with a "Done …" line | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Auto clear | The box is ticked and the text reads "Auto clear after 2 days ›" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Text size | "Text size: S" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Theme | "Theme: Dark"; all screens are dark | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Typeface | "Typeface: Atkinson Hyperlegible" in full, with no "…" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Clock | The row and the home clock use the format set in step 4 | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Clock | The row and the home clock use the format set in step 5 | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Date | "Date: Off"; no date in the status line | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Refresh flash | "Refresh flash: On"; flips in the list flash now and then | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Flash every N | "Flash every N: 3"; after the first flash, every 3rd flip flashes | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Flash every | "Flash every: 3 page turns" with no " (default)"; after the first flash, every 3rd flip flashes | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Layout | "Layout: Centered"; rows have no circles | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Home button | "Home button: Search"; the button opens search | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home button | "Home button: Search"; the button opens the list with the "Search apps" field focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Footer note | "Footer note: Acceptance"; shown at the bottom of home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Double tap | "Double tap: Settings"; double tap on home opens Settings | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe left to right | "Swipe left to right: Open app: A"; the swipe opens A | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe right to left | "Swipe right to left: Search"; the swipe opens search | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Double tap | "Double tap: Tasks"; double tap on home opens Tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe left to right | "Swipe left to right: A"; the swipe opens A | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe right to left | "Swipe right to left: Search"; the swipe opens the list with the "Search apps" field focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Notification access | "Notification access: On" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Notification count | "Notification count: Off"; no bell on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Notification badges | "Notification badges: Off"; no "*" on favorites | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Count on home | "Count on home: Off"; no bell on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Badges on favorites | "Badges on favorites: Off"; no "*" on favorites | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Tasks on home | "Tasks on home: This month" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Name | "Name: acceptance.local"; the "Name" page field shows "acceptance" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Favorites order | C, A, "Bee" in that order on home and in "Favorites order" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Hidden apps | D is not in the list or search; it is under "Hidden apps" with "Unhide" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Renamed app | B shows as "Bee" on home, in the list and in search | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
