@@ -10,13 +10,28 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -28,7 +43,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
+import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.launcheractions.LauncherActionRunner
+import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +59,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -74,7 +96,7 @@ private class TestRegistry : ActivityResultRegistry() {
 }
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w360dp-h640dp")
 class FirstRunTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -135,6 +157,24 @@ class FirstRunTest {
         compose.onNodeWithText(text).performClick()
         settle()
     }
+
+    private fun swipeUpOnPages() {
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(center, center + androidx.compose.ui.geometry.Offset(0f, -80.dp.toPx()), durationMillis = 200)
+        }
+        settle()
+    }
+
+    private fun swipeDownOnPages() {
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(center, center + androidx.compose.ui.geometry.Offset(0f, 80.dp.toPx()), durationMillis = 200)
+        }
+        settle()
+    }
+
+    private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun existsTag(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private fun favorites() = runBlocking { repository.favorites.first() }
 
@@ -219,12 +259,13 @@ class FirstRunTest {
     }
 
     @Test
-    fun alreadyHeldShowsStatusAndNextReachesFavorites() {
+    fun alreadyHeldShowsStatusAndContinueReachesFavorites() {
         role.held = true
         show()
         compose.onNodeWithText("This launcher is your default home.").assertIsDisplayed()
         compose.onNodeWithText("Skip").assertDoesNotExist()
-        click("Next")
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        click("Continue")
         assertFavoritesStep()
         assertTrue(registry.launched.isEmpty())
     }
@@ -263,6 +304,175 @@ class FirstRunTest {
     }
 
     @Test
+    fun manyAppsShowDotsAndNoTextPagingControls() {
+        val apps = (1..60).map { app("n%02d".format(it)) }
+        show(apps)
+        click("Skip")
+        compose.onNodeWithTag("pageDots").assertExists()
+        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+        compose.onNodeWithText("Previous").assertDoesNotExist()
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        assertFalse(exists(" / "))
+        // Every app is reachable by swiping up through the pages.
+        val seen = mutableSetOf<String>()
+        repeat(60) {
+            apps.filter { exists(it.label) }.forEach { seen += it.label }
+            swipeUpOnPages()
+        }
+        apps.filter { exists(it.label) }.forEach { seen += it.label }
+        assertEquals(apps.map { it.label }.toSet(), seen)
+    }
+
+    @Test
+    fun twentyFourFavoritesCanBePickedAcrossPagesAndTheTwentyFifthIsRefused() {
+        val apps = (1..30).map { app("n%02d".format(it)) }
+        show(apps)
+        click("Skip")
+        var picked = 0
+        var guard = 0
+        while (picked < 24 && guard++ < 60) {
+            apps.filter { exists(it.label) }.forEach {
+                if (picked < 24) {
+                    click(it.label)
+                    picked++
+                    awaitFavorites(picked)
+                }
+            }
+            if (picked < 24) swipeUpOnPages()
+        }
+        assertEquals(24, favorites().size)
+        // Turn pages until a not yet picked app is shown, then try it.
+        guard = 0
+        while (apps.none { exists(it.label) } && guard++ < 60) swipeUpOnPages()
+        val next = apps.first { exists(it.label) }
+        click(next.label)
+        awaitText("You can pick up to 24 favorites.")
+        assertEquals(24, favorites().size)
+        compose.onNodeWithText("You can pick up to 24 favorites.").assertExists()
+    }
+
+    @Test
+    fun backActionOnFavoritesReturnsToRoleStepWithoutDone() {
+        show()
+        click("Skip")
+        assertFavoritesStep()
+        click("Back")
+        compose.onNodeWithText("Pick up to 24 favorites").assertDoesNotExist()
+        compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed()
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun firstTimeSetupGesturesRefreshOnDoubleTapAndIgnoreSideSwipes() {
+        val ran = mutableListOf<LauncherAction>()
+        val runner = LauncherActionRunner { ran += it }
+        val apps = (1..60).map { app("n%02d".format(it)) }
+        show(apps) { screen ->
+            ProvideLauncherGestures(firstRunGestureActions(runner)) {
+                Box(Modifier.fillMaxSize().launcherGestures()) { screen() }
+            }
+        }
+        click("Skip")
+        assertFavoritesStep()
+        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+        // Empty space: the right edge of the title row, well clear of rows and actions.
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            doubleClick(androidx.compose.ui.geometry.Offset(width * 0.5f, 100.dp.toPx()))
+        }
+        settle()
+        assertEquals(listOf<LauncherAction>(LauncherAction.RefreshScreen), ran)
+        compose.onNodeWithTag("pagedScreen").performTouchInput { swipeRight() }
+        settle()
+        compose.onNodeWithTag("pagedScreen").performTouchInput { swipeLeft() }
+        settle()
+        assertEquals(listOf<LauncherAction>(LauncherAction.RefreshScreen), ran)
+        assertFavoritesStep()
+        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+    }
+
+    @Test
+    fun everyTextSizeKeepsDoneBackAndSkipDisplayed() {
+        val apps = (1..20).map { app("n%02d".format(it)) }
+        var size by mutableStateOf(TextSize.S)
+        compose.setContent {
+            EInkTheme(textSize = size) {
+                key(size) { FirstRunScreen(repository, apps, onDone = { done++ }, homeRole = role) }
+            }
+        }
+        settle()
+        TextSize.entries.forEach {
+            size = it
+            settle()
+            compose.onNodeWithText("Skip").assertIsDisplayed()
+            click("Skip")
+            compose.onNodeWithText("Done").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed()
+        }
+    }
+
+    /** Asserts every label is laid out whole (no ellipsis, no clipped lines) and inside the root bounds. */
+    private fun assertActionsFit(vararg labels: String, layoutRequired: Set<String> = emptySet()) {
+        labels.forEach { label ->
+            compose.waitUntil(5000) { compose.onAllNodes(hasText(label) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasClickAction()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            val node = compose.onAllNodes(hasText(label) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasClickAction()), useUnmergedTree = true).fetchSemanticsNodes().first()
+            val getter = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)
+            // TextAction hides its text layout behind clearAndSetSemantics; only the bounds check applies to it.
+            assertTrue("$label must expose its text layout", getter != null || label !in layoutRequired)
+            if (getter != null) {
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                assertTrue("$label exposes a text layout", getter.action?.invoke(results) == true)
+                val layout = results.first()
+                // hasVisualOverflow is true for every node under Robolectric, so judge by the real signals.
+                val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+                val tooWide = (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 0.5f }
+                val tooShort = layout.size.height < layout.multiParagraph.height
+                assertFalse("$label is cut: ellipsized=$ellipsized tooWide=$tooWide tooShort=$tooShort exceedMax=${layout.multiParagraph.didExceedMaxLines}", ellipsized || tooWide || tooShort || layout.multiParagraph.didExceedMaxLines)
+            }
+            val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            val bounds = node.boundsInRoot
+            assertTrue("$label $bounds lies within $root", bounds.left >= root.left && bounds.top >= root.top && bounds.right <= root.right && bounds.bottom <= root.bottom)
+        }
+    }
+
+    @Test
+    fun everyTextSizeFitsEveryActionLabelWithoutCuttingOff() {
+        val apps = (1..20).map { app("n%02d".format(it)) }
+        var size by mutableStateOf(TextSize.S)
+        registry.resultCode = Activity.RESULT_CANCELED
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = registry
+            }) {
+                EInkTheme(textSize = size) {
+                    key(size) { FirstRunScreen(repository, apps, onDone = { done++ }, homeRole = role) }
+                }
+            }
+        }
+        settle()
+        TextSize.entries.forEach {
+            role.held = false
+            size = it
+            settle()
+            // Default outcome.
+            assertActionsFit("Set as default home", "Skip", layoutRequired = setOf("Set as default home"))
+            // Denied outcome.
+            compose.onNode(hasText("Set as default home") and androidx.compose.ui.test.hasClickAction()).performClick()
+            settle()
+            assertActionsFit("Open home settings", "Skip", layoutRequired = setOf("Open home settings"))
+            // Favorites step.
+            click("Skip")
+            assertActionsFit("Back", "Done")
+            click("Back")
+            // Held outcome.
+            role.held = true
+            compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            settle()
+            assertActionsFit("Continue")
+        }
+    }
+
+    @Test
     fun quickSecondTapOnAnAppTogglesItBackOff() {
         show()
         click("Skip")
@@ -296,10 +506,13 @@ class FirstRunTest {
         compose.onNodeWithText("App n01").assertIsDisplayed()
         compose.onNodeWithText("App n20").assertDoesNotExist()
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().isEmpty())
-        click("Next")
+        swipeUpOnPages()
         compose.onNodeWithText("App n01").assertDoesNotExist()
-        click("Previous")
+        swipeDownOnPages()
         compose.onNodeWithText("App n01").assertIsDisplayed()
+        compose.onNodeWithTag("pageDot:1").performClick()
+        settle()
+        compose.onNodeWithText("App n01").assertDoesNotExist()
     }
 
     @Test
@@ -337,6 +550,7 @@ class FirstRunTest {
         click("Skip")
         compose.onNodeWithText("Done").assertIsDisplayed()
         // No row fits, so there is nothing to page through.
+        assertFalse(existsTag("pageDots"))
         compose.onNodeWithText("Previous").assertDoesNotExist()
         compose.onNodeWithText("Next").assertDoesNotExist()
         click("Done")
@@ -359,10 +573,10 @@ class FirstRunTest {
         assertEquals("rows must divide the app count for this test", 0, 20 % firstPage)
         val pages = (20 + firstPage - 1) / firstPage
         val lastStart = (pages - 1) * firstPage
-        repeat(pages - 1) { click("Next") }
+        repeat(pages - 1) { swipeUpOnPages() }
         compose.onNodeWithText(apps[19].label).assertIsDisplayed()
         compose.onNodeWithText(apps[lastStart].label).assertIsDisplayed()
-        compose.onNodeWithText("$pages / $pages", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("pageDot:${pages - 1}").assertIsSelected()
     }
 
     @Test
@@ -380,7 +594,8 @@ class FirstRunTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         settle()
         compose.onNodeWithText("This launcher is your default home.").assertIsDisplayed()
-        compose.onNodeWithText("Next").assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsDisplayed()
+        compose.onNodeWithText("Next").assertDoesNotExist()
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String, count: Int) {

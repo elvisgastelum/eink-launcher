@@ -1,6 +1,8 @@
 package com.elvisgastelum.einklauncher.ui.actions
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.Overlay
+import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
@@ -106,13 +109,15 @@ fun ActionSheet(
                     .focusRequester(focus)
                     .semantics { contentDescription = "New name" },
             )
-            ActionRow("Save") {
-                write(key) {
-                    repository.setCustomLabel(key, text.trim())
-                    null
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextAction("Cancel", onClick = { renaming = false })
+                TextAction("Save", onClick = {
+                    write(key) {
+                        repository.setCustomLabel(key, text.trim())
+                        null
+                    }
+                })
             }
-            ActionRow("Cancel") { renaming = false }
         } else {
             if (isFavorite) {
                 ActionRow("Remove from favorites") {
@@ -151,7 +156,7 @@ fun ActionSheet(
                     if (systemActions.uninstall(key)) onDismiss() else message = "Could not start uninstall."
                 }
             }
-            ActionRow("Cancel", onDismiss)
+            TextAction("Cancel", onDismiss)
         }
     }
 }
