@@ -72,7 +72,7 @@ class EInkThemeTest {
     @Test
     fun bundledFontsAndLicencesArePackaged() {
         listOf(
-            "inter_regular", "inter_bold",
+            "inter_regular", "inter_semibold", "inter_bold", "inter_extrabold", "inter_black",
             "public_sans_regular", "public_sans_bold",
             "atkinson_hyperlegible_regular", "atkinson_hyperlegible_bold",
         ).forEach { name ->
