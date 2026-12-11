@@ -18,10 +18,12 @@ import com.elvisgastelum.einklauncher.ui.settings.sections.parseSettingsRoute
 import com.elvisgastelum.einklauncher.ui.settings.sections.settingsRoute
 
 /**
- * Routes the settings rows to their sub-pages. The route ("sectionId/page", null for the main list)
- * survives rotation; Back (system or the sub-page's own row) returns to the main list, and on the main
- * list leaves the back handling to the caller, which closes settings through [onClose]. A route that
- * matches no section or sub-page shows the main list. Rows and sub-pages come from [sections].
+ * Routes settings through three levels: the main list of sections, a section's sub-screen with its rows, and the
+ * sub-page a row opens. The open section (its header, null for the main list), the open sub-page ("sectionId/page",
+ * null for none) and each list's page survive rotation. Back (system or the screen's own action) on a sub-page returns
+ * to the list it was opened from, on the same page; on a section's sub-screen it returns to the main list; on the main
+ * list it is left to the caller, which closes settings through [onClose]. A section or route that matches nothing
+ * shows the level above it. Rows and sub-pages come from [sections].
  */
 @Composable
 fun SettingsNavigation(
@@ -32,32 +34,53 @@ fun SettingsNavigation(
     sections: List<SettingsSection> = defaultSettingsSections,
     modifier: Modifier = Modifier,
 ) {
+    var openSection by rememberSaveable { mutableStateOf<String?>(null) }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
-    // Hoisted here so the main list's page survives opening a sub-page and coming back.
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    // Hoisted here so each list keeps its page while a screen opened from it is shown.
+    var mainPage by rememberSaveable { mutableIntStateOf(0) }
+    var sectionPage by rememberSaveable { mutableIntStateOf(0) }
+    val section = openSection?.takeIf { header -> sections.any { it.header == header } }
     val subPage = route?.let(::parseSettingsRoute)?.let { (sectionId, key) ->
         sections.firstOrNull { it.id == sectionId }?.subPages?.get(key)
     }
-    BackHandler(enabled = subPage != null) { route = null }
-    if (subPage == null) {
-        SettingsScreen(
-            repository = repository,
-            settings = settings,
-            page = page,
-            onPageChange = { page = it },
-            onClose = onClose,
-            sections = sections,
-            onOpenSubPage = { sectionId, key -> route = settingsRoute(sectionId, key) },
-            modifier = modifier,
-            apps = apps,
-        )
-    } else {
-        SettingsSubPageScope(
+    BackHandler(enabled = subPage != null || section != null) {
+        if (subPage != null) route = null else openSection = null
+    }
+    val openSubPage = { sectionId: String, key: String -> route = settingsRoute(sectionId, key) }
+    when {
+        subPage != null -> SettingsSubPageScope(
             repository = repository,
             settings = settings,
             apps = apps,
             onBack = { route = null },
             modifier = modifier,
         ).subPage()
+        section != null -> SettingsSectionScreen(
+            header = section,
+            repository = repository,
+            settings = settings,
+            page = sectionPage,
+            onPageChange = { sectionPage = it },
+            onBack = { openSection = null },
+            sections = sections,
+            onOpenSubPage = openSubPage,
+            modifier = modifier,
+            apps = apps,
+        )
+        else -> SettingsScreen(
+            repository = repository,
+            settings = settings,
+            page = mainPage,
+            onPageChange = { mainPage = it },
+            onClose = onClose,
+            sections = sections,
+            onOpenSection = {
+                sectionPage = 0
+                openSection = it
+            },
+            onOpenSubPage = openSubPage,
+            modifier = modifier,
+            apps = apps,
+        )
     }
 }

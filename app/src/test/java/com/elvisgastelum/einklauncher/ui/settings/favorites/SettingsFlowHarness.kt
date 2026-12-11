@@ -190,8 +190,11 @@ internal class SettingsFlowHarness(
         settle()
     }
 
-    /** Home, swipe right to left to the list, the Settings row, then the named settings row. */
-    fun openSettingsScreen(row: String) {
+    /**
+     * Home, swipe right to left to the list, the Settings row, the [section] row, then the named settings row.
+     * [section] defaults to "More", the only section whose rows the callers (Favorites order, Hidden apps) open.
+     */
+    fun openSettingsScreen(row: String, section: String = "More") {
         openListFromHome()
         // The list pages by swipe; the Settings row ends its last page.
         var guard = 0
@@ -200,6 +203,8 @@ internal class SettingsFlowHarness(
             settle()
         }
         click("Settings")
+        reveal(section)
+        click(section)
         reveal(row)
         click(row)
     }
@@ -209,8 +214,9 @@ internal class SettingsFlowHarness(
         .fetchSemanticsNodes()
         .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString("") }
 
-    /** From a settings sub-screen back to home: Back, Close, then system Back from the list. */
+    /** From a settings sub-page back to home: Back to the section, Back to the main list, Close, then system Back. */
     fun backToHome() {
+        click("Back")
         click("Back")
         click("Close")
         pressBack()

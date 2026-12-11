@@ -32,7 +32,7 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
-import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -140,6 +140,8 @@ class AboutScreenTest {
     }
 
     private fun openAbout() {
+        reveal("More")
+        click("More")
         reveal("About & licences")
         click("About & licences")
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
@@ -449,7 +451,7 @@ class AboutScreenTest {
         assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
         assertTrue(compose.onAllNodes(hasText("No internet access", substring = true)).fetchSemanticsNodes().isNotEmpty())
         pressBack()
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -538,7 +540,7 @@ class AboutScreenTest {
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
         assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
         click("Back")
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
     }
 
     private fun dotDescription(index: Int): String =

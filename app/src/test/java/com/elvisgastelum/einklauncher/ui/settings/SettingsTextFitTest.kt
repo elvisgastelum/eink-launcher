@@ -189,6 +189,14 @@ class SettingsTextFitTest {
         }
     }
 
+    private val sectionNames = listOf("Display", "Home", "Gestures", "Notifications", "LAN sharing", "More")
+
+    /** Opens the "More" sub-screen, where Favorites order and Hidden apps live. */
+    private fun openMore() {
+        compose.revealOnPagedScreen(::settle) { existsClickable("More") }
+        click("More")
+    }
+
     private fun mainPagesFitAtSize(size: TextSize) {
         show(size)
         val failures = mutableListOf<String>()
@@ -198,7 +206,17 @@ class SettingsTextFitTest {
             assertRowsInsideArea("settings page $page", size, failures)
             seen += shownTexts()
         }
-        val expected = listOf(
+        sectionNames.forEach { section ->
+            compose.revealOnPagedScreen(::settle) { existsClickable(section) }
+            click(section)
+            forEachPage { page ->
+                assertNothingCut("$section page $page", size, failures)
+                assertRowsInsideArea("$section page $page", size, failures)
+                seen += shownTexts()
+            }
+            click("Back")
+        }
+        val expected = sectionNames + listOf(
             "Text size", size.name,
             "Theme", "Light",
             "Typeface", "Atkinson Hyperlegible",
@@ -217,6 +235,7 @@ class SettingsTextFitTest {
 
     private fun favoritesPagesFitAtSize(size: TextSize) {
         show(size, favorites = apps)
+        openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
         val failures = mutableListOf<String>()
@@ -238,6 +257,7 @@ class SettingsTextFitTest {
     private fun fullFavoritesListFitsAtSize(size: TextSize) {
         val many = (1..23).map { app("Favorite %02d".format(it)) } + app(LONG_NAME)
         show(size, favorites = many, shownApps = many)
+        openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
         val failures = mutableListOf<String>()
@@ -260,6 +280,7 @@ class SettingsTextFitTest {
         val hiddenApps = listOf("Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta").map(::app) + app(LONG_NAME)
         runBlocking { hiddenApps.forEach { repository.setHidden(it.key, true) } }
         show(size, shownApps = hiddenApps)
+        openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Hidden apps") }
         click("Hidden apps")
         val failures = mutableListOf<String>()

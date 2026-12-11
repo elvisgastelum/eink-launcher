@@ -6,12 +6,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,6 +24,8 @@ import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.lan.FakeLanSharing
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -88,6 +92,9 @@ class LanSectionTest {
             }
         }
         settle()
+        reveal("LAN sharing")
+        compose.onAllNodes(hasText("LAN sharing") and hasClickAction()).onFirst().performClick()
+        settle()
     }
 
     private fun settle() {
@@ -117,11 +124,13 @@ class LanSectionTest {
     }
 
     @Test
-    fun sectionShowsItsHeaderAndBothRowsOffWithoutAccess() {
+    fun sectionShowsItsTitleAndBothRowsOffWithoutAccess() {
         lan.access = false
         show()
-        reveal("LAN SHARING")
-        compose.onNodeWithText("LAN SHARING").assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
+        compose.onNode(hasText("LAN sharing") and !hasAnyAncestor(hasTestTag(SETTINGS_ROWS_TAG))).assertIsDisplayed()
+        reveal("Name")
+        compose.onNode(clickable("Name")).assertIsDisplayed()
         compose.onNode(shows("LAN sharing", "Off")).assertIsDisplayed()
         reveal("All files access")
         compose.onNode(shows("All files access", "Off")).assertIsDisplayed()
@@ -162,6 +171,7 @@ class LanSectionTest {
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
         assertFalse(screenShown())
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         reveal("LAN sharing")
         compose.onNode(clickable("LAN sharing")).assertIsDisplayed()
     }
@@ -173,6 +183,7 @@ class LanSectionTest {
         compose.onNode(clickable("Back")).performClick()
         settle()
         assertFalse(screenShown())
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         reveal("LAN sharing")
         compose.onNode(clickable("LAN sharing")).assertIsDisplayed()
     }

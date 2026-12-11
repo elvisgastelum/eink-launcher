@@ -26,7 +26,7 @@ import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
-import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -262,7 +262,7 @@ class FavoritesReorderTest {
         host.swipeUpOnPage()
         assertEquals(1, host.position().first)
         host.click("Back")
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(FAVORITES_ORDER_SCREEN_TAG))
     }
 
@@ -303,7 +303,7 @@ class FavoritesReorderTest {
     fun backReturnsToSettingsList() {
         showFavorites("a")
         host.click("Back")
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(FAVORITES_ORDER_SCREEN_TAG))
     }
 

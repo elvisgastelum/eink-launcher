@@ -205,9 +205,14 @@ internal class ActionsTestHost(
     fun searchFocused() = compose.onAllNodes(hasTestTag(com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG))
         .fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
 
-    /** Home, swipe to the list, the Settings row, then the named settings row. */
-    fun openSettingsRow(row: String) {
+    /**
+     * Home, swipe to the list, the Settings row, the [section] row, then the named settings row.
+     * [section] defaults to "Gestures", the only section whose row (Double tap) the callers open.
+     */
+    fun openSettingsRow(row: String, section: String = "Gestures") {
         openSettings()
+        reveal(section)
+        click(section)
         click(row)
     }
 

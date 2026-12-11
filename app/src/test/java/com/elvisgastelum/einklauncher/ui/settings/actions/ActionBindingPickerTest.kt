@@ -17,7 +17,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
-import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,7 +122,7 @@ class ActionBindingPickerTest {
         host.openSettingsRow("Double tap")
         host.click("Settings")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.Settings }
-        host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
         host.reveal("Double tap")
         assertTrue(shows("Double tap", "Settings"))
         assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
@@ -142,7 +142,7 @@ class ActionBindingPickerTest {
         assertFalse(host.exists("App hid"))
         host.click("App b")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.OpenApp(key("b")) }
-        host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
         host.reveal("Double tap")
         assertTrue(shows("Double tap", "App b"))
     }
@@ -151,6 +151,8 @@ class ActionBindingPickerTest {
     fun openAppRowShowsNotInstalledAfterTheAppIsUninstalled() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.OpenApp(key("a"))) }
         host.openSettings()
+        host.reveal("Gestures")
+        host.click("Gestures")
         host.reveal("Double tap")
         assertTrue(shows("Double tap", "App a"))
         host.uninstall(app("a"))
@@ -182,7 +184,7 @@ class ActionBindingPickerTest {
         host.awaitUi { host.tagExists(ACTION_PICKER_SCREEN_TAG) }
         assertFalse(host.tagExists(APP_PICKER_SCREEN_TAG))
         host.pressBack()
-        host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
         assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
     }
 
@@ -214,7 +216,7 @@ class ActionBindingPickerTest {
         host.openSettingsRow("Double tap")
         host.click("Lock screen")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.LockScreen }
-        host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
         assertFalse(host.tagExists(PERMISSION_EXPLANATION_TAG))
         assertTrue(host.performed().isEmpty())
     }
@@ -225,7 +227,7 @@ class ActionBindingPickerTest {
         host.openSettingsRow("Double tap")
         host.click("Nothing")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.DoNothing }
-        host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
         assertFalse(host.tagExists(PERMISSION_EXPLANATION_TAG))
     }
 

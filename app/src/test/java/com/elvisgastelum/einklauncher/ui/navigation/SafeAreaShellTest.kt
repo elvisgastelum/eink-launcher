@@ -236,12 +236,14 @@ class SafeAreaShellTest {
         assertTrue("last action ends $gap px above the bottom", gap >= 55)
     }
 
-    /** Opens settings from home and taps its "Text size" row, which opens the choice pop-up. */
+    /** Opens settings from home, opens its Display section and taps its "Text size" row, which opens the choice pop-up. */
     private fun openTextSizePopUp() {
         showHome()
         hiBreak()
         navigator.openSettings()
         repeat(4) { settle() }
+        compose.onNode(hasText("Display") and hasClickAction()).performClick()
+        repeat(2) { settle() }
         compose.onNode(hasText("Text size") and hasClickAction()).performClick()
         repeat(2) { settle() }
     }

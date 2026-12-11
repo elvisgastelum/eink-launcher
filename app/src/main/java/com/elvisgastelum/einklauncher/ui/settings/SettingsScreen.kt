@@ -19,20 +19,18 @@ import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSectionScope
 
-/** Test tag of the settings root. */
+/** Test tag of the settings main list. */
 const val SETTINGS_SCREEN_TAG = "settings_screen"
 
-/** One drawn line of the list: a [row], with the [header] of its group above it when it is the group's first. */
-private data class SettingsLine(val header: String?, val row: SettingRow)
+/** Test tag of a section's sub-screen, which lists that section's rows. */
+const val SETTINGS_SECTION_SCREEN_TAG = "settings_section_screen"
 
 /**
- * Every launcher setting, written through [repository]. [settings] is the current value (for labels); tapping a row
- * switches an On/Off setting, opens a sub-page, or opens a choice pop-up, and the chosen value is applied immediately
- * and persisted. [page] and [onPageChange] hold the current page, owned by the caller so it survives sub-screens.
- * [onClose] goes back to the list. The rows come from [sections], in order, each group under its uppercase header; a
- * header always shares a page with its first row. A row opening a sub-page calls [onOpenSubPage] with its section id
- * and page key. [apps] (empty by default) lets a row name an app in its value. Paged by swipe and page dots, no
- * scrolling and no animations. Needs a [PopUpHost] above it.
+ * The settings main list, titled "Settings": one row per section header, in the order the headers first appear in
+ * [sections], each opening that header's sub-screen through [onOpenSection]; a section without a header puts its own
+ * rows here instead, opening its sub-pages through [onOpenSubPage] with its section id and page key. [onClose] leaves
+ * settings. [page] and [onPageChange] hold the current page, owned by the caller so it survives the screens opened from
+ * here. [apps] (empty by default) lets a row name an app in its value. Needs a [PopUpHost] above it.
  */
 @Composable
 fun SettingsScreen(
@@ -42,11 +40,83 @@ fun SettingsScreen(
     onPageChange: (Int) -> Unit,
     onClose: () -> Unit,
     sections: List<SettingsSection>,
+    onOpenSection: (header: String) -> Unit,
     onOpenSubPage: (sectionId: String, page: String) -> Unit,
     modifier: Modifier = Modifier,
     apps: List<AppEntry> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
+    val listed = mutableSetOf<String>()
+    val rows = sections.flatMap { section ->
+        val header = section.header
+        when {
+            header == null -> section.rows(
+                SettingsSectionScope(repository, settings, scope, apps) { onOpenSubPage(section.id, it) },
+            )
+            listed.add(header) -> listOf(SettingRow.Item(header) { onOpenSection(header) })
+            else -> emptyList()
+        }
+    }
+    SettingsRowsScreen(
+        title = "Settings",
+        exitLabel = "Close",
+        onExit = onClose,
+        rows = rows,
+        page = page,
+        onPageChange = onPageChange,
+        modifier = modifier.testTag(SETTINGS_SCREEN_TAG),
+    )
+}
+
+/**
+ * The sub-screen of the section [header], titled [header]: the rows of every section in [sections] with that header, in
+ * section order. A row opening a sub-page calls [onOpenSubPage] with its section id and page key; the screen's Back
+ * action calls [onBack]. [page] and [onPageChange] hold the current page, owned by the caller so it survives the
+ * sub-pages opened from here. [apps] (empty by default) lets a row name an app in its value. Needs a [PopUpHost] above it.
+ */
+@Composable
+fun SettingsSectionScreen(
+    header: String,
+    repository: SettingsRepository,
+    settings: LauncherSettings,
+    page: Int,
+    onPageChange: (Int) -> Unit,
+    onBack: () -> Unit,
+    sections: List<SettingsSection>,
+    onOpenSubPage: (sectionId: String, page: String) -> Unit,
+    modifier: Modifier = Modifier,
+    apps: List<AppEntry> = emptyList(),
+) {
+    val scope = rememberCoroutineScope()
+    val rows = sections.filter { it.header == header }.flatMap { section ->
+        section.rows(SettingsSectionScope(repository, settings, scope, apps) { onOpenSubPage(section.id, it) })
+    }
+    SettingsRowsScreen(
+        title = header,
+        exitLabel = "Back",
+        onExit = onBack,
+        rows = rows,
+        page = page,
+        onPageChange = onPageChange,
+        modifier = modifier.testTag(SETTINGS_SECTION_SCREEN_TAG),
+    )
+}
+
+/**
+ * A paged list of settings [rows] under [title], with the [exitLabel] action calling [onExit]. Tapping a row switches an
+ * On/Off setting, opens a screen, or opens a choice pop-up, and the chosen value is applied immediately and persisted.
+ * Paged by swipe and page dots, no scrolling and no animations; every text wraps over as many lines as the width needs.
+ */
+@Composable
+private fun SettingsRowsScreen(
+    title: String,
+    exitLabel: String,
+    onExit: () -> Unit,
+    rows: List<SettingRow>,
+    page: Int,
+    onPageChange: (Int) -> Unit,
+    modifier: Modifier,
+) {
     val popUps = LocalPopUps.current
     var areaHeightPx by remember { mutableIntStateOf(0) }
     var areaWidthPx by remember { mutableIntStateOf(0) }
@@ -54,26 +124,8 @@ fun SettingsScreen(
     // One single-line settings row: the least area worth showing rows in.
     val rowHeightPx = settingsRowHeightPx()
 
-    // A group's header rides with its section's first row, unless the previous section with rows had the same header.
-    var previousHeader: String? = null
-    val lines = sections.flatMap { section ->
-        val sectionScope = SettingsSectionScope(
-            repository = repository,
-            settings = settings,
-            scope = scope,
-            apps = apps,
-            openSubPage = { onOpenSubPage(section.id, it) },
-        )
-        val rows = section.rows(sectionScope)
-        val header = section.header.takeIf { rows.isNotEmpty() && it != previousHeader }
-        if (rows.isNotEmpty()) previousHeader = section.header
-        rows.mapIndexed { index, row -> SettingsLine(header.takeIf { index == 0 }, row) }
-    }
-
-    // Each line is its header (if any) plus its row, every text wrapped over as many lines as the width needs.
-    val heights = lines.map { (header, row) ->
-        val headerHeight = if (header != null) settingsHeaderHeightPx(measurer, header, areaWidthPx) else 0
-        headerHeight + when (row) {
+    val heights = rows.map { row ->
+        when (row) {
             is SettingRow.Item -> settingsNameValueRowHeightPx(measurer, row.name, row.value, areaWidthPx)
             is SettingRow.Choice ->
                 settingsNameValueRowHeightPx(measurer, row.name, row.options[row.current], areaWidthPx)
@@ -81,7 +133,7 @@ fun SettingsScreen(
             is SettingRow.Note -> settingsNoteRowHeightPx(measurer, row.text, areaWidthPx)
         }
     }
-    val pages = settingsPages(heights, areaHeightPx).map { page -> page.map { lines[it] } }
+    val pages = settingsPages(heights, areaHeightPx).map { page -> page.map { rows[it] } }
     // An area shorter than one row (also the first, unmeasured frame) shows no rows and no paging,
     // rather than overflowing onto the controls or offering pages of nothing.
     val fitsRow = areaHeightPx >= rowHeightPx
@@ -90,9 +142,9 @@ fun SettingsScreen(
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
 
     SettingsPagedLayout(
-        title = "Settings",
-        exitLabel = "Close",
-        onExit = onClose,
+        title = title,
+        exitLabel = exitLabel,
+        onExit = onExit,
         pageCount = pageCount,
         currentPage = current,
         onPageChange = onPageChange,
@@ -100,10 +152,9 @@ fun SettingsScreen(
             areaHeightPx = it.height
             areaWidthPx = it.width
         },
-        modifier = modifier.testTag(SETTINGS_SCREEN_TAG),
+        modifier = modifier,
     ) { _ ->
-        visible.forEach { (header, row) ->
-            if (header != null) SettingsHeader(header)
+        visible.forEach { row ->
             when (row) {
                 is SettingRow.Item -> SettingsNameValueRow(row.name, row.value, row.onClick)
                 is SettingRow.Choice -> SettingsNameValueRow(

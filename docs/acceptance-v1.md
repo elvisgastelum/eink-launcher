@@ -15,6 +15,13 @@ Manual checks run on the device (ticket MVP-27, updated for the redesign, LAN sh
 - For the LAN sharing sections (15 and 16), have a computer with a browser on the same Wi-Fi as the phone. Have a few files and a folder in the phone's shared storage, for example a "Books" folder with 2 files.
 - Buttons are bold text in sentence case (for example "Back", "Close"), as wide as their text, with no outline. The main action on a screen is white text on a black box. A disabled button is grey. This checklist writes every on-screen label as it is spelled in the code.
 - Settings rows show the name with the value below it. This checklist writes a setting as "Name: value" (for example "Text size: M").
+- Settings opens a list of six sections. Each one opens its own page with its rows, titled with the section's name and with "Back" at its right. Settings > "Row" in this checklist means: open Settings, tap the section that holds the row, then tap the row.
+  - "Display": Text size, Theme, Typeface, Clock, Date, Refresh flash, Flash every.
+  - "Home": Layout, Home button, Footer note, Tasks on home.
+  - "Gestures": Double tap, Swipe left to right, Swipe right to left.
+  - "Notifications": Notification access, Count on home, Badges on favorites.
+  - "LAN sharing": LAN sharing, Name, All files access.
+  - "More": Favorites order, Hidden apps, About & licences.
 - Start every sideways swipe at least a thumb's width away from the screen's left and right edges: a swipe that starts on the edge is Android's own Back gesture.
 
 Ways to open Settings (the launcher's settings, not the Android Settings app):
@@ -53,7 +60,7 @@ This step erases the launcher's data: favorites, hidden apps, renamed apps, sett
 
 ## 3. Look in both themes
 
-Open every screen below once with "Theme: Light" and once with "Theme: Dark" (Settings, tap the Theme row, then pick "Light" or "Dark").
+Open every screen below once with "Theme: Light" and once with "Theme: Dark" (Settings > "Display", tap the Theme row, then pick "Light" or "Dark").
 
 Pass for a screen when:
 
@@ -135,7 +142,7 @@ Also, at "Text size: XL":
 | 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". Every letter is bold; the current letter is one step larger and heavier, and the spacing stays the same around it. | ☐ Pass ☐ Fail |
 | 5.6 | Tap a letter, then slide a finger along the letters. Then swipe up on the empty space below the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter, and Back does not open. The swipe below the letters turns to the next page. | ☐ Pass ☐ Fail |
 | 5.7 | Go to the last page of the list. | Its last row is "Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
-| 5.8 | Page through Settings, Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
+| 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
 
 Known limit: app names in non-Latin scripts are all grouped under "#".
 
@@ -155,12 +162,12 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
 | 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
 | 6.10 | Double tap on a favorite row, on the LAN icon and on the home button. | No flash: the row or icon acts on its own tap instead. | ☐ Pass ☐ Fail |
-| 6.11 | Settings has rows "Double tap: …", "Swipe left to right: …" and "Swipe right to left: …". Open one. | The action picker lists, in this order: Refresh screen, Open app, App list, Search, Settings, Tasks, Recent apps, Notifications panel, Lock screen, Nothing. The current one is underlined. Recent apps, Notifications panel and Lock screen each show "Needs the accessibility service". | ☐ Pass ☐ Fail |
+| 6.11 | Settings > "Gestures" has rows "Double tap: …", "Swipe left to right: …" and "Swipe right to left: …". Open one. | The action picker lists, in this order: Refresh screen, Open app, App list, Search, Settings, Tasks, Recent apps, Notifications panel, Lock screen, Nothing. The current one is underlined. Recent apps, Notifications panel and Lock screen each show "Needs the accessibility service". | ☐ Pass ☐ Fail |
 | 6.12 | Set "Swipe left to right" to "Open app" and pick app A. | The row reads "Swipe left to right: A" (A's name). On home, swiping left to right opens A. | ☐ Pass ☐ Fail |
 | 6.13 | Set "Double tap" to "Settings", then to "Nothing". | Double tap on home opens Settings, then does nothing. | ☐ Pass ☐ Fail |
 | 6.14 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens the all-apps list with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
 | 6.15 | Swipe sideways and double tap on Settings, on About and on the all-apps list. | The bound actions run there too. | ☐ Pass ☐ Fail |
-| 6.16 | Look at the Gestures rows in Settings. | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
+| 6.16 | Open Settings > "Gestures". | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
 | 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from. Back on home does nothing. | ☐ Pass ☐ Fail |
 
 Put the bindings back to their defaults when done.
@@ -260,16 +267,19 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 13.1 | Open Settings and page through it. | The group headers, in upper case, are DISPLAY, HOME, GESTURES, NOTIFICATIONS, LAN SHARING and MORE, in that order. "Close" sits at the right of the title "Settings". | ☐ Pass ☐ Fail |
+| 13.1 | Open Settings, then tap "Display". | Settings lists six rows, in this order: "Display", "Home", "Gestures", "Notifications", "LAN sharing" and "More", with no upper-case group headers. "Close" sits at the right of the title "Settings". "Display" opens a page titled "Display" with "Back" at its right and only the Display rows listed under Before you start. | ☐ Pass ☐ Fail |
 | 13.2 | Tap "Text size". | A pop-up titled "TEXT SIZE" lists "S", "M", "L" and "XL", with the current one underlined. | ☐ Pass ☐ Fail |
 | 13.3 | Tap "L". | The pop-up closes and the row reads "Text size: L". Text on every screen is larger. Set it back to "M". | ☐ Pass ☐ Fail |
 | 13.4 | Tap "Theme". | A pop-up lists "Light" and "Dark", with the current one underlined. Tapping one saves it and closes the pop-up. | ☐ Pass ☐ Fail |
 | 13.5 | Tap "Typeface" and pick each choice in turn. | The pop-up lists "Inter", "Public Sans", "Atkinson Hyperlegible" and "System", with "Inter" the default. Text on every screen changes to the chosen typeface. Set it back to "Inter". | ☐ Pass ☐ Fail |
 | 13.6 | Tap "Clock". | A pop-up lists "Automatic", "12 h" and "24 h". | ☐ Pass ☐ Fail |
-| 13.7 | Tap "Layout". | A pop-up lists "Left" and "Centered". | ☐ Pass ☐ Fail |
+| 13.7 | Press Back, tap "Home", then "Layout". | A pop-up lists "Left" and "Centered". | ☐ Pass ☐ Fail |
 | 13.8 | Tap "Tasks on home". | A pop-up lists "Off", "All", "Today", "This week", "This sprint (2 weeks)" and "This month". The default is "This week". | ☐ Pass ☐ Fail |
 | 13.9 | Open any pop-up, then tap "Cancel". Do it again with Back, and again by tapping the dimmed screen. | Each one closes the pop-up and changes nothing. | ☐ Pass ☐ Fail |
-| 13.10 | Tap "Date", then "Refresh flash". | Each switches On or Off with one tap and opens no pop-up. Set both back. | ☐ Pass ☐ Fail |
+| 13.10 | Press Back, tap "Display", then "Date" and "Refresh flash". | Each switches On or Off with one tap and opens no pop-up. Set both back. | ☐ Pass ☐ Fail |
+| 13.11 | Press Back. Open each of the other sections in turn, pressing Back after each. | Each page is titled with its section's name and holds only that section's rows, as listed under Before you start. Every setting appears in exactly one section. Back returns to the list of sections. | ☐ Pass ☐ Fail |
+| 13.12 | In "More", open "Hidden apps" and press Back. In "Gestures", open "Double tap" and press Back. | Each Back returns to the section the page was opened from, not to the list of sections. | ☐ Pass ☐ Fail |
+| 13.13 | On the list of sections, press Back. | Settings closes and the screen it was opened from shows. | ☐ Pass ☐ Fail |
 
 ## 14. Tasks
 
@@ -309,7 +319,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 15.1 | Look at the "LAN SHARING" group in Settings. | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "hibreak.local"; "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
+| 15.1 | Open Settings > "LAN sharing". | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "hibreak.local"; "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
 | 15.2 | With All files access off, tap the top-right icon on home. | The screen "LAN sharing" opens with "Back". It reads "To show your files to a computer, the launcher needs All files access." and "Android opens a page with one switch. Turn it on, then come back.", and the main button reads "Allow access". | ☐ Pass ☐ Fail |
 | 15.3 | Tap "Allow access", turn the switch on for E-Ink Launcher, and come back. | The screen shows the ready state. If Android's own location dialog also shows, choose "Precise" and "While using the app": the Wi-Fi network's name shows under "WI-FI" without leaving the screen (15.26 to 15.29 check the other answers). In Settings, the row reads "All files access: On". | ☐ Pass ☐ Fail |
 | 15.4 | Look at the ready state. | "Share this phone's storage with a computer on the same Wi-Fi." Under the header "WI-FI" the network name when location access is allowed and location is on, otherwise "Connected" (Android gives the name only with precise location access). Under the header "NAME", "hibreak.local". "Nothing listens on the network until you tap Start sharing." The main button reads "Start sharing". | ☐ Pass ☐ Fail |

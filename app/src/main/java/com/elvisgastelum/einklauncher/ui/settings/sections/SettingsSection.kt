@@ -60,7 +60,7 @@ class SettingsSectionScope(
 
 /**
  * What a section's sub-page can use: the [repository], the current [settings], the installed [apps],
- * [onBack] to return to the main list, and the [modifier] it must apply to its root.
+ * [onBack] to return to the list it was opened from, and the [modifier] it must apply to its root.
  */
 class SettingsSubPageScope(
     val repository: SettingsRepository,
@@ -74,12 +74,12 @@ class SettingsSubPageScope(
  * A group of settings rows, plus the full-screen sub-pages those rows can open. The settings screen
  * only knows this type, so a feature adds rows or sub-pages by editing its own section file.
  *
- * [id] must be unique among the sections and contain no '/'. [header] names the group the section's rows belong to; the
- * list draws it uppercase above the section's first row, unless the previous section with rows had the same header (so
- * two sections can share one group), and a null header draws none. [rows] appear on the main list in
- * section order; a row opens a sub-page with `openSubPage(key)`. The sub-page registered under that
- * key in [subPages] is drawn full screen instead of the list; Back (system or its own [SettingsSubPageScope.onBack])
- * returns to the main list on the same page.
+ * [id] must be unique among the sections and contain no '/'. [header] names the section the rows belong to: the main
+ * list shows one row per header, which opens a sub-screen titled with it listing the [rows] of every section with that
+ * header, in section order (so two sections can share one sub-screen). A null header puts the section's rows on the main
+ * list itself. A row opens a sub-page with `openSubPage(key)`. The sub-page registered under that key in [subPages] is
+ * drawn full screen instead of the list; Back (system or its own [SettingsSubPageScope.onBack]) returns to the list it
+ * was opened from, on the same page.
  */
 class SettingsSection(
     val id: String,
