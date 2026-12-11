@@ -18,7 +18,7 @@ class GestureBindingsTest {
         gestures.onSwipeLeftToRight()
         gestures.onSwipeRightToLeft()
         assertEquals(
-            listOf(LauncherAction.RefreshScreen, LauncherAction.Search, LauncherAction.AppList),
+            listOf(LauncherAction.RefreshScreen, LauncherAction.Tasks, LauncherAction.AppList),
             ran,
         )
     }

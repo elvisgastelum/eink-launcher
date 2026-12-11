@@ -57,8 +57,11 @@ class FavoritesReorderTest {
     @After
     fun tearDown() = host.stop()
 
-    private fun showFavorites(vararg favorites: String) {
-        host.show { favorites.forEach { addFavorite(key(it)) } }
+    private fun showFavorites(vararg favorites: String, searchSwipe: Boolean = false) {
+        host.show {
+            if (searchSwipe) setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search)
+            favorites.forEach { addFavorite(key(it)) }
+        }
         host.openSettingsScreen("Favorites order")
         compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
     }
@@ -215,7 +218,7 @@ class FavoritesReorderTest {
 
     @Test
     fun leftToRightSwipeOpensTheListWithSearch() {
-        showFavorites("a")
+        showFavorites("a", searchSwipe = true)
         host.swipeRightOn(FAVORITES_ORDER_SCREEN_TAG)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
         host.awaitUi {

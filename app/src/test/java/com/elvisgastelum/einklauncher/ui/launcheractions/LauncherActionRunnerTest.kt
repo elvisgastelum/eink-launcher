@@ -92,6 +92,12 @@ class LauncherActionRunnerTest {
     }
 
     @Test
+    fun tasksOpensTasks() {
+        runner().run(LauncherAction.Tasks)
+        assertEquals(Destination.TASKS, navigator.destination.value)
+    }
+
+    @Test
     fun doNothingChangesNothing() {
         runner().run(LauncherAction.DoNothing)
         assertEquals(Destination.HOME, navigator.destination.value)

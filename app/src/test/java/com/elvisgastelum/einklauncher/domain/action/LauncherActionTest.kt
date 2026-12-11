@@ -36,6 +36,7 @@ class LauncherActionTest {
                 "app_list",
                 "search",
                 "settings",
+                "tasks",
                 "recent_apps",
                 "notifications_panel",
                 "lock_screen",
@@ -48,10 +49,10 @@ class LauncherActionTest {
     }
 
     @Test
-    fun simpleHasEightEntriesAndWithOpenAppCoversNineKinds() {
-        assertEquals(8, LauncherAction.SIMPLE.size)
+    fun simpleHasNineEntriesAndWithOpenAppCoversTenKinds() {
+        assertEquals(9, LauncherAction.SIMPLE.size)
         val kinds = (LauncherAction.SIMPLE + LauncherAction.OpenApp(key)).map { it::class }.toSet()
-        assertEquals(9, kinds.size)
+        assertEquals(10, kinds.size)
     }
 
     @Test
@@ -79,10 +80,18 @@ class LauncherActionTest {
     }
 
     @Test
+    fun tasksSitsRightAfterSettingsAndDecodes() {
+        val settings = LauncherAction.SIMPLE.indexOf(LauncherAction.Settings)
+        assertEquals(LauncherAction.Tasks, LauncherAction.SIMPLE[settings + 1])
+        assertEquals("tasks", LauncherAction.Tasks.storageId)
+        assertEquals(LauncherAction.Tasks, LauncherAction.decode("tasks", fallback))
+    }
+
+    @Test
     fun bindingDefaultsArePinned() {
         assertEquals(LauncherAction.RefreshScreen, ActionBinding.DOUBLE_TAP.default)
         assertEquals(LauncherAction.AppList, ActionBinding.SWIPE_RIGHT_TO_LEFT.default)
-        assertEquals(LauncherAction.Search, ActionBinding.SWIPE_LEFT_TO_RIGHT.default)
+        assertEquals(LauncherAction.Tasks, ActionBinding.SWIPE_LEFT_TO_RIGHT.default)
         assertEquals(LauncherAction.AppList, ActionBinding.HOME_BUTTON.default)
     }
 

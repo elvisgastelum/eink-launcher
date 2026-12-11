@@ -79,7 +79,7 @@ class GestureSectionTest {
 
     @Test
     fun threeGestureRowsShowTheirDefaultActions() {
-        listOf("Double tap: Refresh screen", "Swipe left to right: Search", "Swipe right to left: App list").forEach {
+        listOf("Double tap: Refresh screen", "Swipe left to right: Tasks", "Swipe right to left: App list").forEach {
             reveal(it)
             assertTrue("missing row $it", exists(it))
             assertTrue(compose.onAllNodes(hasText(it) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())

@@ -137,6 +137,7 @@ fun LauncherNavHost(
                                 service = permissionService ?: OptInService.ACCESSIBILITY,
                                 onBack = { navigator.back() },
                             )
+                            Destination.TASKS -> Unit
                         }
                     }
                 }

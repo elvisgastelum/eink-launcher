@@ -48,12 +48,12 @@ class ActionBindingPickerTest {
     fun tearDown() = host.stop()
 
     @Test
-    fun pickerListsAllNineActions() {
+    fun pickerListsAllTenActions() {
         start()
         host.openSettingsRow("Double tap: Refresh screen")
         host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
         val expected = listOf(
-            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Recent apps",
+            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
             "Open notifications panel", "Lock screen", "Nothing",
         )
         expected.forEach { label ->
@@ -73,7 +73,7 @@ class ActionBindingPickerTest {
         assertTrue(host.exists("Double tap: Settings"))
         assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
         // The other gestures keep their defaults.
-        assertEquals(LauncherAction.Search, host.storedAction(ActionBinding.SWIPE_LEFT_TO_RIGHT))
+        assertEquals(LauncherAction.Tasks, host.storedAction(ActionBinding.SWIPE_LEFT_TO_RIGHT))
     }
 
     @Test
@@ -175,14 +175,14 @@ class ActionBindingPickerTest {
         assertFalse(host.tagExists(PERMISSION_EXPLANATION_TAG))
     }
 
-    private fun openPicker() {
-        start()
+    private fun openPicker(seed: suspend SettingsRepository.() -> Unit = {}) {
+        start(seed = seed)
         host.openSettingsRow("Double tap: Refresh screen")
         host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
     }
 
-    private fun openAppPicker() {
-        openPicker()
+    private fun openAppPicker(seed: suspend SettingsRepository.() -> Unit = {}) {
+        openPicker(seed)
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
     }
@@ -197,7 +197,7 @@ class ActionBindingPickerTest {
 
     @Test
     fun actionPickerLeftToRightSwipeOpensTheListWithSearch() {
-        openPicker()
+        openPicker { setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
         host.swipeRightOn(ACTION_PICKER_SCREEN_TAG)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
         host.awaitUi { host.searchFocused() }
@@ -221,7 +221,7 @@ class ActionBindingPickerTest {
 
     @Test
     fun appPickerLeftToRightSwipeOpensTheListWithSearch() {
-        openAppPicker()
+        openAppPicker { setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
         host.swipeRightOn(APP_PICKER_SCREEN_TAG)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
         host.awaitUi { host.searchFocused() }

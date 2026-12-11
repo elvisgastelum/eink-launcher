@@ -34,7 +34,7 @@ import java.util.Locale
 /**
  * Every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
  * Stored keys are stable: `format_version` (int), `tasks` (JSON, see TaskCodec), `next_id` (long),
- * `auto_clear` (boolean), `auto_clear_days` (int). Malformed stored values decode to defaults.
+ * `auto_clear` (boolean), `auto_clear_days` (int), `last_tab` (string, a TaskFilter storage id). Malformed stored values decode to defaults.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
  * they are read on every use, and the date-based flows re-check them at least once a minute.
  */
@@ -60,6 +60,10 @@ class TasksRepository(
     val doneTasks: Flow<List<Task>> = tasks.map(TaskRules::sortedDone).distinctUntilChanged()
 
     val autoClear: Flow<AutoClear> = preferences.map(::readAutoClear).distinctUntilChanged()
+
+    /** The Tasks tab used last; ALL until one is chosen. An unknown stored id reads as ALL. */
+    val lastTab: Flow<TaskFilter> =
+        preferences.map { TaskFilter.fromStorageId(it[Keys.LAST_TAB]) ?: TaskFilter.ALL }.distinctUntilChanged()
 
     /** Today's calendar; emits now and whenever the date or week changes (checked at each local midnight and at least once a minute) while collected. */
     val calendars: Flow<TaskCalendar> = flow {
@@ -145,6 +149,10 @@ class TasksRepository(
         }
     }
 
+    suspend fun setLastTab(filter: TaskFilter) {
+        dataStore.edit { it[Keys.LAST_TAB] = filter.storageId }
+    }
+
     /**
      * Deletes done tasks older than the delay when auto clear is on; call it when the app starts and
      * when Tasks opens. Returns how many were deleted. A failed write is skipped and returns 0;
@@ -198,6 +206,7 @@ class TasksRepository(
         val NEXT_ID = longPreferencesKey("next_id")
         val AUTO_CLEAR = booleanPreferencesKey("auto_clear")
         val AUTO_CLEAR_DAYS = intPreferencesKey("auto_clear_days")
+        val LAST_TAB = stringPreferencesKey("last_tab")
     }
 
     companion object {

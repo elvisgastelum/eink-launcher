@@ -248,8 +248,18 @@ class NavigationTest {
     }
 
     @Test
-    fun defaultLeftToRightOnHomeOpensListWithSearchFocused() {
+    fun defaultLeftToRightOnHomeOpensTasks() {
         show()
+        swipeRightOn(HOME_SCREEN_TAG)
+        // The Tasks screen is not built yet, so check the destination.
+        assertEquals(Destination.TASKS, navigator.destination.value)
+    }
+
+    @Test
+    fun searchBindingLeftToRightOnHomeOpensListWithSearchFocused() {
+        show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
+        settle()
         swipeRightOn(HOME_SCREEN_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
@@ -288,6 +298,7 @@ class NavigationTest {
     @Test
     fun settingsScreenLeftToRightOpensListWithSearch() {
         show()
+        compose.runOnIdle { currentSettings = withBinding(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
         navigator.openSettings()
         settle()
         swipeRightOn(SETTINGS_SCREEN_TAG)
@@ -306,6 +317,15 @@ class NavigationTest {
     @Test
     fun permissionPageLeftToRightRunsSearchBinding() {
         openPermissionPage()
+        compose.runOnIdle {
+            currentSettings = LauncherSettings(
+                firstRunDone = true,
+                actionBindings = LauncherSettings().actionBindings +
+                    (ActionBinding.DOUBLE_TAP to LauncherAction.LockScreen) +
+                    (ActionBinding.SWIPE_LEFT_TO_RIGHT to LauncherAction.Search),
+            )
+        }
+        settle()
         swipeRightOn(PERMISSION_EXPLANATION_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()

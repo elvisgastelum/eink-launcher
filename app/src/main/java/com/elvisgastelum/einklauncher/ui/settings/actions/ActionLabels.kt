@@ -13,6 +13,7 @@ fun LauncherAction.displayName(apps: List<AppEntry>): String = when (this) {
     LauncherAction.AppList -> "App list"
     LauncherAction.Search -> "Search"
     LauncherAction.Settings -> "Settings"
+    LauncherAction.Tasks -> "Tasks"
     LauncherAction.RecentApps -> "Recent apps"
     LauncherAction.NotificationsPanel -> "Open notifications panel"
     LauncherAction.LockScreen -> "Lock screen"
@@ -44,6 +45,7 @@ val PICKER_ACTIONS: List<LauncherAction?> = listOf(
     LauncherAction.AppList,
     LauncherAction.Search,
     LauncherAction.Settings,
+    LauncherAction.Tasks,
     LauncherAction.RecentApps,
     LauncherAction.NotificationsPanel,
     LauncherAction.LockScreen,
