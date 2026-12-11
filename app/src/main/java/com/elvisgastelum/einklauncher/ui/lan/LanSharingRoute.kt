@@ -64,15 +64,18 @@ private fun appLanSharingDeps(context: Context): LanSharingDeps {
     )
 }
 
-/** Taps on the main button this soon after it changed are ignored, so a double tap never starts and stops at once. */
+/**
+ * A tap on the main button this soon after the last one that counted is the second tap of a double tap and is
+ * ignored, so a double tap never starts and stops sharing at once.
+ */
 const val LAN_BUTTON_SETTLE_MILLIS = 500L
 
 /**
  * The LAN sharing screen with everything that keeps sharing safe:
  * - Nothing listens until Start sharing; leaving the screen in any way stops sharing. Back, Home and a
  *   swipe that opens another screen remove this screen, and its disposal stops the server. Stop sharing,
- *   any sideways swipe and the launcher going to the background (another app, Recents, the screen turning
- *   off) stop it too; it never starts again by itself.
+ *   any sideways swipe and the launcher being paused (another app, even a see-through one or an assistant
+ *   over it, Recents, the screen turning off) stop it too; it never starts again by itself.
  * - While sharing, the screen is kept awake, and the controller stops sharing when the Wi-Fi goes or changes.
  * - All files access is read again on every resume; without it the server is stopped and screen 21 shows.
  * [onBack] leaves the screen.
@@ -94,8 +97,10 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> hasAccess = latestDeps.hasAllFilesAccess()
-                // Another app, Recents or the screen turning off: the owner is no longer looking at the PIN.
-                Lifecycle.Event.ON_STOP -> controller.stopBecause(LanStopReason.LeftScreen)
+                // Another app (a see-through one or an assistant only pauses the launcher), Recents or the screen
+                // turning off: the owner no longer has this screen. The pages this screen opens are only offered
+                // while not sharing, so pausing for them stops nothing. ON_STOP covers a screen that was never resumed.
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> controller.stopBecause(LanStopReason.LeftScreen)
                 else -> Unit
             }
         }
@@ -123,9 +128,8 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onDispose { view.keepScreenOn = false }
     }
 
-    // The main button changes in place (Start sharing, then Stop sharing): ignore taps right after a change.
-    val settle = remember { ButtonSettle() }
-    settle.show(state::class, deps.now)
+    // The main button changes in place (Start sharing, then Stop sharing): drop the second tap of a double tap.
+    val doubleTap = remember { DoubleTapGuard() }
 
     var accessUnavailable by rememberSaveable { mutableStateOf(false) }
     var wifiUnavailable by rememberSaveable { mutableStateOf(false) }
@@ -153,13 +157,13 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onBack = onBack,
             onAllowAccess = { accessUnavailable = !deps.openAllFilesAccess() },
             onStart = {
-                if (settle.isSettled(deps.now)) {
+                if (doubleTap.counts(deps.now())) {
                     // Read again: access may have been turned off since the last resume.
                     hasAccess = deps.hasAllFilesAccess()
                     if (hasAccess) controller.start()
                 }
             },
-            onStop = { if (settle.isSettled(deps.now)) controller.stop() },
+            onStop = { if (doubleTap.counts(deps.now())) controller.stop() },
             onOpenWifiSettings = { wifiUnavailable = !deps.openWifiSettings() },
             accessUnavailable = accessUnavailable,
             wifiUnavailable = wifiUnavailable,
@@ -168,15 +172,19 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Remembers when the screen last changed, so taps meant for the previous button are dropped. Not state: draws nothing. */
-private class ButtonSettle {
-    private var shown: Any? = null
-    private var changedAt: Long? = null
+/**
+ * Remembers when the main button last took a tap, so the second tap of a double tap is dropped. Timing from the tap,
+ * not from the screen changing, keeps a deliberate Stop sharing after a slow start, or a Start sharing right after the
+ * Wi-Fi comes back, from being lost. Not state: draws nothing.
+ */
+private class DoubleTapGuard {
+    private var countedAt: Long? = null
 
-    fun show(kind: Any, now: () -> Long) {
-        if (shown != null && kind != shown) changedAt = now()
-        shown = kind
+    /** Whether a tap at [now] counts; a tap that counts starts a new double-tap window. */
+    fun counts(now: Long): Boolean {
+        val last = countedAt
+        if (last != null && now - last < LAN_BUTTON_SETTLE_MILLIS) return false
+        countedAt = now
+        return true
     }
-
-    fun isSettled(now: () -> Long): Boolean = changedAt?.let { now() - it >= LAN_BUTTON_SETTLE_MILLIS } ?: true
 }

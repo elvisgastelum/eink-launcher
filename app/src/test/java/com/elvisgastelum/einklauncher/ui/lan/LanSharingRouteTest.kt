@@ -237,6 +237,53 @@ class LanSharingRouteTest {
         assertTrue(keepScreenOn)
     }
 
+    /** The Sharing screen appears 400 ms after Start; a Stop tap 500 ms after Start is deliberate, not a double tap. */
+    @Test
+    fun aStopTapHalfASecondAfterStartStopsSharingEvenWhenTheStartWasSlow() {
+        show()
+        fake.server.nextStart = {
+            fake.clock += 400
+            FakeLanServer.running()
+        }
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+
+        fake.clock = LAN_BUTTON_SETTLE_MILLIS
+        tap("Stop sharing")
+
+        assertShown("Start sharing")
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, fake.server.stops)
+        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun aDoubleTapOnStopSharingDoesNotStartItAgain() {
+        startSharing()
+        fake.settle()
+        tap("Stop sharing")
+        tap("Start sharing")
+
+        assertShown("Start sharing")
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
+    }
+
+    /** Only the second tap of a double tap is dropped: the screen changing by itself drops nothing. */
+    @Test
+    fun startRightAfterTheWifiComesBackStartsSharing() {
+        fake.wifi.flow.value = null
+        show()
+        assertShown("Open Wi-Fi settings")
+
+        fake.wifi.flow.value = FakeLanSharing.HOME_WIFI
+        compose.waitForIdle()
+        tap("Start sharing")
+
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertTrue(fake.server.isRunning)
+    }
+
     @Test
     fun backActionCallsOnBack() {
         show()
@@ -271,6 +318,20 @@ class LanSharingRouteTest {
         assertFalse(fake.server.isRunning)
         assertEquals(1, fake.server.starts)
         assertFalse(keepScreenOn)
+    }
+
+    /** A see-through app or an assistant over the launcher only pauses it; the owner no longer has this screen. */
+    @Test
+    fun anotherAppOverTheLauncherStopsSharingAndDoesNotRestartIt() {
+        startSharing()
+        moveTo(Lifecycle.State.STARTED)
+        assertFalse(fake.server.isRunning)
+        assertFalse(keepScreenOn)
+
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Start sharing", "Sharing stopped when the launcher left this screen.")
+        assertFalse(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
     }
 
     @Test
