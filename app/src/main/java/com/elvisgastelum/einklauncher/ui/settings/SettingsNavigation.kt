@@ -49,6 +49,7 @@ fun SettingsNavigation(
             sections = sections,
             onOpenSubPage = { sectionId, key -> route = settingsRoute(sectionId, key) },
             modifier = modifier,
+            apps = apps,
         )
     } else {
         SettingsSubPageScope(
