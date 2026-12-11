@@ -18,6 +18,7 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,18 +113,8 @@ class LayoutSectionTest {
     private fun existsClickable(text: String) =
         compose.onAllNodes(clickable(text)).fetchSemanticsNodes().isNotEmpty()
 
-    /** Pages back to the first page, then forward until a node containing [text] is on screen. */
-    private fun reveal(text: String) {
-        while (existsClickable("Previous")) {
-            compose.onNode(clickable("Previous")).performClick()
-            settle()
-        }
-        var guard = 0
-        while (!exists(text) && existsClickable("Next") && guard++ < 10) {
-            compose.onNode(clickable("Next")).performClick()
-            settle()
-        }
-    }
+    /** Swipes back to the first page, then forward until a node containing [text] is on screen. */
+    private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
     /** Taps the row whose text starts with [prefix] and waits until [condition] holds. */
     private fun tap(prefix: String, condition: (LauncherSettings) -> Boolean) {

@@ -19,6 +19,7 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,11 +104,9 @@ class AboutScreenTest {
         settle()
     }
 
-    /** Pages the settings list forward until [text] shows (like SettingsScreenTest.reveal). */
+    /** Pages the settings list (swipe and page dots) until [text] shows (like SettingsScreenTest.reveal). */
     private fun reveal(text: String) {
-        while (existsClickable("Previous")) click("Previous")
-        var guard = 0
-        while (!exists(text) && existsClickable("Next") && guard++ < 10) click("Next")
+        compose.revealOnPagedScreen(::settle) { exists(text) }
     }
 
     private fun openAbout() {
