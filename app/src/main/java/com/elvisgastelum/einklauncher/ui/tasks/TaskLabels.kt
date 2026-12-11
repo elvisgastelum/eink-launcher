@@ -23,6 +23,13 @@ internal fun TaskFilter.tabLabel(): String = when (this) {
     TaskFilter.THIS_MONTH -> "This month"
 }
 
+/** The option of the Priority pop-up (screen C4): "! High", "Medium" or "Low". */
+internal fun TaskPriority.choiceLabel(): String = when (this) {
+    TaskPriority.HIGH -> "! High"
+    TaskPriority.MEDIUM -> "Medium"
+    TaskPriority.LOW -> "Low"
+}
+
 /** The title of [task] as shown in a row: High tasks start with "! ". */
 internal fun taskTitle(task: Task): String =
     if (task.priority == TaskPriority.HIGH) "! ${task.text}" else task.text
