@@ -11,29 +11,24 @@ import kotlinx.coroutines.launch
 /** How the launcher looks: text size, theme, typeface, clock, date and the refresh flash. */
 val displaySection = SettingsSection(
     id = "display",
+    header = "Display",
     rows = {
         val flashN = settings.flashEveryNFlips
         listOf(
-            SettingRow.Item("Text size: ${settings.textSize.display()}") {
-                scope.launch { repository.setTextSize(repository.settings.first().textSize.next()) }
-            },
-            SettingRow.Item("Theme: ${settings.theme.display()}") {
-                scope.launch { repository.setTheme(repository.settings.first().theme.next()) }
-            },
-            SettingRow.Item("Typeface: ${settings.typeface.display()}") {
-                scope.launch { repository.setTypeface(repository.settings.first().typeface.next()) }
-            },
-            SettingRow.Item("Clock: ${settings.clockFormat.display()}") {
-                scope.launch { repository.setClockFormat(repository.settings.first().clockFormat.next()) }
-            },
-            SettingRow.Item("Date: ${onOff(settings.showDate)}") {
+            choiceRow("Text size", settings.textSize, { it.display() }) { scope.launch { repository.setTextSize(it) } },
+            choiceRow("Theme", settings.theme, { it.display() }) { scope.launch { repository.setTheme(it) } },
+            choiceRow("Typeface", settings.typeface, { it.display() }) { scope.launch { repository.setTypeface(it) } },
+            choiceRow("Clock", settings.clockFormat, { it.display() }) { scope.launch { repository.setClockFormat(it) } },
+            SettingRow.Item("Date", onOff(settings.showDate)) {
                 scope.launch { repository.setShowDate(!repository.settings.first().showDate) }
             },
-            SettingRow.Item("Refresh flash: ${onOff(settings.refreshFlash)}") {
+            SettingRow.Item("Refresh flash", onOff(settings.refreshFlash)) {
                 scope.launch { repository.setRefreshFlash(!repository.settings.first().refreshFlash) }
             },
             SettingRow.Stepper(
-                label = "Flash every N: $flashN" + if (settings.flashEveryNFlipsOverride == null) " (default)" else "",
+                name = "Flash every",
+                value = (if (flashN == 1) "1 page turn" else "$flashN page turns") +
+                    if (settings.flashEveryNFlipsOverride == null) " (default)" else "",
                 onMinus = { scope.launch { repository.setFlashEveryNFlips((repository.settings.first().flashEveryNFlips - 1).coerceIn(FLASH_EVERY_N_FLIPS_RANGE)) } },
                 onPlus = { scope.launch { repository.setFlashEveryNFlips((repository.settings.first().flashEveryNFlips + 1).coerceIn(FLASH_EVERY_N_FLIPS_RANGE)) } },
             ),
@@ -62,6 +57,3 @@ private fun ClockFormat.display() = when (this) {
     ClockFormat.H12 -> "12 h"
     ClockFormat.H24 -> "24 h"
 }
-
-/** The next value in declaration order, wrapping from the last back to the first. */
-private inline fun <reified E : Enum<E>> E.next(): E = enumValues<E>().let { it[(ordinal + 1) % it.size] }

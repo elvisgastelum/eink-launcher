@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.settings.actions
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,13 +45,17 @@ class ActionBindingPickerTest {
         host.show(seed)
     }
 
+    /** Whether a setting row shows [name] with [value] below it. */
+    private fun shows(name: String, value: String) =
+        host.compose.onAllNodes(hasText(name) and hasText(value)).fetchSemanticsNodes().isNotEmpty()
+
     @After
     fun tearDown() = host.stop()
 
     @Test
     fun pickerListsAllTenActions() {
         start()
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
         val expected = listOf(
             "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
@@ -65,12 +70,12 @@ class ActionBindingPickerTest {
     @Test
     fun pickingAnActionPersistsAndReturnsToTheList() {
         start()
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Settings")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.Settings }
         host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
-        host.reveal("Double tap: Settings")
-        assertTrue(host.exists("Double tap: Settings"))
+        host.reveal("Double tap")
+        assertTrue(shows("Double tap", "Settings"))
         assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
         // The other gestures keep their defaults.
         assertEquals(LauncherAction.Tasks, host.storedAction(ActionBinding.SWIPE_LEFT_TO_RIGHT))
@@ -79,7 +84,7 @@ class ActionBindingPickerTest {
     @Test
     fun openAppListsVisibleAppsOnlyAndPersistsThePickedApp() {
         start { setHidden(key("hid"), true) }
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
         host.reveal("App a")
@@ -89,19 +94,19 @@ class ActionBindingPickerTest {
         host.click("App b")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.OpenApp(key("b")) }
         host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
-        host.reveal("Double tap: App b")
-        assertTrue(host.exists("Double tap: App b"))
+        host.reveal("Double tap")
+        assertTrue(shows("Double tap", "App b"))
     }
 
     @Test
     fun openAppRowShowsNotInstalledAfterTheAppIsUninstalled() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.OpenApp(key("a"))) }
         host.openSettings()
-        host.reveal("Double tap: App a")
-        assertTrue(host.exists("Double tap: App a"))
+        host.reveal("Double tap")
+        assertTrue(shows("Double tap", "App a"))
         host.uninstall(app("a"))
-        host.awaitUi { host.exists("Double tap: com.example.a (not installed)") }
-        host.click("Double tap: com.example.a (not installed)")
+        host.awaitUi { shows("Double tap", "com.example.a (not installed)") }
+        host.click("Double tap")
         host.awaitUi { host.tagExists(ACTION_PICKER_SCREEN_TAG) }
         host.reveal("Open app: com.example.a (not installed) (current)")
         assertTrue(host.exists("Open app: com.example.a (not installed) (current)"))
@@ -110,7 +115,7 @@ class ActionBindingPickerTest {
     @Test
     fun appPickerBackReturnsToTheActionList() {
         start()
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
         host.click("Back")
@@ -121,7 +126,7 @@ class ActionBindingPickerTest {
     @Test
     fun systemBackLeavesTheAppPickerThenTheActionPicker() {
         start()
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
         host.pressBack()
@@ -134,7 +139,7 @@ class ActionBindingPickerTest {
 
     private fun serviceActionWithTheServiceOffSavesAndExplains(label: String, action: LauncherAction) {
         start(service = false)
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click(label)
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == action }
         host.awaitUi { host.tagExists(PERMISSION_EXPLANATION_TAG) }
@@ -157,7 +162,7 @@ class ActionBindingPickerTest {
     @Test
     fun serviceActionsWithTheServiceOnSaveAndAskNothing() {
         start(service = true)
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Lock screen")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.LockScreen }
         host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
@@ -168,7 +173,7 @@ class ActionBindingPickerTest {
     @Test
     fun otherActionsNeverOpenTheExplanationPage() {
         start(service = false)
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.click("Nothing")
         host.awaitStored { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.DoNothing }
         host.awaitUi { host.tagExists(SETTINGS_SCREEN_TAG) }
@@ -177,7 +182,7 @@ class ActionBindingPickerTest {
 
     private fun openPicker(seed: suspend SettingsRepository.() -> Unit = {}) {
         start(seed = seed)
-        host.openSettingsRow("Double tap: Refresh screen")
+        host.openSettingsRow("Double tap")
         host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
     }
 
@@ -206,7 +211,7 @@ class ActionBindingPickerTest {
     @Test
     fun actionPickerDoubleTapRunsItsBinding() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList) }
-        host.openSettingsRow("Double tap: App list")
+        host.openSettingsRow("Double tap")
         host.doubleTapOn(ACTION_PICKER_SCREEN_TAG)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
     }
@@ -230,7 +235,7 @@ class ActionBindingPickerTest {
     @Test
     fun appPickerDoubleTapRunsItsBinding() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList) }
-        host.openSettingsRow("Double tap: App list")
+        host.openSettingsRow("Double tap")
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
         host.doubleTapOn(APP_PICKER_SCREEN_TAG)

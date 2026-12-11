@@ -5,10 +5,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
@@ -17,6 +20,8 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -75,13 +80,15 @@ class LayoutSectionTest {
             BackHandler { }
             val settings by repository.settings.collectAsState(LauncherSettings())
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
-                SettingsNavigation(
-                    repository = repository,
-                    settings = settings,
-                    apps = listOf(app("a"), app("b")),
-                    onClose = { },
-                    sections = defaultSettingsSections,
-                )
+                PopUpHost {
+                    SettingsNavigation(
+                        repository = repository,
+                        settings = settings,
+                        apps = listOf(app("a"), app("b")),
+                        onClose = { },
+                        sections = defaultSettingsSections,
+                    )
+                }
             }
         }
         settle()
@@ -105,47 +112,56 @@ class LayoutSectionTest {
         settle()
     }
 
-    private fun clickable(text: String) = hasText(text, substring = true) and hasClickAction()
+    private fun row() = hasText("Layout") and hasClickAction()
 
-    private fun exists(text: String) =
-        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun existsClickable(text: String) =
-        compose.onAllNodes(clickable(text)).fetchSemanticsNodes().isNotEmpty()
-
-    /** Swipes back to the first page, then forward until a node containing [text] is on screen. */
+    /** Swipes back to the first page, then forward until a node with exactly [text] is on screen. */
     private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
-    /** Taps the row whose text starts with [prefix] and waits until [condition] holds. */
-    private fun tap(prefix: String, condition: (LauncherSettings) -> Boolean) {
-        reveal(prefix)
-        compose.onNode(clickable(prefix)).performClick()
+    private fun option(label: String) =
+        hasClickAction() and hasText(label) and hasAnyAncestor(hasTestTag(POP_UP_TAG))
+
+    /** Opens the Layout pop-up, taps [label] and waits until [condition] holds. */
+    private fun choose(label: String, condition: (LauncherSettings) -> Boolean) {
+        reveal("Layout")
+        compose.onNode(row()).performClick()
+        settle()
+        compose.onNode(option(label)).performClick()
         await(condition)
     }
 
     @Test
     fun defaultShowsLeftAndStoresIt() {
         show()
-        reveal("Layout: Left")
-        compose.onNodeWithText("Layout: Left").assertIsDisplayed()
+        reveal("Layout")
+        compose.onNode(hasText("Layout") and hasText("Left")).assertIsDisplayed()
         assertEquals(AppRowLayout.LEFT, current().appRowLayout)
     }
 
     @Test
-    fun tapCyclesBetweenLayoutsAndUpdatesRowAtOnce() {
+    fun popUpOffersTheCurrentLabelsAndChoosingUpdatesTheRowAtOnce() {
         show()
-        tap("Layout: Left") { it.appRowLayout == AppRowLayout.CENTERED }
-        compose.onNodeWithText("Layout: Centered").assertIsDisplayed()
+        reveal("Layout")
+        compose.onNode(row()).performClick()
+        settle()
+        compose.onNodeWithTag(POP_UP_TAG).assertIsDisplayed()
+        compose.onNode(option("Left")).assertIsDisplayed().assertIsSelected()
+        compose.onNode(option("Centered")).assertIsDisplayed()
+        compose.onNode(option("Centered")).performClick()
+        await { it.appRowLayout == AppRowLayout.CENTERED }
+        reveal("Layout")
+        compose.onNode(hasText("Layout") and hasText("Centered")).assertIsDisplayed()
         assertEquals(AppRowLayout.CENTERED, current().appRowLayout)
-        tap("Layout: Centered") { it.appRowLayout == AppRowLayout.LEFT }
-        compose.onNodeWithText("Layout: Left").assertIsDisplayed()
+        choose("Left") { it.appRowLayout == AppRowLayout.LEFT }
+        compose.onNode(hasText("Layout") and hasText("Left")).assertIsDisplayed()
         assertEquals(AppRowLayout.LEFT, current().appRowLayout)
     }
 
     @Test
     fun centeredPersistsAcrossRepositoryRestart() {
         show()
-        tap("Layout: Left") { it.appRowLayout == AppRowLayout.CENTERED }
+        choose("Centered") { it.appRowLayout == AppRowLayout.CENTERED }
         runBlocking { job.cancelAndJoin() }
         val restarted = newRepository(extraJob)
         assertEquals(AppRowLayout.CENTERED, runBlocking { restarted.settings.first() }.appRowLayout)

@@ -8,11 +8,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,9 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,9 +52,9 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository.Companion
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
-import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.flow.first
@@ -66,7 +79,9 @@ private const val HOME_UNAVAILABLE = 2
  * ask for the default home role (falling back to the system home settings), then optionally pick up to
  * [MAX_FAVORITES] favorites. Favorites are written through [repository]; [apps] are the visible apps;
  * [onDone] marks first run done. The favorites step is a `PagedScreen`: paged by swipe up/down and page dots,
- * no scrolling and no animations; every step has a way out (Back, Skip or Done).
+ * no scrolling and no animations; every step has a way out (Back, Skip or Done). The controls sit together at
+ * the bottom centre of the screen and wrap onto a second centred line when they do not fit. Each favorite row
+ * reserves a fixed slot for its ✓, so names never shift when ticked.
  */
 @Composable
 fun FirstRunScreen(
@@ -129,11 +144,7 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
         if (intent == null || !tryLaunch(intent)) openHomeSettings()
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(EInkTheme.spacing.M),
-    ) {
+    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
         Title("Set as default home")
         Status(
             when {
@@ -143,19 +154,34 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
                 else -> "Make this launcher the screen you see on Home."
             },
         )
-        when {
-            held -> TextAction("Continue", onClick = onNext, style = TextActionStyle.Main)
-            outcome == HOME_DENIED -> {
-                TextAction("Open home settings", onClick = { openHomeSettings() }, style = TextActionStyle.Main)
-                TextAction("Skip", onClick = onNext)
-            }
-            outcome == HOME_UNAVAILABLE -> TextAction("Skip", onClick = onNext)
-            else -> {
-                TextAction("Set as default home", onClick = { requestRole() }, style = TextActionStyle.Main)
-                TextAction("Skip", onClick = onNext)
+        Spacer(Modifier.weight(1f))
+        BottomControls {
+            when {
+                held -> TextAction("Continue", onClick = onNext, style = TextActionStyle.Main)
+                outcome == HOME_DENIED -> {
+                    TextAction("Skip", onClick = onNext)
+                    TextAction("Open home settings", onClick = { openHomeSettings() }, style = TextActionStyle.Main)
+                }
+                outcome == HOME_UNAVAILABLE -> TextAction("Skip", onClick = onNext)
+                else -> {
+                    TextAction("Skip", onClick = onNext)
+                    TextAction("Set as default home", onClick = { requestRole() }, style = TextActionStyle.Main)
+                }
             }
         }
     }
+}
+
+/** The step's actions as one group centred at the bottom; wraps onto a second centred line instead of cutting off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BottomControls(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S),
+        content = content,
+    )
 }
 
 @Composable
@@ -172,12 +198,12 @@ private fun FavoritesStep(
     var page by rememberSaveable { mutableIntStateOf(0) }
     var areaHeightPx by remember { mutableIntStateOf(0) }
 
-    val titleStyle = EInkTheme.typography.title
+    val rowStyle = EInkTheme.typography.appRow
     val density = LocalDensity.current
     val lineHeightPx = with(density) {
-        if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight.toPx() else titleStyle.fontSize.toPx() * 1.25f
+        if (rowStyle.lineHeight.isSpecified) rowStyle.lineHeight.toPx() else rowStyle.fontSize.toPx() * 1.25f
     }
-    // Same height AppRow lays out: at least the touch target, else one text line plus vertical padding.
+    // Same height FavoriteRow lays out (the app-row text style): at least the touch target, else one text line plus vertical padding.
     val rowHeightPx = with(density) {
         maxOf(
             EInkTheme.sizes.MinTouchTarget.roundToPx(),
@@ -194,60 +220,88 @@ private fun FavoritesStep(
 
     val countText = if (limitHit) "You can pick up to $MAX_FAVORITES favorites." else "${selected.size} of $MAX_FAVORITES selected"
 
-    PagedScreen(
-        pageCount = pageCount,
-        currentPage = current,
-        onPageChange = { page = it },
-    ) { pageIndex ->
-        val visible = if (fitsRow) pages.getOrElse(pageIndex) { emptyList() } else emptyList()
-        Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
-            // Exits first, so a squeezed Column never takes their height.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextAction("Back", onClick = onBack)
-                TextAction("Done", onClick = onDone, style = TextActionStyle.Main)
-            }
-            Title("Pick up to $MAX_FAVORITES favorites")
-            Status(countText)
+    Column(Modifier.fillMaxSize()) {
+        PagedScreen(
+            pageCount = pageCount,
+            currentPage = current,
+            onPageChange = { page = it },
+            modifier = Modifier.weight(1f),
+        ) { pageIndex ->
+            val visible = if (fitsRow) pages.getOrElse(pageIndex) { emptyList() } else emptyList()
+            Column(Modifier.fillMaxSize().padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, end = EInkTheme.spacing.M)) {
+                Title("Pick favorites")
+                Status(countText)
 
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .onSizeChanged { areaHeightPx = it.height },
-            ) {
-                if (apps.isEmpty()) {
-                    Status("No apps to pick.")
-                } else {
-                    Column {
-                        visible.forEach { app ->
-                            val isSelected = app.key in selected
-                            AppRow(
-                                label = if (isSelected) "\u2713 ${app.label}" else app.label,
-                                onClick = {
-                                    scope.launch {
-                                        // The row may still show the state before an earlier tap's write, so
-                                        // serialize taps and toggle against the latest saved favorites.
-                                        toggleLock.withLock {
-                                            if (app.key in repository.favorites.first()) {
-                                                repository.removeFavorite(app.key)
-                                                limitHit = false
-                                            } else {
-                                                limitHit = repository.addFavorite(app.key) == AddFavoriteResult.LIMIT_REACHED
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .onSizeChanged { areaHeightPx = it.height },
+                ) {
+                    if (apps.isEmpty()) {
+                        Status("No apps to pick.")
+                    } else {
+                        Column {
+                            visible.forEach { app ->
+                                FavoriteRow(
+                                    label = app.label,
+                                    selected = app.key in selected,
+                                    onClick = {
+                                        scope.launch {
+                                            // The row may still show the state before an earlier tap's write, so
+                                            // serialize taps and toggle against the latest saved favorites.
+                                            toggleLock.withLock {
+                                                if (app.key in repository.favorites.first()) {
+                                                    repository.removeFavorite(app.key)
+                                                    limitHit = false
+                                                } else {
+                                                    limitHit = repository.addFavorite(app.key) == AddFavoriteResult.LIMIT_REACHED
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        BottomControls(Modifier.padding(EInkTheme.spacing.M)) {
+            TextAction("Back", onClick = onBack)
+            TextAction("Done", onClick = onDone, style = TextActionStyle.Main)
+        }
+    }
+}
+
+/** One favorite: a checkbox row whose ✓ slot is always laid out, so the name never moves when ticked. */
+@Composable
+private fun FavoriteRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .noMotionClickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { toggleableState = ToggleableState(selected) }
+            .padding(vertical = EInkTheme.spacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The mark always takes its width, so the name never moves when it is ticked.
+        Text(
+            "\u2713",
+            style = EInkTheme.typography.appRow,
+            color = if (selected) EInkTheme.colors.content else Color.Transparent,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Spacer(Modifier.width(EInkTheme.spacing.S))
+        Text(
+            label,
+            style = EInkTheme.typography.appRow,
+            color = EInkTheme.colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

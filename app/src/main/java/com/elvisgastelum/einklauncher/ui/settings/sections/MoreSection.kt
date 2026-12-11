@@ -7,6 +7,7 @@ import com.elvisgastelum.einklauncher.ui.settings.hidden.HiddenAppsScreen
 /** Favorites order, hidden apps and About, each opening its own full-screen sub-page. */
 val moreSection = SettingsSection(
     id = "more",
+    header = "More",
     rows = {
         listOf(
             SettingRow.Item("Favorites order") { openSubPage("favorites_order") },

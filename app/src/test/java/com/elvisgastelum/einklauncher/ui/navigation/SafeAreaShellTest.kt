@@ -4,13 +4,16 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.core.graphics.Insets
@@ -25,6 +28,8 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -229,6 +234,35 @@ class SafeAreaShellTest {
         val cancel = compose.onNodeWithText("Cancel").getUnclippedBoundsInRoot()
         val gap = with(compose.density) { (root.bottom - cancel.bottom).roundToPx() }
         assertTrue("last action ends $gap px above the bottom", gap >= 55)
+    }
+
+    /** Opens settings from home and taps its "Text size" row, which opens the choice pop-up. */
+    private fun openTextSizePopUp() {
+        showHome()
+        hiBreak()
+        navigator.openSettings()
+        repeat(4) { settle() }
+        compose.onNode(hasText("Text size") and hasClickAction()).performClick()
+        repeat(2) { settle() }
+    }
+
+    @Test
+    fun `the choice pop-up covers the whole screen`() {
+        openTextSizePopUp()
+        assertEquals(listOf(0, 0, 0, 0), offsets(POP_UP_VEIL_TAG))
+        val box = offsets(POP_UP_TAG)
+        assertTrue("pop-up top ${box[1]} px below the root top", box[1] >= 60)
+        assertTrue("pop-up bottom ${box[3]} px above the root bottom", box[3] >= 55)
+    }
+
+    @Test
+    fun `a pop-up closes when the screen changes`() {
+        openTextSizePopUp()
+        compose.onNodeWithTag(POP_UP_TAG).assertExists()
+        navigator.back()
+        // One frame is enough: the pop-up is never drawn over the new screen.
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(POP_UP_TAG).assertDoesNotExist()
     }
 
     @Test

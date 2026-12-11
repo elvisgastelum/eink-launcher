@@ -5,18 +5,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
@@ -248,6 +255,62 @@ class ActionSheetTest {
     fun menuStateCancelIsPlain() {
         show()
         assertStyle("Cancel", TextActionStyle.Plain)
+    }
+
+    /** The sheet fills the width of the test root, so the root bounds are the sheet bounds. */
+    private fun sheetBounds() = compose.onRoot().getBoundsInRoot()
+
+    private fun clickableBounds(text: String) =
+        compose.onNode(hasText(text) and hasClickAction()).getBoundsInRoot()
+
+    @Test
+    fun menuItemsUseTheAppListRoleAndAreOnlyAsWideAsTheirText() {
+        show()
+        val node = compose.onNode(hasText("Rename")).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        val style = results.first().layoutInput.style
+        assertEquals(28.sp, style.fontSize)
+        assertEquals(FontWeight.Bold, style.fontWeight)
+        val sheet = sheetBounds()
+        val item = clickableBounds("Rename")
+        val itemWidth = item.right.value - item.left.value
+        val sheetWidth = sheet.right.value - sheet.left.value
+        assertTrue("item $itemWidth not under half of $sheetWidth", itemWidth < sheetWidth / 2)
+        assertEquals(sheet.left.value + 16f, item.left.value, 1f)
+    }
+
+    @Test
+    fun menuCancelIsPlainAtTheRightEdge() {
+        show()
+        assertStyle("Cancel", TextActionStyle.Plain)
+        assertEquals(sheetBounds().right.value - 16f, clickableBounds("Cancel").right.value, 1f)
+    }
+
+    @Test
+    fun renameShowsTitleHintAndCancelThenSaveAtTheRight() {
+        show()
+        click("Rename")
+        compose.onNodeWithText("Rename App A").assertIsDisplayed()
+        compose.onNodeWithText("Leave empty to use the app's own name.").assertIsDisplayed()
+        val sheet = sheetBounds()
+        val save = clickableBounds("Save")
+        val cancel = clickableBounds("Cancel")
+        assertEquals(sheet.right.value - 16f, save.right.value, 1f)
+        assertTrue("cancel ${cancel.right} > save ${save.left}", cancel.right.value <= save.left.value)
+        assertEquals((save.top.value + save.bottom.value) / 2, (cancel.top.value + cancel.bottom.value) / 2, 1f)
+    }
+
+    @Test
+    fun savingABlankNameUsesTheAppsOwnName() {
+        runBlocking { repository.setCustomLabel(userKey, "Mail") }
+        show()
+        click("Rename")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("   ")
+        settle()
+        click("Save")
+        awaitValue { dismissed == 1 }
+        assertFalse(userKey in runBlocking { repository.customLabels.first() })
     }
 
     @Test
