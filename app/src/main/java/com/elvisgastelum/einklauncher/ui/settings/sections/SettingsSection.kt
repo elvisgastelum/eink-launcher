@@ -5,15 +5,43 @@ import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.ui.components.MAX_POP_UP_CHOICES
 import kotlinx.coroutines.CoroutineScope
 
 /** One line of the settings list. */
 sealed interface SettingRow {
-    /** A line whose tap does [onClick]; the label already carries the current value. */
-    data class Item(val label: String, val onClick: () -> Unit) : SettingRow
+    /** A setting whose tap does [onClick] (an On/Off switch, or a row opening a sub-page); [value], when set, shows below [name]. */
+    data class Item(val name: String, val value: String? = null, val onClick: () -> Unit) : SettingRow
 
-    /** The flash-interval line: a label with "-" and "+" text buttons. */
-    data class Stepper(val label: String, val onMinus: () -> Unit, val onPlus: () -> Unit) : SettingRow
+    /**
+     * A setting with a short list of [options]: its value is `options[current]`, and a tap opens a choice pop-up titled
+     * [name] with that option underlined; [onChoose] gets the chosen index.
+     */
+    data class Choice(val name: String, val options: List<String>, val current: Int, val onChoose: (Int) -> Unit) : SettingRow {
+        init {
+            require(options.size in 1..MAX_POP_UP_CHOICES) {
+                "A choice lists 1 to $MAX_POP_UP_CHOICES options, not ${options.size}: \"$name\""
+            }
+            require(current in options.indices) { "current $current is not an index of the ${options.size} options of \"$name\"" }
+        }
+    }
+
+    /** The flash interval: [name], then "−", [value] and "+" on the line below. */
+    data class Stepper(val name: String, val value: String, val onMinus: () -> Unit, val onPlus: () -> Unit) : SettingRow
+
+    /** A grey line of [text] that cannot be tapped, for a setting that never changes. */
+    data class Note(val text: String) : SettingRow
+}
+
+/** A [SettingRow.Choice] over every entry of [E] in declaration order, labelled by [label]; [onChoose] gets the chosen entry. */
+inline fun <reified E : Enum<E>> choiceRow(
+    name: String,
+    current: E,
+    crossinline label: (E) -> String,
+    crossinline onChoose: (E) -> Unit,
+): SettingRow.Choice {
+    val entries = enumValues<E>()
+    return SettingRow.Choice(name, entries.map { label(it) }, current.ordinal) { onChoose(entries[it]) }
 }
 
 /**
@@ -46,13 +74,16 @@ class SettingsSubPageScope(
  * A group of settings rows, plus the full-screen sub-pages those rows can open. The settings screen
  * only knows this type, so a feature adds rows or sub-pages by editing its own section file.
  *
- * [id] must be unique among the sections and contain no '/'. [rows] appear on the main list in
+ * [id] must be unique among the sections and contain no '/'. [header] names the group the section's rows belong to; the
+ * list draws it uppercase above the section's first row, unless the previous section with rows had the same header (so
+ * two sections can share one group), and a null header draws none. [rows] appear on the main list in
  * section order; a row opens a sub-page with `openSubPage(key)`. The sub-page registered under that
  * key in [subPages] is drawn full screen instead of the list; Back (system or its own [SettingsSubPageScope.onBack])
  * returns to the main list on the same page.
  */
 class SettingsSection(
     val id: String,
+    val header: String? = null,
     val rows: @Composable SettingsSectionScope.() -> List<SettingRow> = { emptyList() },
     val subPages: Map<String, @Composable SettingsSubPageScope.() -> Unit> = emptyMap(),
 ) {

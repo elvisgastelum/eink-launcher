@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,14 +16,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.textActionSizePx
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+/** Test tag of the area a settings page lays its rows out in; rows outside it are clipped. */
+const val SETTINGS_ROWS_TAG = "settings_rows"
 
 /** Screen title shared by the settings screens. */
 @Composable
@@ -72,6 +82,138 @@ internal fun settingsWrappedRowHeightPx(measurer: TextMeasurer, label: String, w
     ).size.height
     return with(density) {
         maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textHeight + 2 * EInkTheme.spacing.S.roundToPx())
+    }
+}
+
+/** Pixel height of [text] in [style] wrapped to [widthPx]. */
+@Composable
+private fun wrappedTextHeightPx(measurer: TextMeasurer, text: String, style: TextStyle, widthPx: Int): Int =
+    measurer.measure(
+        text = text,
+        style = style,
+        constraints = Constraints(maxWidth = widthPx.coerceAtLeast(0)),
+        density = LocalDensity.current,
+    ).size.height
+
+/** A section header: [header] in uppercase over the rows of its group. Its height is [settingsHeaderHeightPx]. */
+@Composable
+internal fun SettingsHeader(header: String, modifier: Modifier = Modifier) {
+    Text(
+        text = header.uppercase(),
+        style = EInkTheme.typography.sectionHeader,
+        color = EInkTheme.colors.content,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { heading() }
+            .padding(top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.XS),
+    )
+}
+
+/** Pixel height [SettingsHeader] lays out for [header] in a row [widthPx] wide. */
+@Composable
+internal fun settingsHeaderHeightPx(measurer: TextMeasurer, header: String, widthPx: Int): Int {
+    val textHeight = wrappedTextHeightPx(measurer, header.uppercase(), EInkTheme.typography.sectionHeader, widthPx)
+    return with(LocalDensity.current) { EInkTheme.spacing.M.roundToPx() + textHeight + EInkTheme.spacing.XS.roundToPx() }
+}
+
+/**
+ * A setting row: [name] with its [value] (when not null) below it, both wrapping and never cut off. Tappable when
+ * [onClick] is set. Its height is [settingsNameValueRowHeightPx].
+ */
+@Composable
+internal fun SettingsNameValueRow(name: String, value: String?, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .then(if (onClick != null) Modifier.noMotionClickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(vertical = EInkTheme.spacing.S),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = name, style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
+        if (value != null) Text(text = value, style = EInkTheme.typography.value, color = EInkTheme.colors.content)
+    }
+}
+
+/** Pixel height [SettingsNameValueRow] lays out in a row [widthPx] wide: both texts plus padding, at least the touch target. */
+@Composable
+internal fun settingsNameValueRowHeightPx(measurer: TextMeasurer, name: String, value: String?, widthPx: Int): Int {
+    val typography = EInkTheme.typography
+    val textHeight = wrappedTextHeightPx(measurer, name, typography.settingName, widthPx) +
+        (if (value != null) wrappedTextHeightPx(measurer, value, typography.value, widthPx) else 0)
+    return with(LocalDensity.current) {
+        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textHeight + 2 * EInkTheme.spacing.S.roundToPx())
+    }
+}
+
+/** A grey line of [text] that cannot be tapped. Its height is [settingsNoteRowHeightPx]. */
+@Composable
+internal fun SettingsNoteRow(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .padding(vertical = EInkTheme.spacing.S),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text = text, style = EInkTheme.typography.value, color = EInkTheme.colors.divider)
+    }
+}
+
+/** Pixel height [SettingsNoteRow] lays out for [text] in a row [widthPx] wide. */
+@Composable
+internal fun settingsNoteRowHeightPx(measurer: TextMeasurer, text: String, widthPx: Int): Int {
+    val textHeight = wrappedTextHeightPx(measurer, text, EInkTheme.typography.value, widthPx)
+    return with(LocalDensity.current) {
+        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textHeight + 2 * EInkTheme.spacing.S.roundToPx())
+    }
+}
+
+/**
+ * The flash-interval row: [name], then "−", [value] and "+" on one line below, left aligned. Each button is only
+ * as wide as its text (at least the touch target). Its height is [settingsStepperRowHeightPx].
+ */
+@Composable
+internal fun SettingsStepperRow(
+    name: String,
+    value: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            text = name,
+            style = EInkTheme.typography.settingName,
+            color = EInkTheme.colors.content,
+            modifier = Modifier.padding(top = EInkTheme.spacing.S),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextAction(STEPPER_MINUS, onMinus, Modifier.semantics { contentDescription = "Fewer page turns" })
+            Text(
+                text = value,
+                style = EInkTheme.typography.value,
+                color = EInkTheme.colors.content,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            TextAction(STEPPER_PLUS, onPlus, Modifier.semantics { contentDescription = "More page turns" })
+        }
+    }
+}
+
+private const val STEPPER_MINUS = "\u2212"
+private const val STEPPER_PLUS = "+"
+
+/** Pixel height [SettingsStepperRow] lays out in a row [widthPx] wide: top padding, the name, then the line of buttons and value. */
+@Composable
+internal fun settingsStepperRowHeightPx(measurer: TextMeasurer, name: String, value: String, widthPx: Int): Int {
+    val minus = textActionSizePx(measurer, STEPPER_MINUS)
+    val plus = textActionSizePx(measurer, STEPPER_PLUS)
+    val typography = EInkTheme.typography
+    val valueHeight = wrappedTextHeightPx(measurer, value, typography.value, widthPx - minus.width - plus.width)
+    val lineHeight = maxOf(minus.height, plus.height, valueHeight)
+    return with(LocalDensity.current) {
+        EInkTheme.spacing.S.roundToPx() + wrappedTextHeightPx(measurer, name, typography.settingName, widthPx) + lineHeight
     }
 }
 
@@ -141,6 +283,7 @@ internal fun SettingsPagedLayout(
                         .weight(1f)
                         .fillMaxWidth()
                         .clipToBounds()
+                        .testTag(SETTINGS_ROWS_TAG)
                         .onSizeChanged(onAreaSizeChanged),
                 ) {
                     Column { rows(page) }

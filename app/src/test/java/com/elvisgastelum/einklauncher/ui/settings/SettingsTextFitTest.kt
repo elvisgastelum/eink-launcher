@@ -8,7 +8,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -22,6 +26,7 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -88,7 +93,9 @@ class SettingsTextFitTest {
                 LauncherSettings(textSize = textSize, typeface = LauncherTypeface.ATKINSON_HYPERLEGIBLE),
             )
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
-                SettingsNavigation(repository = repository, settings = settings, apps = shownApps, onClose = { })
+                PopUpHost {
+                    SettingsNavigation(repository = repository, settings = settings, apps = shownApps, onClose = { })
+                }
             }
         }
         settle()
@@ -163,22 +170,43 @@ class SettingsTextFitTest {
         }
     }
 
+    /** Clipped nodes still exist in semantics, so check by unclipped position that no row leaves the row area. */
+    private fun assertRowsInsideArea(context: String, size: TextSize, failures: MutableList<String>) {
+        val area = compose.onNodeWithTag(SETTINGS_ROWS_TAG).fetchSemanticsNode().layoutInfo.coordinates
+        val areaTop = area.positionInRoot().y
+        val areaBottom = areaTop + area.size.height
+        compose.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag(SETTINGS_ROWS_TAG)),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().forEach { node ->
+            val coordinates = node.layoutInfo.coordinates
+            val top = coordinates.positionInRoot().y
+            val bottom = top + coordinates.size.height
+            if (top < areaTop - 0.5f || bottom > areaBottom + 0.5f) {
+                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") ?: "<no text>"
+                failures += "CLIPPED \"$text\" @$size ($context): $top..$bottom outside the rows area $areaTop..$areaBottom"
+            }
+        }
+    }
+
     private fun mainPagesFitAtSize(size: TextSize) {
         show(size)
         val failures = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         forEachPage { page ->
             assertNothingCut("settings page $page", size, failures)
+            assertRowsInsideArea("settings page $page", size, failures)
             seen += shownTexts()
         }
         val expected = listOf(
-            "Text size: $size",
-            "Theme: Light",
-            "Typeface: Atkinson Hyperlegible",
-            "Clock: Automatic",
-            "Date: On",
-            "Refresh flash: Off",
-            "Flash every N: 10 (default)",
+            "Text size", size.name,
+            "Theme", "Light",
+            "Typeface", "Atkinson Hyperlegible",
+            "Clock", "Automatic",
+            "Date", "On",
+            "Refresh flash", "Off",
+            "Flash every", "10 page turns (default)",
+            "Long-press \u00b7 Settings \u00b7 always",
             "Favorites order",
             "Hidden apps",
             "About & licences",

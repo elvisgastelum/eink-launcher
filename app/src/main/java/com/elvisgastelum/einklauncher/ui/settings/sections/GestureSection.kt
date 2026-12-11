@@ -14,16 +14,17 @@ private val gestureBindings = listOf(
 
 /**
  * One row per gesture showing its current action; a tap opens the action picker for it. Long-press to
- * settings on home is fixed and has no row, and HOME_BUTTON belongs to the home section.
+ * settings on home is fixed, so it is a grey note row that cannot be tapped, and HOME_BUTTON belongs to the home section.
  */
 val gestureSection = SettingsSection(
     id = "gestures",
+    header = "Gestures",
     rows = {
-        gestureBindings.map { binding ->
-            SettingRow.Item("${binding.displayName()}: ${settings.action(binding).displayName(apps)}") {
+        gestureBindings.map<ActionBinding, SettingRow> { binding ->
+            SettingRow.Item(binding.displayName(), settings.action(binding).displayName(apps)) {
                 openSubPage(binding.storageId)
             }
-        }
+        } + SettingRow.Note("Long-press \u00b7 Settings \u00b7 always")
     },
     subPages = gestureBindings.associate<ActionBinding, String, @Composable SettingsSubPageScope.() -> Unit> { binding ->
         binding.storageId to {

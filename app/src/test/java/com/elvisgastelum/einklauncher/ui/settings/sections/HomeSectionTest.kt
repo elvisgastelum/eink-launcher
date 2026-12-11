@@ -22,6 +22,7 @@ import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -64,7 +65,9 @@ class HomeSectionTest {
             BackHandler { }
             val settings by repository.settings.collectAsState(LauncherSettings())
             EInkTheme {
-                SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                PopUpHost {
+                    SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                }
             }
         }
         settle()
@@ -85,6 +88,10 @@ class HomeSectionTest {
 
     private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
+    /** Whether a setting row shows [name] with [value] below it. */
+    private fun shows(name: String, value: String) =
+        compose.onAllNodes(hasText(name) and hasText(value)).fetchSemanticsNodes().isNotEmpty()
+
     private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
     private fun click(text: String) {
@@ -104,8 +111,8 @@ class HomeSectionTest {
     private fun stored() = runBlocking { repository.settings.first() }
 
     private fun openFooterEditor() {
-        reveal("Footer note: Off")
-        click("Footer note: Off")
+        reveal("Footer note")
+        click("Footer note")
         assertTrue(compose.onAllNodes(hasContentDescription("Footer note")).fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -116,24 +123,24 @@ class HomeSectionTest {
 
     @Test
     fun homeButtonRowShowsItsDefaultAndNothingHidesIt() {
-        reveal("Home button: App list")
-        assertTrue(compose.onAllNodes(hasText("Home button: App list") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
-        click("Home button: App list")
+        reveal("Home button")
+        assertTrue(compose.onAllNodes(hasText("Home button") and hasText("App list") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        click("Home button")
         reveal("Nothing")
         click("Nothing")
         waitFor { stored().action(ActionBinding.HOME_BUTTON) == LauncherAction.DoNothing }
-        waitFor { reveal("Home button: Nothing"); exists("Home button: Nothing") }
+        waitFor { reveal("Home button"); shows("Home button", "Nothing") }
     }
 
     @Test
     fun footerNoteSavesTypedText() {
-        reveal("Footer note: Off")
-        assertTrue(exists("Footer note: Off"))
+        reveal("Footer note")
+        assertTrue(shows("Footer note", "Off"))
         openFooterEditor()
         type("Stay inspired")
         click("Save")
         waitFor { stored().footerNote == "Stay inspired" }
-        waitFor { reveal("Footer note: Stay inspired"); exists("Footer note: Stay inspired") }
+        waitFor { reveal("Footer note"); shows("Footer note", "Stay inspired") }
     }
 
     @Test
@@ -159,20 +166,20 @@ class HomeSectionTest {
         openFooterEditor()
         type("Draft")
         click("Back")
-        reveal("Footer note: Off")
-        assertTrue(exists("Footer note: Off"))
+        reveal("Footer note")
+        assertTrue(shows("Footer note", "Off"))
         assertEquals("", stored().footerNote)
     }
 
     @Test
     fun clearThenSaveRemovesTheNote() {
         runBlocking { repository.setFooterNote("Old note") }
-        reveal("Footer note: Old note")
-        click("Footer note: Old note")
+        reveal("Footer note")
+        click("Footer note")
         click("Clear")
         click("Save")
         waitFor { stored().footerNote == "" }
-        waitFor { reveal("Footer note: Off"); exists("Footer note: Off") }
+        waitFor { reveal("Footer note"); shows("Footer note", "Off") }
     }
 
     @Test

@@ -22,16 +22,17 @@ import kotlinx.coroutines.launch
  */
 val notificationSection = SettingsSection(
     id = "notifications",
+    header = "Notifications",
     rows = {
         val accessOn = rememberNotificationAccess()
         listOf(
-            SettingRow.Item("Notification access: ${accessOn.onOff()}") { openSubPage("access") },
-            SettingRow.Item("Notification count: ${settings.showNotificationCount.onOff()}") {
+            SettingRow.Item("Notification access", accessOn.onOff()) { openSubPage("access") },
+            SettingRow.Item("Count on home", settings.showNotificationCount.onOff()) {
                 scope.launch {
                     repository.setShowNotificationCount(!repository.settings.first().showNotificationCount)
                 }
             },
-            SettingRow.Item("Notification badges: ${settings.showNotificationBadges.onOff()}") {
+            SettingRow.Item("Badges on favorites", settings.showNotificationBadges.onOff()) {
                 scope.launch {
                     repository.setShowNotificationBadges(!repository.settings.first().showNotificationBadges)
                 }

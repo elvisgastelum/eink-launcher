@@ -19,6 +19,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ActionSheet
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.components.PopUpState
 import com.elvisgastelum.einklauncher.ui.firstrun.FirstRunScreen
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
@@ -43,7 +45,8 @@ import kotlinx.coroutines.launch
  *
  * This is the app shell: it pads every screen once by the safe area (status bar, display cutout,
  * navigation bars and bottom gesture strip, with equal sides) and the keyboard's final inset.
- * Screens add no window-inset padding of their own; the action sheet still covers the whole screen.
+ * Screens add no window-inset padding of their own; the action sheet still covers the whole screen, and pop-ups
+ * (opened through [com.elvisgastelum.einklauncher.ui.components.LocalPopUps]) are drawn here over the whole screen too.
  *
  * [settings] and [apps] are null until they first load; nothing but the background is drawn
  * before [settings] is known, so first run never flickers past. Hidden apps never reach home
@@ -91,70 +94,75 @@ fun LauncherNavHost(
     // A launcher never finishes on Back; at home the press is swallowed.
     BackHandler { navigator.back() }
 
+    // A pop-up never outlives its screen: a new destination gets a fresh state, so no frame draws a stale one.
+    val popUps = remember(destination) { PopUpState() }
+
     Box(modifier.fillMaxSize().background(EInkTheme.colors.background)) {
-        // The one place that pads screens by window insets: every screen sits inside the safe area. The action sheet
-        // below stays outside it, so overlays still cover the whole screen.
-        Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding()) {
-            CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
-                ProvideLauncherGestures(gestureActions) {
-                    when {
-                        settings == null -> Unit
-                        !settings.firstRunDone -> Box(Modifier.fillMaxSize().launcherGestures()) {
-                            FirstRunScreen(
-                                repository = repository,
-                                apps = visibleApps,
-                                onDone = { scope.launch { repository.setFirstRunDone(true) } },
-                            )
-                        }
-                        else -> when (destination) {
-                            Destination.HOME -> HomeScreen(
-                                favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                                settings = settings,
-                                onLaunch = onLaunch,
-                                onLongPress = { navigator.openActions(it.key) },
-                                onOpenSettings = navigator::openSettings,
-                                onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
-                                onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                            )
-                            Destination.LIST -> AppListScreen(
-                                apps = visibleApps,
-                                settings = settings,
-                                onLaunch = onLaunch,
-                                onLongPress = { navigator.openActions(it.key) },
-                                onOpenSettings = navigator::openSettings,
-                                onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                                focusSearch = focusSearch,
-                                onSearchFocused = navigator::consumeFocusSearch,
-                                onClose = { navigator.back() },
-                            )
-                            Destination.SETTINGS -> SettingsNavigation(
-                                repository = repository,
-                                settings = settings,
-                                apps = apps.orEmpty(),
-                                onClose = { navigator.back() },
-                            )
-                            Destination.PERMISSION -> PermissionExplanationScreen(
-                                service = permissionService ?: OptInService.ACCESSIBILITY,
-                                onBack = { navigator.back() },
-                            )
+        PopUpHost(state = popUps) {
+            // The one place that pads screens by window insets: every screen sits inside the safe area. The action sheet
+            // below stays outside it, so overlays still cover the whole screen.
+            Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding()) {
+                CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
+                    ProvideLauncherGestures(gestureActions) {
+                        when {
+                            settings == null -> Unit
+                            !settings.firstRunDone -> Box(Modifier.fillMaxSize().launcherGestures()) {
+                                FirstRunScreen(
+                                    repository = repository,
+                                    apps = visibleApps,
+                                    onDone = { scope.launch { repository.setFirstRunDone(true) } },
+                                )
+                            }
+                            else -> when (destination) {
+                                Destination.HOME -> HomeScreen(
+                                    favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                                    settings = settings,
+                                    onLaunch = onLaunch,
+                                    onLongPress = { navigator.openActions(it.key) },
+                                    onOpenSettings = navigator::openSettings,
+                                    onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                                    onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                                )
+                                Destination.LIST -> AppListScreen(
+                                    apps = visibleApps,
+                                    settings = settings,
+                                    onLaunch = onLaunch,
+                                    onLongPress = { navigator.openActions(it.key) },
+                                    onOpenSettings = navigator::openSettings,
+                                    onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                                    focusSearch = focusSearch,
+                                    onSearchFocused = navigator::consumeFocusSearch,
+                                    onClose = { navigator.back() },
+                                )
+                                Destination.SETTINGS -> SettingsNavigation(
+                                    repository = repository,
+                                    settings = settings,
+                                    apps = apps.orEmpty(),
+                                    onClose = { navigator.back() },
+                                )
+                                Destination.PERMISSION -> PermissionExplanationScreen(
+                                    service = permissionService ?: OptInService.ACCESSIBILITY,
+                                    onBack = { navigator.back() },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        val target = actionTarget?.let { key -> apps?.firstOrNull { it.key == key } }
-        // The target vanished (uninstalled or hidden elsewhere): close instead of showing a stale sheet.
-        LaunchedEffect(actionTarget, apps) {
-            if (actionTarget != null && apps != null && target == null) navigator.closeActions()
-        }
-        if (settings?.firstRunDone == true) {
-            ActionSheet(
-                target = target,
-                isFavorite = target != null && target.key in favorites,
-                repository = repository,
-                onDismiss = navigator::closeActions,
-            )
+            val target = actionTarget?.let { key -> apps?.firstOrNull { it.key == key } }
+            // The target vanished (uninstalled or hidden elsewhere): close instead of showing a stale sheet.
+            LaunchedEffect(actionTarget, apps) {
+                if (actionTarget != null && apps != null && target == null) navigator.closeActions()
+            }
+            if (settings?.firstRunDone == true) {
+                ActionSheet(
+                    target = target,
+                    isFavorite = target != null && target.key in favorites,
+                    repository = repository,
+                    onDismiss = navigator::closeActions,
+                )
+            }
         }
     }
 }

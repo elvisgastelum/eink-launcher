@@ -12,13 +12,16 @@ private const val FOOTER_NOTE_PAGE = "footer_note"
  */
 val homeSection = SettingsSection(
     id = "home",
+    header = "Home",
     rows = {
         listOf(
             SettingRow.Item(
-                "${ActionBinding.HOME_BUTTON.displayName()}: ${settings.action(ActionBinding.HOME_BUTTON).displayName(apps)}",
+                ActionBinding.HOME_BUTTON.displayName(),
+                settings.action(ActionBinding.HOME_BUTTON).displayName(apps),
             ) { openSubPage(ActionBinding.HOME_BUTTON.storageId) },
             SettingRow.Item(
-                "Footer note: ${if (settings.footerNote.isBlank()) "Off" else settings.footerNote}",
+                "Footer note",
+                if (settings.footerNote.isBlank()) "Off" else settings.footerNote,
             ) { openSubPage(FOOTER_NOTE_PAGE) },
         )
     },
