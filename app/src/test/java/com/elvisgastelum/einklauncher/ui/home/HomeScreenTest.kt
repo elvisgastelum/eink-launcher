@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -17,7 +18,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
@@ -125,23 +129,28 @@ class HomeScreenTest {
         a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
     private fun checkPageLayout(size: TextSize) {
-        val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getBoundsInRoot()
-        val dots = compose.onNodeWithTag("pageDots").getBoundsInRoot()
+        val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+        val dots = compose.onNodeWithTag("pageDots").getUnclippedBoundsInRoot()
         val boxes = mutableListOf<Pair<String, DpRect>>()
         rowNodes().forEach { n ->
-            val b = n.getBoundsInRoot()
+            val b = n.getUnclippedBoundsInRoot()
             boxes += "row" to DpRect(b.left, b.top, b.right, b.bottom)
         }
         listOf(HOME_CLOCK_TIME_TAG, HOME_CLOCK_DATE_TAG).forEach { tag ->
             val nodes = compose.onAllNodesWithTag(tag).fetchSemanticsNodes()
             if (nodes.isNotEmpty()) {
-                val b = compose.onNodeWithTag(tag).getBoundsInRoot()
+                val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
                 boxes += tag to DpRect(b.left, b.top, b.right, b.bottom)
             }
         }
         boxes.forEach { (name, r) ->
             assertTrue("$size: $name inside root: $r vs $root", r.left >= root.left && r.top >= root.top && r.right <= root.right && r.bottom <= root.bottom)
         }
+        val rowBoxes = boxes.filter { it.first == "row" }.map { it.second }
+        rowBoxes.forEach { r ->
+            assertEquals("$size: row height $r", rowBoxes.first().height, r.height)
+        }
+        rowBoxes.lastOrNull()?.let { assertTrue("$size: last row $it inside root bottom ${root.bottom}", it.bottom <= root.bottom) }
         boxes.filter { it.first == "row" }.forEach { (_, r) ->
             assertTrue("$size: row $r left of the page dots $dots", r.right <= dots.left)
         }
@@ -173,6 +182,8 @@ class HomeScreenTest {
                 swipePage(up = true)
             }
             assertEquals("$size", all.map { it.label }, seen)
+            // The saved page now survives the recreate, so return to page 1 before the next size starts.
+            repeat(8) { swipePage(up = false) }
             compose.activityRule.scenario.recreate()
             pageFlips = 0
         }
@@ -212,26 +223,71 @@ class HomeScreenTest {
         settle()
         assertEquals(1, openSettings)
 
-        // Empty space: the gap between the clock block and the first row, then a strip right of the rows.
+        // Empty space: the gap between the clock block and the first row, a strip at the bottom left of the
+        // page dots, then the top right corner.
         val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getBoundsInRoot()
         val dots = compose.onNodeWithTag("pageDots").getBoundsInRoot()
+        val blockTag = if (compose.onAllNodesWithTag(HOME_CLOCK_DATE_TAG).fetchSemanticsNodes().isNotEmpty()) HOME_CLOCK_DATE_TAG else HOME_CLOCK_TIME_TAG
+        val blockBottom = compose.onNodeWithTag(blockTag).getUnclippedBoundsInRoot().bottom
+        val firstRowTop = rowNodes().first().getUnclippedBoundsInRoot().top
+        val gapY = (blockBottom.value + firstRowTop.value) / 2f
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
-            longClick(Offset(px(dots.left.value - 4f), px(root.bottom.value - 2f)))
+            longClick(Offset(px(root.left.value + root.width.value / 2f), px(gapY)))
         }
         settle()
         assertEquals(2, openSettings)
 
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
-            longClick(Offset(px(root.right.value - 1f), px(root.top.value + 1f)))
+            longClick(Offset(px(dots.left.value - 4f), px(root.bottom.value - 2f)))
         }
         settle()
         assertEquals(3, openSettings)
 
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput {
+            longClick(Offset(px(root.right.value - 1f), px(root.top.value + 1f)))
+        }
+        settle()
+        assertEquals(4, openSettings)
+
         compose.onNodeWithTag(HOME_CLOCK_TIME_TAG).performTouchInput { doubleClick() }
         settle()
         assertEquals(1, doubleTaps)
-        assertEquals(3, openSettings)
+        assertEquals(4, openSettings)
         assertTrue(launched.isEmpty() && longPressed.isEmpty())
+    }
+
+    @Test
+    fun `the saved page survives a restore without a page flip`() {
+        val tester = StateRestorationTester(compose)
+        val all = favorites(24)
+        settings = LauncherSettings(textSize = TextSize.M, firstRunDone = true)
+        tester.setContent {
+            EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
+                ProvideLauncherGestures(LauncherGestureActions()) {
+                    HomeScreen(
+                        favorites = all,
+                        settings = settings,
+                        onLaunch = { launched += it },
+                        onLongPress = { longPressed += it },
+                        onOpenSettings = { openSettings++ },
+                        onClockMinute = {},
+                        onPageFlip = { pageFlips++ },
+                    )
+                }
+            }
+        }
+        settle()
+        val first = visibleLabels()
+        swipePage(up = true)
+        swipePage(up = true)
+        val page3 = visibleLabels()
+        assertTrue(page3 != first)
+        pageFlips = 0
+
+        tester.emulateSavedInstanceStateRestore()
+        settle()
+        assertEquals(page3, visibleLabels())
+        assertEquals(0, pageFlips)
     }
 
     @Test
