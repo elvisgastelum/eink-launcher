@@ -3,6 +3,8 @@ package com.elvisgastelum.einklauncher.ui.home
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 
 /**
  * The home rows: [favorites] in their saved order, resolved against the catalog [apps].
@@ -28,4 +30,32 @@ fun favoritePageCount(count: Int, rowsPerPage: Int): Int {
 fun <T> favoritesOnPage(items: List<T>, page: Int, rowsPerPage: Int): List<T> {
     if (page < 0 || rowsPerPage <= 0) return emptyList()
     return items.drop(page * rowsPerPage).take(rowsPerPage)
+}
+
+/**
+ * How many single steps [key] takes in the [saved] order (moveFavoriteUp for a negative [direction],
+ * moveFavoriteDown otherwise) to move one place among the favorites [shown] on home: past its neighbour
+ * there, together with any saved favorite between them that home does not show (an app that is gone or
+ * not loaded). 0 when it is already first (up) or last (down) on home, or not shown at all.
+ */
+fun favoriteMoveSteps(saved: List<AppKey>, shown: List<AppKey>, key: AppKey, direction: Int): Int {
+    val at = shown.indexOf(key)
+    if (at < 0) return 0
+    val neighbour = shown.getOrNull(if (direction < 0) at - 1 else at + 1) ?: return 0
+    val from = saved.indexOf(key)
+    val to = saved.indexOf(neighbour)
+    if (from < 0 || to < 0) return 0
+    return abs(to - from)
+}
+
+/**
+ * Moves [key] one place up (negative [direction]) or down among the favorites home shows from [apps]
+ * (see [favoriteMoveSteps]), saving each single step through [repository] as it goes.
+ */
+suspend fun moveShownFavorite(repository: SettingsRepository, apps: List<AppEntry>, key: AppKey, direction: Int) {
+    val saved = repository.favorites.first()
+    val shown = resolveFavorites(saved, apps).map { it.key }
+    repeat(favoriteMoveSteps(saved, shown, key, direction)) {
+        if (direction < 0) repository.moveFavoriteUp(key) else repository.moveFavoriteDown(key)
+    }
 }

@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,31 +8,52 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.ui.clock.HomeClock
 import com.elvisgastelum.einklauncher.ui.components.IconAction
+import com.elvisgastelum.einklauncher.ui.components.LAUNCHER_APP_ROW_BADGE_TAG
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
+import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_ICON_DESCRIPTION
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingIcon
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -47,6 +69,12 @@ private const val ROWS_SLOT = "rows"
 private const val FOOTER_SLOT = "footer"
 
 /**
+ * A favorite being moved on home (screen 5a), started from Move in its menu: [key]'s row is underlined, and Up, Down
+ * and Done call [onUp], [onDown] and [onDone].
+ */
+class FavoriteMove(val key: AppKey, val onUp: () -> Unit, val onDown: () -> Unit, val onDone: () -> Unit)
+
+/**
  * Home: the clock with the status line below it, the paged favorites as rows, and a bottom row with the footer note
  * at the left and the home button icon at the right. The clock row holds the LAN sharing icon in its top-right corner
  * (a 48 dp touch target and its gap), so the clock shrinks to fit beside it when it must; a tap calls [onOpenLanSharing]. The rows per page are
@@ -57,6 +85,12 @@ private const val FOOTER_SLOT = "footer"
  * bindings. A tap on a row launches the app at once and a long press calls [onLongPress].
  * [favorites] are already resolved (see [resolveFavorites]); with none, a hint is shown instead of rows.
  * [taskCounts] feed the open task count at the end of the status line; tapping it calls [onOpenTasks] with its tab.
+ *
+ * During a [move] (screen 5a) the status line reads "Moving <app>", the footer and the icons hide, and Up, Down and
+ * Done (the main action) sit at the bottom centre. The moved favorite is underlined and its page stays shown, so the
+ * view follows it across pages; swipes and dots do not change the page then. Up is greyed on the first favorite and
+ * Down on the last. Done, Back or a tap on any favorite ends the move (the tap launches nothing), and long-presses do
+ * nothing. A move whose favorite is no longer on home ends by itself.
  */
 @Composable
 fun HomeScreen(
@@ -71,11 +105,35 @@ fun HomeScreen(
     taskCounts: TaskCounts? = null,
     onOpenTasks: (TaskFilter) -> Unit = {},
     onOpenLanSharing: () -> Unit = {},
+    move: FavoriteMove? = null,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
     val pageCountState = rememberSaveable { mutableIntStateOf(1) }
     val pageCount = pageCountState.intValue
+    // Last measured rows per page: during a move the shown page is the one that holds the moved favorite.
+    val rowsPerPageState = remember { mutableIntStateOf(0) }
+    val movingIndex = move?.let { m -> favorites.indexOfFirst { it.key == m.key } } ?: -1
+    val moving = move?.takeIf { movingIndex >= 0 }
+    val shownPage = if (moving != null && rowsPerPageState.intValue > 0) movingIndex / rowsPerPageState.intValue else page
+    // Where the moved favorite was in the last composition (-1 when not moving), and the favorite of the latest move,
+    // which the first measure after the move ends uses to show its page with the normal rows.
+    val lastMovingIndex = remember { mutableIntStateOf(-1) }
+    var endedMove by remember { mutableStateOf<AppKey?>(null) }
+    SideEffect {
+        if (shownPage != page) {
+            page = shownPage
+            // Only Up or Down carrying the favorite across counts as a flip, not the rows changing as the move starts.
+            if (lastMovingIndex.intValue >= 0 && movingIndex != lastMovingIndex.intValue) onPageFlip()
+        }
+        lastMovingIndex.intValue = if (moving != null) movingIndex else -1
+        if (moving != null) endedMove = moving.key
+    }
+    // Its app left home (removed, hidden or uninstalled elsewhere). An empty list is also the first frame after a
+    // restore, before the favorites load, so that one waits.
+    val lost = move != null && movingIndex < 0 && favorites.isNotEmpty()
+    LaunchedEffect(move, lost) { if (lost) move?.onDone() }
+    BackHandler(enabled = moving != null) { moving?.onDone() }
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
     val footerGap = EInkTheme.spacing.S
@@ -88,15 +146,15 @@ fun HomeScreen(
 
     PagedScreen(
         pageCount = pageCount,
-        currentPage = page,
+        currentPage = shownPage,
         onPageChange = { target ->
-            if (target != Paging.clampPage(page, pageCountState.intValue)) {
+            if (moving == null && target != Paging.clampPage(page, pageCountState.intValue)) {
                 page = target
                 onPageFlip()
             }
         },
         modifier = modifier.testTag(HOME_SCREEN_TAG),
-        onLongPress = onOpenSettings,
+        onLongPress = { if (moving == null) onOpenSettings() },
     ) {
         Box(
             Modifier
@@ -140,16 +198,24 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
+                        if (moving != null) {
+                            HomeMovingLine(favorites[movingIndex].label)
+                        } else {
+                            HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
+                        }
                     }
                 }.map { it.measure(loose) }
                 val headerHeight = headerPlaceables.maxOfOrNull { it.height } ?: 0
 
                 val footerPlaceables = subcompose(FOOTER_SLOT) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
-                        Box(Modifier.weight(1f)) { HomeFooter(settings) }
-                        HomeActionButton(settings)
+                    if (moving != null) {
+                        MoveControls(moving, canUp = movingIndex > 0, canDown = movingIndex < favorites.lastIndex)
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
+                            Box(Modifier.weight(1f)) { HomeFooter(settings) }
+                            HomeActionButton(settings)
+                        }
                     }
                 }.map { it.measure(loose) }
                 val footerHeight = footerPlaceables.maxOfOrNull { it.height } ?: 0
@@ -165,21 +231,42 @@ fun HomeScreen(
                     // Keep the saved page in range so a later growth does not jump back without a page flip.
                     if (page > count - 1) page = count - 1
                 }
-                val current = Paging.clampPage(page, count)
+                if (rowsPerPageState.intValue != rows) rowsPerPageState.intValue = rows
+                // The move fit its own rows per page (Up, Down and Done replace the bottom row, "Moving" the status
+                // line), which can differ from these: once it ends, show the page that holds the moved favorite now.
+                val ended = endedMove
+                if (moving == null && ended != null) {
+                    val index = favorites.indexOfFirst { it.key == ended }
+                    if (index >= 0) page = index / rows
+                    endedMove = null
+                }
+                val current = if (moving != null) movingIndex / rows else Paging.clampPage(page, count)
 
                 val rowsPlaceables = subcompose(ROWS_SLOT) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(rowGap)) {
                         if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
                         favoritesOnPage(favorites, current, rows).forEach { app ->
-                            LauncherAppRow(
-                                label = app.label,
-                                layout = settings.appRowLayout,
-                                onClick = { onLaunch(app) },
-                                onLongClick = { onLongPress(app) },
-                                badgeDescription = badgeFor(app),
-                                textStyle = rowStyle,
-                                verticalPadding = rowPadding,
-                            )
+                            if (moving != null && app.key == moving.key) {
+                                MovingFavoriteRow(
+                                    label = app.label,
+                                    layout = settings.appRowLayout,
+                                    onClick = moving.onDone,
+                                    badgeDescription = badgeFor(app),
+                                    textStyle = rowStyle,
+                                    verticalPadding = rowPadding,
+                                )
+                            } else {
+                                LauncherAppRow(
+                                    label = app.label,
+                                    layout = settings.appRowLayout,
+                                    onClick = { if (moving != null) moving.onDone() else onLaunch(app) },
+                                    // Stays set during a move (see noMotionClickable), but does nothing then.
+                                    onLongClick = { if (moving == null) onLongPress(app) },
+                                    badgeDescription = badgeFor(app),
+                                    textStyle = rowStyle,
+                                    verticalPadding = rowPadding,
+                                )
+                            }
                         }
                     }
                 }.map { it.measure(Constraints(maxWidth = width, maxHeight = available)) }
@@ -190,6 +277,74 @@ fun HomeScreen(
                     footerPlaceables.forEach { it.place(0, height - footerHeight) }
                 }
             }
+        }
+    }
+}
+
+/** Up and Down (greyed when [canUp] or [canDown] is false) and Done as the main action, at the bottom centre. */
+@Composable
+private fun MoveControls(move: FavoriteMove, canUp: Boolean, canDown: Boolean) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextAction("Up", onClick = move.onUp, enabled = canUp)
+        TextAction("Down", onClick = move.onDown, enabled = canDown)
+        TextAction("Done", onClick = move.onDone, style = TextActionStyle.Main)
+    }
+}
+
+/**
+ * The favorite being moved: laid out as [LauncherAppRow] lays out a row (same height, so the rows per page hold), with
+ * a heavy bar under its label in the row's bottom padding and `selected` for accessibility. A tap calls [onClick].
+ */
+@Composable
+private fun MovingFavoriteRow(
+    label: String,
+    layout: AppRowLayout,
+    onClick: () -> Unit,
+    badgeDescription: String?,
+    textStyle: TextStyle,
+    verticalPadding: Dp,
+) {
+    val color = EInkTheme.colors.content
+    val bar = EInkTheme.sizes.FocusBorder
+    val centered = layout == AppRowLayout.CENTERED
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .noMotionClickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                selected = true
+                if (badgeDescription != null) stateDescription = badgeDescription
+            }
+            .padding(vertical = verticalPadding),
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = textStyle,
+            color = color,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) },
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (badgeDescription != null) {
+            Text(
+                text = "*",
+                style = textStyle,
+                color = color,
+                modifier = Modifier
+                    .padding(start = EInkTheme.spacing.XS)
+                    .testTag(LAUNCHER_APP_ROW_BADGE_TAG)
+                    .clearAndSetSemantics {},
+            )
         }
     }
 }

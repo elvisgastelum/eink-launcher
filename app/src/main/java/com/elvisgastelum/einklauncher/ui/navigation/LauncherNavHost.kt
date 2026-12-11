@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,9 +33,11 @@ import com.elvisgastelum.einklauncher.ui.actions.ActionSheet
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.components.PopUpState
 import com.elvisgastelum.einklauncher.ui.firstrun.FirstRunScreen
+import com.elvisgastelum.einklauncher.ui.home.FavoriteMove
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.home.moveShownFavorite
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingRoute
 import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
@@ -50,6 +54,8 @@ import com.elvisgastelum.einklauncher.ui.tasks.TasksRoute
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.io.IOException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Shows the current [Destination] and the action sheet on top of it. Screens swap in one frame
@@ -112,6 +118,23 @@ fun LauncherNavHost(
     // A launcher never finishes on Back; at home the press is swallowed.
     BackHandler { navigator.back() }
 
+    // The favorite being moved on home (screen 5a), as its saved key: Move in a favorite's menu on home starts it, and
+    // leaving home ends it.
+    var movingFavorite by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(destination) { if (destination != Destination.HOME) movingFavorite = null }
+    // Each Up or Down is saved at once, one tap after the other (a tap reads the order the one before saved); a write
+    // that fails leaves the favorite where it was.
+    val moveLock = remember { Mutex() }
+    fun moveFavorite(key: AppKey, direction: Int) {
+        scope.launch {
+            try {
+                moveLock.withLock { moveShownFavorite(repository, latestApps, key, direction) }
+            } catch (_: IOException) {
+                // The order on home stays as saved.
+            }
+        }
+    }
+
     // A pop-up never outlives its screen: a new destination gets a fresh state, so no frame draws a stale one.
     val popUps = remember(destination) { PopUpState() }
 
@@ -149,6 +172,14 @@ fun LauncherNavHost(
                                         taskCounts = homeTaskCounts.value,
                                         onOpenTasks = { tab -> scope.launch { openTasksOn(tab, tasksRepository, navigator) } },
                                         onOpenLanSharing = navigator::openLanSharing,
+                                        move = movingFavorite?.let(AppKey::parse)?.let { key ->
+                                            FavoriteMove(
+                                                key = key,
+                                                onUp = { moveFavorite(key, -1) },
+                                                onDown = { moveFavorite(key, +1) },
+                                                onDone = { movingFavorite = null },
+                                            )
+                                        },
                                     )
                                 }
                                 Destination.LIST -> AppListScreen(
@@ -199,6 +230,10 @@ fun LauncherNavHost(
                     isFavorite = target != null && target.key in favorites,
                     repository = repository,
                     onDismiss = navigator::closeActions,
+                    // Move is offered only for a favorite long-pressed on home (screen 5b), not from the app list.
+                    onMove = target?.takeIf { destination == Destination.HOME }?.let { app ->
+                        { movingFavorite = app.key.serialized }
+                    },
                 )
             }
         }

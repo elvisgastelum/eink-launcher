@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +33,7 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -120,10 +122,12 @@ class ActionSheetTest {
     private fun target(system: Boolean = false, key: AppKey = userKey) =
         AppEntry(key, label = "App A", isSystemApp = system, isHidden = false)
 
-    private fun show(target: AppEntry = target(), isFavorite: Boolean = false) {
+    private var moves = 0
+
+    private fun show(target: AppEntry = target(), isFavorite: Boolean = false, onMove: (() -> Unit)? = null) {
         compose.setContent {
             EInkTheme {
-                ActionSheet(target, isFavorite, repository, onDismiss = { dismissed++ }, systemActions = fake)
+                ActionSheet(target, isFavorite, repository, onDismiss = { dismissed++ }, systemActions = fake, onMove = onMove)
             }
         }
         settle()
@@ -160,6 +164,42 @@ class ActionSheetTest {
         show()
         listOf("App A", "Add to favorites", "Rename", "Hide", "App info", "Uninstall", "Cancel")
             .forEach { assertTrue(it, exists(it)) }
+    }
+
+    @Test
+    fun favoriteFromHomeListsMoveFirst() {
+        show(isFavorite = true, onMove = { moves++ })
+        val labels = listOf("Move", "Remove from favorites", "Rename", "Hide", "App info", "Uninstall")
+        val tops = labels.map { compose.onNode(hasText(it) and hasClickAction()).getBoundsInRoot().top }
+        assertEquals("items top to bottom: $labels", tops.sorted(), tops)
+    }
+
+    @Test
+    fun moveStartsTheMoveAndClosesTheSheet() {
+        show(isFavorite = true, onMove = { moves++ })
+        click("Move")
+        assertEquals(1, moves)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun favoriteFromTheAppListHasNoMove() {
+        show(isFavorite = true)
+        assertFalse(exists("Move"))
+        assertTrue(exists("Remove from favorites"))
+    }
+
+    @Test
+    fun appThatIsNotAFavoriteHasNoMove() {
+        show(isFavorite = false, onMove = { moves++ })
+        assertFalse(exists("Move"))
+        assertTrue(exists("Add to favorites"))
+    }
+
+    @Test
+    fun menuDimsTheScreenBehindIt() {
+        show()
+        assertTrue(compose.onAllNodes(hasTestTag(POP_UP_VEIL_TAG)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

@@ -83,4 +83,32 @@ class FavoritesTest {
         assertEquals(emptyList<Int>(), favoritesOnPage(items, -1, 5))
         assertEquals(emptyList<Int>(), favoritesOnPage(emptyList<Int>(), 0, 5))
     }
+
+    @Test
+    fun moveStepIsOnePlaceWhenHomeShowsEverySavedFavorite() {
+        val saved = listOf(key("a"), key("b"), key("c"))
+        assertEquals(1, favoriteMoveSteps(saved, saved, key("b"), -1))
+        assertEquals(1, favoriteMoveSteps(saved, saved, key("b"), +1))
+    }
+
+    @Test
+    fun moveStepPassesSavedFavoritesThatHomeDoesNotShow() {
+        // "x" and "y" are saved but not on home (an app that is gone or not loaded): one tap passes them too.
+        val saved = listOf(key("a"), key("x"), key("y"), key("b"), key("c"))
+        val shown = listOf(key("a"), key("b"), key("c"))
+        assertEquals(3, favoriteMoveSteps(saved, shown, key("b"), -1))
+        assertEquals(1, favoriteMoveSteps(saved, shown, key("b"), +1))
+        assertEquals(3, favoriteMoveSteps(saved, shown, key("a"), +1))
+    }
+
+    @Test
+    fun noMoveStepPastTheEndsOrForAFavoriteHomeDoesNotShow() {
+        val saved = listOf(key("a"), key("x"), key("b"))
+        val shown = listOf(key("a"), key("b"))
+        assertEquals(0, favoriteMoveSteps(saved, shown, key("a"), -1))
+        assertEquals(0, favoriteMoveSteps(saved, shown, key("b"), +1))
+        assertEquals(0, favoriteMoveSteps(saved, shown, key("x"), -1))
+        assertEquals(0, favoriteMoveSteps(saved, shown, key("x"), +1))
+        assertEquals(0, favoriteMoveSteps(saved, shown, key("zzz"), +1))
+    }
 }

@@ -51,8 +51,10 @@ private const val RENAME_HINT = "Leave empty to use the app's own name."
  * The long-press bottom sheet for [target]: the app name as title, then add to or remove from
  * favorites, rename, hide, app info and uninstall (user apps only), written through [repository]
  * and [systemActions]. Each item is only as wide as its text, left aligned; Cancel is plain, at the
- * right. Visible while [target] is not null; [onDismiss] closes it (scrim tap and Back do the same).
- * [isFavorite] tells which favorite action applies. Rename swaps the items for a text field with a
+ * right. Visible while [target] is not null; [onDismiss] closes it (a tap on the dimmed screen above and Back do
+ * the same). [isFavorite] tells which favorite action applies. [onMove] is set only when the menu opens from a
+ * favorite on home (screen 5b): Move then comes first, calls [onMove] and closes the sheet; from the app list
+ * the menu has no Move. Rename swaps the items for a text field with a
  * rule and a hint under it, and Cancel and Save at the right; saving a blank name clears the custom
  * name. A failed action keeps the sheet open and shows a message instead. Nothing animates.
  */
@@ -64,6 +66,7 @@ fun ActionSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     systemActions: AppSystemActions = rememberAppSystemActions(),
+    onMove: (() -> Unit)? = null,
 ) {
     var renaming by remember(target?.key) { mutableStateOf(false) }
     var message by remember(target?.key) { mutableStateOf<String?>(null) }
@@ -90,6 +93,8 @@ fun ActionSheet(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(ACTION_SHEET_TAG),
         dismissLabel = "Close",
+        // Screens 5 and 5b: the menu sits over the screen it came from, faded.
+        dimmed = true,
     ) {
         if (target == null) return@Overlay
         val key = target.key
@@ -147,6 +152,12 @@ fun ActionSheet(
         } else {
             // Items render in list order.
             val items = buildList {
+                if (isFavorite && onMove != null) {
+                    add(SheetItem("Move") {
+                        onMove()
+                        onDismiss()
+                    })
+                }
                 if (isFavorite) {
                     add(SheetItem("Remove from favorites") {
                         write(key) {
