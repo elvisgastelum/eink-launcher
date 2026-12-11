@@ -133,6 +133,15 @@ class SearchScreenTest {
         entry("Clock"),
     ) + numbered(10)
 
+    // Pins the existing caller's behaviour, which the new optional NoMotionTextField parameter must not change.
+    @Test
+    fun typingInTheSearchFieldAppendsAtTheCursor() {
+        show(numbered())
+        type("ba")
+        type("x")
+        assertEquals("bax", queryText())
+    }
+
     @Test
     fun typoQueryFiltersAtOnce() {
         show(calendarApps())
