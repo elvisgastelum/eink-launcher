@@ -32,6 +32,7 @@ import com.elvisgastelum.einklauncher.ui.settings.pagePosition
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.settings.swipeToNextPage
 import com.elvisgastelum.einklauncher.ui.settings.swipeToPreviousPage
+import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,8 @@ internal class SettingsFlowHarness(
     val repository = SettingsRepository(
         SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(storageDir, "settings.preferences_pb")),
     )
+
+    private val tasksRepository = testTasksRepository(job, storageDir)
 
     fun start() {
         compose.mainClock.autoAdvance = false
@@ -84,6 +87,7 @@ internal class SettingsFlowHarness(
                     apps = apps,
                     favorites = favorites,
                     repository = repository,
+                    tasksRepository = tasksRepository,
                     onLaunch = {},
                     onRefreshEvent = {},
                 )

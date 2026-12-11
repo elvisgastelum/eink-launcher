@@ -35,6 +35,7 @@ class NavigatingActionRunner(
             LauncherAction.AppList -> navigator.openList()
             LauncherAction.Search -> navigator.openSearch()
             LauncherAction.Settings -> navigator.openSettings()
+            LauncherAction.Tasks -> navigator.openTasks()
             LauncherAction.RecentApps -> perform(GlobalAction.RECENT_APPS)
             LauncherAction.LockScreen -> perform(GlobalAction.LOCK_SCREEN)
             LauncherAction.NotificationsPanel -> perform(GlobalAction.NOTIFICATIONS_PANEL)

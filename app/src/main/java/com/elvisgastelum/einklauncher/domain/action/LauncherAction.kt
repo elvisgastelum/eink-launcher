@@ -25,6 +25,10 @@ sealed interface LauncherAction {
         override val storageId: String = "settings"
     }
 
+    data object Tasks : LauncherAction {
+        override val storageId: String = "tasks"
+    }
+
     data object RecentApps : LauncherAction {
         override val storageId: String = "recent_apps"
     }
@@ -54,6 +58,7 @@ sealed interface LauncherAction {
             AppList,
             Search,
             Settings,
+            Tasks,
             RecentApps,
             NotificationsPanel,
             LockScreen,

@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
@@ -36,6 +37,7 @@ import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import com.elvisgastelum.einklauncher.ui.permissions.PermissionExplanationScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.tasks.TasksRoute
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
 
@@ -52,6 +54,8 @@ import kotlinx.coroutines.launch
  * before [settings] is known, so first run never flickers past. Hidden apps never reach home
  * or the list.
  *
+ * [tasksRepository] feeds the Tasks screen.
+ *
  * One [NavigatingActionRunner] serves every screen, and the saved gesture bindings (or the first-run
  * ones) are provided to all of them. [onFlash] requests one full refresh.
  */
@@ -62,6 +66,7 @@ fun LauncherNavHost(
     apps: List<AppEntry>?,
     favorites: List<AppKey>,
     repository: SettingsRepository,
+    tasksRepository: TasksRepository,
     onLaunch: (AppEntry) -> Unit,
     onRefreshEvent: (RefreshEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -144,6 +149,7 @@ fun LauncherNavHost(
                                     service = permissionService ?: OptInService.ACCESSIBILITY,
                                     onBack = { navigator.back() },
                                 )
+                                Destination.TASKS -> TasksRoute(repository = tasksRepository, onClose = { navigator.back() })
                             }
                         }
                     }

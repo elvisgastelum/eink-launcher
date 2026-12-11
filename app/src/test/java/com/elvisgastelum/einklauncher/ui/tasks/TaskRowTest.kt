@@ -1,0 +1,140 @@
+package com.elvisgastelum.einklauncher.ui.tasks
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TaskRowTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun show(content: @Composable () -> Unit) = compose.setContent { EInkTheme { content() } }
+
+    @Test fun showsTitleAndSubtitle() {
+        show { TaskRow("Renew passport", "Today", checked = false, onToggle = {}) }
+        compose.onNodeWithText("Renew passport").assertExists()
+        compose.onNodeWithText("Today").assertExists()
+    }
+
+    @Test fun tapCallsOnToggleOnce() {
+        var toggles = 0
+        show { TaskRow("Renew passport", null, checked = false, onToggle = { toggles++ }) }
+        compose.onNodeWithTag(TASK_ROW_TAG).performClick()
+        assertEquals(1, toggles)
+    }
+
+    @Test fun roleIsCheckbox() {
+        show { TaskRow("Renew passport", null, checked = false, onToggle = {}) }
+        compose.onNodeWithTag(TASK_ROW_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+    }
+
+    @Test fun toggleableStateFollowsChecked() {
+        show { TaskRow("Open", null, checked = false, onToggle = {}) }
+        compose.onNodeWithTag(TASK_ROW_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+    }
+
+    @Test fun checkedRowIsOn() {
+        show { TaskRow("Done", "Done today", checked = true, onToggle = {}) }
+        compose.onNodeWithTag(TASK_ROW_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+    }
+
+    @Test fun longPressCallsOnLongPress() {
+        var longs = 0
+        var toggles = 0
+        show { TaskRow("Renew passport", null, checked = false, onToggle = { toggles++ }, onLongPress = { longs++ }) }
+        compose.onNodeWithTag(TASK_ROW_TAG).performTouchInput { longClick() }
+        assertEquals(1, longs)
+        assertEquals(0, toggles)
+    }
+
+    @Test fun greyAndStruckRowsStillShowTheirText() {
+        show { TaskRow("Old task", "Done today", checked = true, onToggle = {}, grey = true, struck = true) }
+        compose.onNodeWithText("Old task").assertExists()
+        compose.onNodeWithText("Done today").assertExists()
+    }
+
+    private fun textColorOf(text: String): Color {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single().layoutInput.style.color
+    }
+
+    @Test fun greyRowDrawsItsTextInTheDividerGrey() {
+        var grey = Color.Unspecified
+        show {
+            grey = EInkTheme.colors.divider
+            TaskRow("Low task", "Today", checked = false, onToggle = {}, grey = true)
+        }
+        assertEquals(grey, textColorOf("Low task"))
+        assertEquals(grey, textColorOf("Today"))
+    }
+
+    @Test fun normalRowDrawsItsTextInContent() {
+        var content = Color.Unspecified
+        show {
+            content = EInkTheme.colors.content
+            TaskRow("Normal task", "Today", checked = false, onToggle = {})
+        }
+        assertEquals(content, textColorOf("Normal task"))
+        assertEquals(content, textColorOf("Today"))
+    }
+
+    private val longTitle = "Renew the passport and book the appointment at the embassy before the trip"
+
+    private fun heightFits(title: String, subtitle: String?, size: TextSize) {
+        var expected = -1
+        compose.setContent {
+            EInkTheme(textSize = size) {
+                Box(Modifier.width(300.dp)) {
+                    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { 300.dp.roundToPx() }
+                    expected = taskRowHeightPx(rememberTextMeasurer(), title, subtitle, widthPx)
+                    TaskRow(title, subtitle, checked = false, onToggle = {})
+                }
+            }
+        }
+        val laidOut = compose.onNodeWithTag(TASK_ROW_TAG).fetchSemanticsNode().size.height
+        assertEquals("$size \"$title\" / $subtitle", expected, laidOut)
+    }
+
+    @Test fun heightFitsShortTitleAtDefaultSize() = heightFits("Buy milk", null, TextSize.DEFAULT)
+    @Test fun heightFitsShortTitleWithSubtitleAtDefaultSize() = heightFits("Buy milk", "Today", TextSize.DEFAULT)
+    @Test fun heightFitsWrappedTitleAtDefaultSize() = heightFits(longTitle, "Overdue · Dec 8", TextSize.DEFAULT)
+    @Test fun heightFitsShortTitleAtLargestSize() = heightFits("Buy milk", null, TextSize.XL)
+    @Test fun heightFitsShortTitleWithSubtitleAtLargestSize() = heightFits("Buy milk", "Today", TextSize.XL)
+    @Test fun heightFitsWrappedTitleAtLargestSize() = heightFits(longTitle, "Overdue · Dec 8", TextSize.XL)
+}

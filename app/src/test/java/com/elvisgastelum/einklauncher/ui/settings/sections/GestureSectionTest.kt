@@ -97,7 +97,7 @@ class GestureSectionTest {
 
     @Test
     fun threeGestureRowsShowTheirDefaultActions() {
-        listOf("Double tap" to "Refresh screen", "Swipe left to right" to "Search", "Swipe right to left" to "App list")
+        listOf("Double tap" to "Refresh screen", "Swipe left to right" to "Tasks", "Swipe right to left" to "App list")
             .forEach { (name, action) ->
                 reveal(name)
                 assertTrue("missing row $name", exists(name))

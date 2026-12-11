@@ -1,0 +1,90 @@
+package com.elvisgastelum.einklauncher.ui.tasks
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import com.elvisgastelum.einklauncher.domain.paging.Paging
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+/**
+ * The paged task area shared by the Tasks and Completed screens. The area is measured, each row's height
+ * comes from [taskRowHeightPx] at the area width, [taskPages] splits the rows, and only the rows of the
+ * current [page] are composed through [row] (swipe up/down and the page dots turn pages through
+ * [onPageChange]). With no [tasks] the [empty] slot is centred in the same area. [title] and [subtitle]
+ * must give the strings [row] shows, so the measured heights match the drawn rows. The page is clamped, so
+ * a list that shrinks never leaves the screen on a page that no longer exists.
+ */
+@Composable
+internal fun TaskPagedList(
+    tasks: List<Task>,
+    title: (Task) -> String,
+    subtitle: (Task) -> String?,
+    page: Int,
+    onPageChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    empty: @Composable ColumnScope.() -> Unit = {},
+    row: @Composable (Task) -> Unit,
+) {
+    val measurer = rememberTextMeasurer()
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val titleStyle = EInkTheme.typography.appRow
+    val subtitleStyle = EInkTheme.typography.value
+    val gap = EInkTheme.spacing.M
+    val verticalPadding = EInkTheme.spacing.S
+    val minHeight = EInkTheme.sizes.MinTouchTarget
+    // Measuring is costly, so it reruns only when a task, the width or a style it reads changes. The
+    // title/subtitle lambdas are keyed through the strings they give, not by identity.
+    val titles = tasks.map(title)
+    val subtitles = tasks.map(subtitle)
+    val heights = remember(
+        tasks, titles, subtitles, area.width, measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
+    ) {
+        tasks.indices.map {
+            taskRowHeightPx(
+                measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
+                titles[it], subtitles[it], area.width,
+            )
+        }
+    }
+    val pages = taskPages(heights, area.height)
+    val current = Paging.clampPage(page, pages.size)
+    PagedScreen(pages.size, current, onPageChange, modifier) { shown ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .padding(end = EInkTheme.spacing.M)
+                .onSizeChanged { area = it },
+        ) {
+            if (tasks.isEmpty()) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) { empty() }
+            } else {
+                Column {
+                    pages.getOrNull(shown).orEmpty().forEach { row(tasks[it]) }
+                }
+            }
+        }
+    }
+}

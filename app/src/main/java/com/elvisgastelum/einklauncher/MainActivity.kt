@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             apps = apps,
                             favorites = favorites,
                             repository = repository,
+                            tasksRepository = container.tasksRepository,
                             // A failed launch leaves the launcher as it is; launch never throws.
                             onLaunch = { launcher.launch(this@MainActivity, it) },
                             onRefreshEvent = { refresh.onScreenChange(it) },

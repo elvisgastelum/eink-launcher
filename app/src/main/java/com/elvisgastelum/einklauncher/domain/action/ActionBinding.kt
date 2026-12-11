@@ -7,7 +7,7 @@ package com.elvisgastelum.einklauncher.domain.action
 enum class ActionBinding(val storageId: String, val default: LauncherAction) {
     DOUBLE_TAP("double_tap", LauncherAction.RefreshScreen),
     SWIPE_RIGHT_TO_LEFT("swipe_right_to_left", LauncherAction.AppList),
-    SWIPE_LEFT_TO_RIGHT("swipe_left_to_right", LauncherAction.Search),
+    SWIPE_LEFT_TO_RIGHT("swipe_left_to_right", LauncherAction.Tasks),
     HOME_BUTTON("home_button", LauncherAction.AppList);
 
     /** Decodes a persisted action id, falling back to [default]. */

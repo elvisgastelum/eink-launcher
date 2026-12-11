@@ -21,6 +21,22 @@ class LauncherNavigatorTest {
     }
 
     @Test
+    fun openTasksPutsTasksOnTopAndBackReturnsHome() {
+        navigator.openTasks()
+        assertEquals(Destination.TASKS, navigator.destination.value)
+        assertTrue(navigator.back())
+        assertEquals(Destination.HOME, navigator.destination.value)
+    }
+
+    @Test
+    fun savedTasksStackRestoresWithTasksOnTop() {
+        val restored = LauncherNavigator(SavedStateHandle(mapOf("back_stack" to "HOME,TASKS")))
+        assertEquals(Destination.TASKS, restored.destination.value)
+        assertTrue(restored.back())
+        assertEquals(Destination.HOME, restored.destination.value)
+    }
+
+    @Test
     fun backFromSettingsReturnsToListWhenOpenedFromList() {
         navigator.openList()
         navigator.openSettings()

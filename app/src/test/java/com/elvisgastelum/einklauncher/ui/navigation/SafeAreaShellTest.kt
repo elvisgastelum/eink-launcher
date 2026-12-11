@@ -32,6 +32,8 @@ import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
+import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,7 @@ class SafeAreaShellTest {
 
     private val job = Job()
     private lateinit var repository: SettingsRepository
+    private lateinit var tasksRepository: TasksRepository
     private lateinit var navigator: LauncherNavigator
     private var composeView: View? = null
 
@@ -71,6 +74,7 @@ class SafeAreaShellTest {
         repository = SettingsRepository(
             SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
         )
+        tasksRepository = testTasksRepository(job, tmp.root)
         navigator = LauncherNavigator(SavedStateHandle())
     }
 
@@ -94,6 +98,7 @@ class SafeAreaShellTest {
                     apps = apps,
                     favorites = favorites,
                     repository = repository,
+                    tasksRepository = tasksRepository,
                     onLaunch = {},
                     onRefreshEvent = {},
                     onFlash = {},

@@ -262,6 +262,40 @@ class TasksRepositoryTest {
     }
 
     @Test
+    fun lastTabIsAllOnAnEmptyStore() = test {
+        assertEquals(TaskFilter.ALL, open(newFile()).repo.lastTab.first())
+    }
+
+    @Test
+    fun lastTabSurvivesRestart() = test {
+        val file = newFile()
+        val first = open(file)
+        first.repo.setLastTab(TaskFilter.TODAY)
+        assertEquals(TaskFilter.TODAY, first.repo.lastTab.first())
+        first.job.cancelAndJoin()
+        assertEquals(TaskFilter.TODAY, open(file).repo.lastTab.first())
+    }
+
+    @Test
+    fun unknownStoredLastTabReadsAll() = test {
+        val handle = open(newFile())
+        handle.store.edit { it[stringPreferencesKey("last_tab")] = "weekly" }
+        assertEquals(TaskFilter.ALL, handle.repo.lastTab.first())
+    }
+
+    @Test
+    fun setLastTabLeavesTasksAndAutoClearUnchanged() = test {
+        val repo = open(newFile()).repo
+        repo.add("a")
+        repo.setAutoClearDelay(AutoClearDelay.TWO_DAYS)
+        val tasks = repo.tasks.first()
+        val autoClear = repo.autoClear.first()
+        repo.setLastTab(TaskFilter.TODAY)
+        assertEquals(tasks, repo.tasks.first())
+        assertEquals(autoClear, repo.autoClear.first())
+    }
+
+    @Test
     fun runAutoClearDeletesExpiredDoneTasks() = test {
         val file = newFile()
         val first = open(file)

@@ -22,7 +22,7 @@ class ActionLabelsTest {
     fun actionsHaveTheirPickerNames() {
         assertEquals(
             listOf(
-                "Refresh screen", "App list", "Search", "Settings", "Recent apps",
+                "Refresh screen", "App list", "Search", "Settings", "Tasks", "Recent apps",
                 "Open notifications panel", "Lock screen", "Nothing",
             ),
             LauncherAction.SIMPLE.map { it.displayName(apps) },
@@ -53,9 +53,16 @@ class ActionLabelsTest {
     }
 
     @Test
+    fun tasksIsNamedAndNeedsNoService() {
+        assertEquals("Tasks", LauncherAction.Tasks.displayName(apps))
+        assertNull(LauncherAction.Tasks.requiredService)
+    }
+
+    @Test
     fun pickerOrderHasOpenAppSecond() {
-        assertEquals(9, PICKER_ACTIONS.size)
+        assertEquals(10, PICKER_ACTIONS.size)
         assertNull(PICKER_ACTIONS[1])
+        assertEquals(LauncherAction.Tasks, PICKER_ACTIONS[PICKER_ACTIONS.indexOf(LauncherAction.Settings) + 1])
         assertEquals(LauncherAction.SIMPLE, PICKER_ACTIONS.filterNotNull())
     }
 }

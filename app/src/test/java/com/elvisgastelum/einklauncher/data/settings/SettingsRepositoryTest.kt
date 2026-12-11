@@ -513,7 +513,7 @@ class SettingsRepositoryTest {
         assertEquals(true, s.showNotificationBadges)
         assertEquals(LauncherAction.RefreshScreen, s.action(ActionBinding.DOUBLE_TAP))
         assertEquals(LauncherAction.AppList, s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
-        assertEquals(LauncherAction.Search, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
+        assertEquals(LauncherAction.Tasks, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
         assertEquals(LauncherAction.AppList, s.action(ActionBinding.HOME_BUTTON))
     }
 

@@ -58,8 +58,9 @@ class HiddenAppsTest {
     @After
     fun tearDown() = host.stop()
 
-    private fun showHidden(vararg hidden: String, favorites: List<String> = emptyList()) {
+    private fun showHidden(vararg hidden: String, favorites: List<String> = emptyList(), searchSwipe: Boolean = false) {
         host.show {
+            if (searchSwipe) setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search)
             favorites.forEach { addFavorite(key(it)) }
             hidden.forEach { setHidden(key(it), true) }
         }
@@ -200,7 +201,7 @@ class HiddenAppsTest {
 
     @Test
     fun leftToRightSwipeOpensTheListWithSearch() {
-        showHidden("a")
+        showHidden("a", searchSwipe = true)
         host.swipeRightOn(HIDDEN_APPS_SCREEN_TAG)
         host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
         host.awaitUi {

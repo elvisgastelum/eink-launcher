@@ -1,0 +1,129 @@
+package com.elvisgastelum.einklauncher.ui.tasks
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+/** Test tag of the [TaskRow] node. */
+internal const val TASK_ROW_TAG = "taskRow"
+
+/**
+ * One task: a [TaskCheckbox] centred on the text block, the [title] (wrapping, never ellipsized) and an
+ * optional [subtitle] line under it. [grey] turns the text grey (Low tasks, done rows) and [struck] strikes
+ * the title through (done rows). The whole row toggles through [onToggle]; [onLongPress] is the hook for the
+ * task menus (MVP-84 open tasks, MVP-85 completed tasks). Keep it always null or always set for one row
+ * (see noMotionClickable). Its height is [taskRowHeightPx], which the paging uses.
+ */
+@Composable
+internal fun TaskRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    grey: Boolean = false,
+    struck: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
+) {
+    val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .noMotionClickable(role = Role.Checkbox, onLongClick = onLongPress, onClick = onToggle)
+            .semantics(mergeDescendants = true) { toggleableState = ToggleableState(checked) }
+            .testTag(TASK_ROW_TAG)
+            .padding(vertical = EInkTheme.spacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TaskCheckbox(checked)
+        Spacer(Modifier.width(EInkTheme.spacing.M))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = EInkTheme.typography.appRow,
+                color = color,
+                textDecoration = if (struck) TextDecoration.LineThrough else null,
+            )
+            if (subtitle != null) {
+                Text(text = subtitle, style = EInkTheme.typography.value, color = color)
+            }
+        }
+    }
+}
+
+/**
+ * Pixel height [TaskRow] lays out for [title] and [subtitle] in a row [widthPx] wide: the wrapped text
+ * (next to the checkbox and the gap) plus the vertical padding, at least the touch target.
+ */
+@Composable
+internal fun taskRowHeightPx(measurer: TextMeasurer, title: String, subtitle: String?, widthPx: Int): Int =
+    taskRowHeightPx(
+        measurer = measurer,
+        density = LocalDensity.current,
+        titleStyle = EInkTheme.typography.appRow,
+        subtitleStyle = EInkTheme.typography.value,
+        gap = EInkTheme.spacing.M,
+        verticalPadding = EInkTheme.spacing.S,
+        minHeight = EInkTheme.sizes.MinTouchTarget,
+        title = title,
+        subtitle = subtitle,
+        widthPx = widthPx,
+    )
+
+/** The measuring behind [taskRowHeightPx], with every theme input passed in so callers can remember it. */
+internal fun taskRowHeightPx(
+    measurer: TextMeasurer,
+    density: Density,
+    titleStyle: TextStyle,
+    subtitleStyle: TextStyle,
+    gap: Dp,
+    verticalPadding: Dp,
+    minHeight: Dp,
+    title: String,
+    subtitle: String?,
+    widthPx: Int,
+): Int = with(density) {
+    val textWidth = (widthPx - TASK_CHECKBOX_SIZE.roundToPx() - gap.roundToPx()).coerceAtLeast(0)
+    val constraints = Constraints(maxWidth = textWidth)
+    val titleHeight = measurer.measure(
+        text = title,
+        style = titleStyle,
+        constraints = constraints,
+        density = density,
+    ).size.height
+    val subtitleHeight = if (subtitle == null) {
+        0
+    } else {
+        measurer.measure(
+            text = subtitle,
+            style = subtitleStyle,
+            constraints = constraints,
+            density = density,
+        ).size.height
+    }
+    val content = maxOf(TASK_CHECKBOX_SIZE.roundToPx(), titleHeight + subtitleHeight)
+    maxOf(minHeight.roundToPx(), content + 2 * verticalPadding.roundToPx())
+}

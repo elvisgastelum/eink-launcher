@@ -102,10 +102,10 @@ class ActionPickersFitTest {
         val failures = mutableListOf<String>()
         val (seen, pages) = walk(failures)
         listOf(
-            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Recent apps",
+            "Refresh screen (current)", "Open app", "App list", "Search", "Settings", "Tasks", "Recent apps",
             "Open notifications panel", "Lock screen", "Nothing",
         ).filterNot { it in seen }.forEach { failures += "MISSING \"$it\" @$size" }
-        if (size == TextSize.XL) assertTrue("XL should page the nine actions, saw $pages page(s)", pages > 1)
+        if (size == TextSize.XL) assertTrue("XL should page the ten actions, saw $pages page(s)", pages > 1)
         assertTrue(failures.joinToString("\n", prefix = "Action picker problems @$size:\n"), failures.isEmpty())
     }
 
