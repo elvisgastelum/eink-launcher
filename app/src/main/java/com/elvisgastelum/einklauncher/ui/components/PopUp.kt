@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
-/** Test tag of a pop-up's bordered box. */
+/** Test tag of a pop-up: the bordered box of a framed pop-up, or the whole screen a [PopUpSheet] covers. */
 const val POP_UP_TAG = "pop_up"
 
 /** Test tag of the veil behind a pop-up, which covers the whole screen. */
@@ -180,8 +180,8 @@ fun PopUpFrame(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @C
 
 /**
  * The sheet a pop-up can be instead of a centred box (screen C): the app menu's [Overlay] (a black rule above a panel
- * at the bottom holding [content]) over the screen dimmed as behind [PopUpFrame]. A tap on the dimmed screen or Back
- * calls [onDismiss]. Nothing animates.
+ * at the bottom holding [content]) over the screen dimmed as behind [PopUpFrame], whose veil is likewise hidden from
+ * accessibility. A tap on the dimmed screen or Back calls [onDismiss]. Nothing animates.
  */
 @Composable
 fun PopUpSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -189,7 +189,6 @@ fun PopUpSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @C
         visible = true,
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(POP_UP_TAG),
-        dismissLabel = "Cancel",
         dimmed = true,
         content = content,
     )

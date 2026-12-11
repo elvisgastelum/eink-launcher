@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import com.elvisgastelum.einklauncher.ui.nomotion.imeFinalAndNavigationBarsPadding
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -25,8 +27,10 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * the screen content beneath the overlay from accessibility (for example with
  * `Modifier.clearAndSetSemantics {}` on it) while the overlay is visible.
  *
- * The scrim is the solid background colour, hiding the screen beneath; with [dimmed] it is the background colour at
- * the pop-up veil's 55 %, so the screen beneath shows through faded (as screen C shows).
+ * The scrim is the solid background colour, hiding the screen beneath; with [dimmed] it is the pop-up veil instead:
+ * the background colour at 55 %, so the screen beneath shows through faded (as screen C shows), hidden from
+ * accessibility as behind a pop-up frame (Back and the caller's Cancel are the accessible ways out; [dismissLabel] is
+ * then unused) and tagged [POP_UP_VEIL_TAG]. A tap on it still calls [onDismissRequest].
  */
 @Composable
 fun Overlay(
@@ -44,6 +48,7 @@ fun Overlay(
         Box(
             Modifier
                 .fillMaxSize()
+                .then(if (dimmed) Modifier.clearAndSetSemantics { testTag = POP_UP_VEIL_TAG } else Modifier)
                 .background(if (dimmed) colors.background.copy(alpha = VEIL_ALPHA) else colors.background)
                 .noMotionClickable(onClickLabel = dismissLabel, onClick = onDismissRequest),
         )

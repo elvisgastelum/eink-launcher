@@ -52,8 +52,23 @@ class OverlayTest {
     }
 
     @Test
-    fun aDimmedVeilLetsTheScreenBeneathShowThroughFaded() {
-        val pixel = veilPixel(dimmed = true)
+    fun aDimmedVeilLetsTheScreenBeneathShowThroughFaded() = assertFaded(veilPixel(dimmed = true))
+
+    @Test
+    fun aSheetPopUpDimsTheScreenBeneath() {
+        val state = PopUpState()
+        compose.setContent {
+            EInkTheme {
+                background = EInkTheme.colors.background
+                PopUpHost(state = state) { Box(Modifier.fillMaxSize().background(Color.Black)) }
+            }
+        }
+        compose.runOnIdle { state.showSheet { Text("Panel") } }
+        compose.waitForIdle()
+        assertFaded(compose.onRoot().captureToImage().toPixelMap()[4, 4])
+    }
+
+    private fun assertFaded(pixel: Color) {
         assertTrue("the dimmed veil should not hide the screen: $pixel", pixel != background)
         assertTrue("the dimmed veil should fade the screen: $pixel", pixel.red in 0.3f..0.8f)
     }

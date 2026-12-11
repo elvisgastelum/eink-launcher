@@ -26,7 +26,10 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  *
  * By default a [value] the caller sets (rather than one typed) keeps the cursor where it was, as a plain
  * [BasicTextField] does. With [cursorAtEndWhenSet] the cursor goes to the end of such a value instead, so text put
- * back in the field for editing (the task Edit) continues where it ends; typing and moving the cursor work as usual.
+ * back in the field for editing (the task Edit) continues where it ends; typing and moving the cursor work as usual
+ * when [onValueChange] accepts each edit as typed. An edit the caller rejects or changes counts as a value it set: the
+ * cursor goes to the end and any text being composed by the keyboard ends. Setting the text the field already shows
+ * leaves the cursor where it is.
  */
 @Composable
 fun NoMotionTextField(
