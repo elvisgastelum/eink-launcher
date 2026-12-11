@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.elvisgastelum.einklauncher.EinkLauncherApplication
+import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanSharingController
 import com.elvisgastelum.einklauncher.lan.LanStopReason
@@ -29,11 +30,15 @@ import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.LocalLauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * What LAN sharing uses from the app and from Android. The app's own comes from [AppContainer]
  * (com.elvisgastelum.einklauncher.AppContainer); tests provide fakes through [LocalLanSharing].
- * [now] is a monotonic clock in milliseconds.
+ * [now] is a monotonic clock in milliseconds; [lanName] is the stored name sharing announces as `<name>.local`.
  */
 class LanSharingDeps(
     val controller: LanSharingController,
@@ -41,6 +46,7 @@ class LanSharingDeps(
     val openAllFilesAccess: () -> Boolean,
     val openWifiSettings: () -> Boolean,
     val now: () -> Long = SystemClock::uptimeMillis,
+    val lanName: Flow<String> = flowOf(LanName.DEFAULT),
 )
 
 /** Overrides [LanSharingDeps] for everything below; null (the default) uses the app's. */
@@ -61,6 +67,7 @@ private fun appLanSharingDeps(context: Context): LanSharingDeps {
         hasAllFilesAccess = ::hasAllFilesAccess,
         openAllFilesAccess = { openAllFilesAccess(context) },
         openWifiSettings = { openWifiSettings(context) },
+        lanName = container.settingsRepository.settings.map { it.lanName }.distinctUntilChanged(),
     )
 }
 
@@ -123,7 +130,9 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val server by controller.serverState.collectAsState()
     val reason by controller.stopReason.collectAsState()
     val busy by controller.busy.collectAsState()
-    val state = lanScreenState(hasAccess, wifi, server, reason, busy)
+    // Null until read, so a renamed phone never shows the default name for a moment.
+    val lanName by remember(deps) { deps.lanName }.collectAsState(initial = null)
+    val state = lanScreenState(hasAccess, wifi, server, reason, busy, lanName?.let { it + LanName.SUFFIX })
     val sharing = server is LanServerState.Running
 
     // Access turned off while sharing (possible only if Android keeps the launcher running): stop at once.

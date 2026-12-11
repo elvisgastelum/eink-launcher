@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
+import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.lan.LanServerControl
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanSharingController
@@ -74,6 +75,9 @@ internal class FakeLanSharing(
     var wifiPagesOpened = 0
         private set
 
+    /** The stored LAN name the Ready screen shows. */
+    val lanName = MutableStateFlow(LanName.DEFAULT)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     val controller = LanSharingController(server, this.wifi, Executor(Runnable::run), scope)
 
@@ -89,6 +93,7 @@ internal class FakeLanSharing(
             wifiPageAvailable
         },
         now = { clock },
+        lanName = lanName,
     )
 
     /** Moves [clock] past the main button's double-tap window. */

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.swipe
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.lan.LanFailure
+import com.elvisgastelum.einklauncher.lan.LanNameStatus
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanStopReason
 import com.elvisgastelum.einklauncher.lan.WifiState
@@ -203,6 +204,34 @@ class LanSharingRouteTest {
         assertEquals(1, fake.server.starts)
         assertTrue(fake.server.isRunning)
         assertTrue(keepScreenOn)
+    }
+
+    @Test
+    fun readyScreenShowsTheNameSharingWillAnnounce() {
+        fake.lanName.value = "my-phone"
+        show()
+        assertShown("NAME", "my-phone.local")
+    }
+
+    @Test
+    fun anAnnouncedNameIsShownWithTheIpAddressUnderIt() {
+        fake.server.nextStart = {
+            FakeLanServer.running().copy(localHost = "hibreak.local", nameStatus = LanNameStatus.Announced)
+        }
+        startSharing()
+        assertEquals(listOf("http://hibreak.local:8080"), textUnder(LAN_ADDRESS_TAG))
+        assertShown("or http://192.168.1.5:8080")
+    }
+
+    @Test
+    fun aNameAnotherDeviceUsesLeavesTheIpAddressAndSaysWhy() {
+        fake.server.nextStart = {
+            FakeLanServer.running().copy(localHost = "hibreak.local", nameStatus = LanNameStatus.InUse)
+        }
+        startSharing()
+        assertEquals(listOf("http://192.168.1.5:8080"), textUnder(LAN_ADDRESS_TAG))
+        assertShown("Another device on this Wi-Fi already uses hibreak.local. You can change the name in Settings.")
+        assertNotShown("or http://192.168.1.5:8080")
     }
 
     @Test
