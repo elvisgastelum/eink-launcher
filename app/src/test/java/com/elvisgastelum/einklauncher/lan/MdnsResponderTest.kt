@@ -6,6 +6,7 @@ import com.elvisgastelum.einklauncher.lan.MdnsMessages.TYPE_ANY
 import com.elvisgastelum.einklauncher.lan.MdnsMessages.TYPE_NSEC
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.SocketException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,10 +29,10 @@ class MdnsResponderTest {
     private fun query(type: Int, name: String = "hibreak.local", unicast: Boolean = false) =
         MdnsPacket().question(name, type, unicast = unicast).build()
 
-    /** Runs [MdnsResponder.serve] until the clock reaches [until], then closes it. */
-    private fun serveUntil(until: Long) {
+    /** Runs [MdnsResponder.serve] until the clock reaches [until], then closes it; returns why serving ended. */
+    private fun serveUntil(until: Long): ServeEnd {
         transport.onReceive = { now -> if (now >= until) responder.close() }
-        responder.serve()
+        return responder.serve()
     }
 
     private fun answersIn(message: ByteArray) = MdnsMessages.parse(message)!!.answers.map { it.type }
@@ -40,7 +41,7 @@ class MdnsResponderTest {
     fun probingSendsThreeProbesAQuarterSecondApartAndPassesWhenNobodyAnswers() {
         val start = clock.now
 
-        assertTrue(responder.probe())
+        assertEquals(ProbeResult.Free, responder.probe())
 
         assertEquals(3, transport.multicast.size)
         transport.multicast.forEach { assertArrayEquals(MdnsMessages.probe(host), it) }
@@ -52,7 +53,7 @@ class MdnsResponderTest {
         val other = MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer("HIBREAK.local", TYPE_A, byteArrayOf(192.toByte(), 168.toByte(), 1, 9)).build()
         transport.arrive(clock.now + 100, other, mac)
 
-        assertFalse(responder.probe())
+        assertEquals(ProbeResult.Taken, responder.probe())
     }
 
     @Test
@@ -61,7 +62,7 @@ class MdnsResponderTest {
             .authority("hibreak.local", TYPE_A, byteArrayOf(192.toByte(), 168.toByte(), 1, 9)).build()
         transport.arrive(clock.now + 300, otherProbe, mac)
 
-        assertFalse(responder.probe())
+        assertEquals(ProbeResult.Taken, responder.probe())
     }
 
     @Test
@@ -75,7 +76,7 @@ class MdnsResponderTest {
         transport.arrive(clock.now + 40, MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer("hibreak.local", TYPE_A, phone.address).build(), mac)
         transport.arrive(clock.now + 50, byteArrayOf(1, 2, 3), mac)
 
-        assertTrue(responder.probe())
+        assertEquals(ProbeResult.Free, responder.probe())
     }
 
     @Test
@@ -119,10 +120,10 @@ class MdnsResponderTest {
         transport.arrive(at + 3, query(16 /* TXT */), mac)
         transport.arrive(at + 4, query(TYPE_A), InetSocketAddress(ipv4("10.0.0.7"), 5353))
         transport.arrive(at + 5, query(TYPE_A), InetSocketAddress(phone, 5353))
-        transport.arrive(at + 6, MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer("hibreak.local", TYPE_A, byteArrayOf(1, 2, 3, 4)).build(), mac)
+        transport.arrive(at + 6, MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).question("hibreak.local", TYPE_A).build(), mac)
         transport.arrive(at + 7, ByteArray(40) { 0xC0.toByte() }, mac)
 
-        serveUntil(clock.now + 5_000)
+        assertEquals(ServeEnd.Closed, serveUntil(clock.now + 5_000))
 
         assertEquals(3, transport.multicast.size) // two announcements and the goodbye
         assertTrue(transport.unicast.isEmpty())
@@ -233,19 +234,19 @@ class MdnsResponderTest {
         val until = clock.now + 2_000
         transport.onReceive = { now -> if (now >= until) responder.close() }
 
-        responder.serve()
+        assertEquals(ServeEnd.Closed, responder.serve())
         responder.close()
 
         assertTrue(transport.closed)
         assertEquals(1, transport.multicast.count { it.contentEquals(MdnsMessages.goodbye(host)) })
         assertArrayEquals(MdnsMessages.goodbye(host), transport.multicast.last())
-        assertFalse(responder.probe())
+        assertEquals(ProbeResult.Failed, responder.probe())
     }
 
     @Test
     fun closingAfterAFailedProbeSaysNoGoodbyeForANameThePhoneNeverClaimed() {
         transport.arrive(clock.now + 100, MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer("hibreak.local", TYPE_A, byteArrayOf(1, 2, 3, 4)).build(), mac)
-        assertFalse(responder.probe())
+        assertEquals(ProbeResult.Taken, responder.probe())
 
         responder.close()
 
@@ -257,9 +258,68 @@ class MdnsResponderTest {
     fun aFailingSendEndsServingWithoutThrowing() {
         transport.failSends = true
 
-        responder.serve()
+        assertEquals(ServeEnd.Failed, responder.serve())
         responder.close()
 
         assertTrue(transport.closed)
+    }
+
+    @Test
+    fun aProbeThatCannotBeSentIsAFailureNotAClaimOnTheName() {
+        transport.failSends = true
+
+        assertEquals(ProbeResult.Failed, responder.probe())
+    }
+
+    @Test
+    fun aSocketThatFailsWhileProbingIsAFailure() {
+        transport.onReceive = { throw SocketException("Network is down") }
+
+        assertEquals(ProbeResult.Failed, responder.probe())
+    }
+
+    @Test
+    fun aSocketThatFailsWhileServingEndsItAsAFailure() {
+        val until = clock.now + 3_000
+        transport.onReceive = { now -> if (now >= until) throw SocketException("Network is down") }
+
+        assertEquals(ServeEnd.Failed, responder.serve())
+        assertEquals(2, transport.multicast.size)
+    }
+
+    @Test
+    fun anotherDeviceAnsweringForTheNameWhileServingEndsItAsTaken() {
+        val claim = MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS)
+            .answer("HIBREAK.local", TYPE_A, byteArrayOf(192.toByte(), 168.toByte(), 1, 9)).build()
+        transport.arrive(clock.now + 3_000, claim, mac)
+
+        assertEquals(ServeEnd.Taken, serveUntil(clock.now + 10_000))
+        assertTrue(transport.multicast.all { it.contentEquals(MdnsMessages.response(host)) })
+    }
+
+    @Test
+    fun anotherDeviceOfferingAnIpv6AddressForTheNameWhileServingEndsItAsTaken() {
+        val ipv6 = InetAddress.getByName("fe80::9").address
+        transport.arrive(clock.now + 3_000, MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer("hibreak.local", TYPE_AAAA, ipv6).build(), mac)
+
+        assertEquals(ServeEnd.Taken, serveUntil(clock.now + 10_000))
+    }
+
+    @Test
+    fun ourOwnAnswersAGoodbyeOtherNamesAndDevicesOffTheWifiAreNoClaimWhileServing() {
+        val ours = MdnsMessages.response(host, answerA = true, answerNsec = true)
+        val elsewhere = byteArrayOf(192.toByte(), 168.toByte(), 1, 9)
+        fun claim(name: String, ttl: Long = 120) =
+            MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS).answer(name, TYPE_A, elsewhere, ttl).build()
+        // Our own answer looped back from the phone, and the same answer repeated by another device on the Wi-Fi.
+        transport.arrive(clock.now + 2_500, ours, InetSocketAddress(phone, 5353))
+        transport.arrive(clock.now + 2_600, ours, mac)
+        // Another device saying goodbye to the name, claiming another name, or claiming it from off the Wi-Fi.
+        transport.arrive(clock.now + 2_700, claim("hibreak.local", ttl = 0), mac)
+        transport.arrive(clock.now + 2_800, claim("other.local"), mac)
+        transport.arrive(clock.now + 2_900, claim("hibreak.local"), InetSocketAddress(ipv4("10.0.0.7"), 5353))
+
+        assertEquals(ServeEnd.Closed, serveUntil(clock.now + 5_000))
+        assertArrayEquals(MdnsMessages.goodbye(host), transport.multicast.last())
     }
 }

@@ -37,12 +37,13 @@ class LanNameAnnouncementTest {
     private class FakeAnnouncer(var status: LanNameStatus = LanNameStatus.Announced) : LanNameAnnouncer {
         val names = mutableListOf<String>()
         val bindings = mutableListOf<WifiBinding>()
+        val announcements = mutableListOf<LanAnnouncement>()
         val closes = AtomicInteger()
 
         override fun announce(name: String, binding: WifiBinding): LanAnnouncement {
             names += name
             bindings += binding
-            return LanAnnouncement(status) { closes.incrementAndGet() }
+            return LanAnnouncement(status) { closes.incrementAndGet() }.also { announcements += it }
         }
     }
 
@@ -221,6 +222,62 @@ class LanNameAnnouncementTest {
         assertAccepted(port, "new-name.local:$port")
         assertRefused(port, "old-name.local:$port")
         assertEquals(1, announcer.closes.get())
+    }
+
+    @Test
+    fun aNameLostWhileSharingLeavesOnlyTheAddressAndIsRefusedFromThen() {
+        listOf(LanNameStatus.Unavailable, LanNameStatus.InUse).forEach { status ->
+            val announcer = FakeAnnouncer()
+            val server = server(announcer)
+            val started = server.running()
+            val port = started.port
+            assertAccepted(port, "hibreak.local:$port")
+
+            announcer.announcements.single().lost(status)
+
+            val running = server.state.value as LanServerState.Running
+            assertEquals(started.copy(nameStatus = status), running)
+            assertNull(running.localAddress)
+            assertEquals("http://127.0.0.1:$port", running.address)
+            assertRefused(port, "hibreak.local:$port")
+            assertAccepted(port, "127.0.0.1:$port")
+            server.stop()
+            assertEquals(1, announcer.closes.get())
+        }
+    }
+
+    @Test
+    fun aNameLostBeforeStartFinishedIsShownAndRefusedToo() {
+        val announcer = LanNameAnnouncer { _, _ ->
+            LanAnnouncement(LanNameStatus.Announced).also { it.lost(LanNameStatus.Unavailable) }
+        }
+        val server = server(announcer)
+
+        val running = server.running()
+
+        assertEquals(LanNameStatus.Unavailable, running.nameStatus)
+        assertEquals(running, server.state.value)
+        assertNull(running.localAddress)
+        assertRefused(running.port, "hibreak.local:${running.port}")
+        assertAccepted(running.port, "127.0.0.1:${running.port}")
+    }
+
+    @Test
+    fun aLossFromAnEarlierStartChangesNothing() {
+        val announcer = FakeAnnouncer()
+        val port = freePort()
+        val server = server(announcer, ports = listOf(port))
+        server.start()
+        server.stop()
+        announcer.announcements.first().lost(LanNameStatus.InUse)
+        assertEquals(LanServerState.Stopped(), server.state.value)
+
+        val running = server.running()
+        announcer.announcements.first().lost(LanNameStatus.InUse)
+
+        assertEquals(running, server.state.value)
+        assertEquals(LanNameStatus.Announced, running.nameStatus)
+        assertAccepted(port, "hibreak.local:$port")
     }
 
     private fun waitUntil(condition: () -> Boolean) {
