@@ -1,6 +1,12 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -9,16 +15,25 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
+import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.components.HeavyLine
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.components.underlineRowsBelow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import com.elvisgastelum.einklauncher.ui.theme.einkTypography
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +49,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -74,12 +90,15 @@ class LanNameEditorTest {
     private fun render(name: String = "hibreak") {
         compose.setContent {
             EInkTheme {
-                PopUpHost {
-                    LanNameEditor(
-                        repository = repository,
-                        settings = LauncherSettings(lanName = name),
-                        onBack = { backs++ },
-                    )
+                // The screen paints its own background; the test paints it too so the pixels under the field are the background.
+                Box(Modifier.fillMaxSize().background(EInkTheme.colors.background)) {
+                    PopUpHost {
+                        LanNameEditor(
+                            repository = repository,
+                            settings = LauncherSettings(lanName = name),
+                            onBack = { backs++ },
+                        )
+                    }
                 }
             }
         }
@@ -124,8 +143,22 @@ class LanNameEditorTest {
         render()
         save().assertIsEnabled()
         hint().assertTextEquals("Letters, numbers and hyphens.")
-        compose.onNodeWithTag(LAN_NAME_RULE_TAG, useUnmergedTree = true).assertExists()
         assertTrue(compose.onAllNodes(hasText(".local")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theNameFieldHasAHeavyUnderlineAndDotLocalInTheFieldStyle() {
+        render()
+        val heavyPx = with(compose.density) { HeavyLine.roundToPx() }
+        assertEquals(heavyPx, field().underlineRowsBelow(compose.onRoot(), Color.White))
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(".local", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val style = results.first().layoutInput.style
+        val field = einkTypography(LauncherTypeface.DEFAULT, TextSize.DEFAULT).field
+        assertEquals(FontWeight.Bold, style.fontWeight)
+        assertEquals(field.fontSize, style.fontSize)
     }
 
     @Test

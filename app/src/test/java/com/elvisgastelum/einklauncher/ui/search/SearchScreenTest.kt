@@ -1,13 +1,19 @@
 package com.elvisgastelum.einklauncher.ui.search
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -26,6 +32,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_LETTER_INDEX_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
+import com.elvisgastelum.einklauncher.ui.components.HeavyLine
+import com.elvisgastelum.einklauncher.ui.components.underlineRowsBelow
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
@@ -36,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
@@ -316,17 +325,18 @@ class SearchScreenTest {
     }
 
     @Test
-    fun searchFieldHasAHeavyRuleUnderneath() {
-        show(numbered())
-        val density = compose.density.density
-        val tolerance = density
-        val field = compose.onNodeWithTag(SEARCH_FIELD_TAG).fetchSemanticsNode().boundsInRoot
-        val rule = compose.onNodeWithTag(SEARCH_FIELD_RULE_TAG).fetchSemanticsNode().boundsInRoot
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun searchFieldHasAHeavyUnderline() {
+        // The screen paints its background; the test paints it too so the pixels under the field are the background.
+        compose.setContent {
+            EInkTheme { Box(Modifier.fillMaxSize().background(EInkTheme.colors.background)) { list(numbered(), LauncherSettings()) } }
+        }
+        settle()
+        val heavyPx = with(compose.density) { HeavyLine.roundToPx() }
+        val field = compose.onNodeWithTag(SEARCH_FIELD_TAG)
+        assertEquals(heavyPx, field.underlineRowsBelow(compose.onRoot(), Color.White))
+        val fieldBottom = field.fetchSemanticsNode().boundsInRoot.bottom
         val row = compose.onNodeWithText("App 00").fetchSemanticsNode().boundsInRoot
-        assertEquals(2 * density, rule.height, 0.5f * density)
-        assertEquals(field.left, rule.left, tolerance)
-        assertEquals(field.right, rule.right, tolerance)
-        assertTrue("rule top ${rule.top} under field bottom ${field.bottom}", rule.top >= field.bottom - 0.5f * density)
-        assertTrue("row top ${row.top} under rule bottom ${rule.bottom}", row.top >= rule.bottom)
+        assertTrue("row top ${row.top} under field bottom ${fieldBottom} and its line", row.top >= fieldBottom + heavyPx)
     }
 }

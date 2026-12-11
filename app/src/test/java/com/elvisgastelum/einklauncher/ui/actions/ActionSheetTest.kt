@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -33,9 +35,11 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.HeavyLine
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import com.elvisgastelum.einklauncher.ui.components.underlineRowsBelow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +59,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 private class FakeSystemActions(var result: Boolean = true) : AppSystemActions {
@@ -458,5 +463,15 @@ class ActionSheetTest {
         click("Rename")
         val namedField = hasContentDescription("New name") and hasSetTextAction()
         assertTrue(compose.onAllNodes(namedField).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun renameFieldHasOneHeavyUnderline() {
+        show()
+        click("Rename")
+        val heavyPx = with(compose.density) { HeavyLine.roundToPx() }
+        val field = compose.onNodeWithContentDescription("New name")
+        assertEquals(heavyPx, field.underlineRowsBelow(compose.onRoot(), Color.White))
     }
 }

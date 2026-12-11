@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -15,14 +16,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
- * Text field with a static, non-blinking cursor.
+ * Text field with a static, non-blinking cursor, drawn as the design's field (screens.html `.field`): typed text in
+ * the bold field style, a grey placeholder in the same style (on one line in a single-line field), and a [HeavyLine]
+ * underline below the field's touch target, so the line never touches the text.
  *
  * By default a [value] the caller sets (rather than one typed) keeps the cursor where it was, as a plain
  * [BasicTextField] does. With [cursorAtEndWhenSet] the cursor goes to the end of such a value instead, so text put
@@ -43,14 +50,26 @@ fun NoMotionTextField(
     cursorAtEndWhenSet: Boolean = false,
 ) {
     val colors = EInkTheme.colors
-    val body = EInkTheme.typography.body
-    val fieldModifier = modifier.heightIn(min = EInkTheme.sizes.MinTouchTarget)
-    val textStyle = body.copy(color = colors.content)
+    val style = EInkTheme.typography.field
+    // The line spans the whole field at its bottom edge, like a caller's own 4 dp line drawn there (the Tasks field).
+    val fieldModifier = modifier
+        .drawBehind {
+            val line = HeavyLine.toPx()
+            drawRect(colors.content, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+        }
+        .padding(bottom = HeavyLine)
+        .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+    val textStyle = style.copy(color = colors.content)
     val cursorBrush = SolidColor(colors.content)
     val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { inner ->
         Box(contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty() && placeholder != null) {
-                BasicText(placeholder, style = body.copy(color = colors.secondaryContent))
+                BasicText(
+                    placeholder,
+                    style = style.copy(color = colors.divider),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                )
             }
             inner()
         }

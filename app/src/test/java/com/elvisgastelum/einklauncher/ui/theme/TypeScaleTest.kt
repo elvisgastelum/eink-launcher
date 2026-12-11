@@ -106,6 +106,7 @@ class TypeScaleTest {
             assertTrue("$size favorites > appRow", v("favorites") > v("appRow"))
             assertTrue("$size appRow > settingName", v("appRow") > v("settingName"))
             assertTrue("$size settingName > body", v("settingName") > v("body"))
+            assertEquals("$size field == settingName", v("settingName"), v("field"), 0f)
             assertEquals("$size body == value", v("body"), v("value"), 0f)
             assertEquals("$size body == action", v("body"), v("action"), 0f)
             assertTrue("$size action > label", v("action") > v("label"))
@@ -122,6 +123,8 @@ class TypeScaleTest {
             "favorites" to Spec(32f, 40f, FontWeight.Bold),
             "appRow" to Spec(28f, 36f, FontWeight.Bold),
             "settingName" to Spec(24f, 32f, FontWeight.Bold),
+            // screens.html `.field`: typed text and placeholder, 17 px bold, the setting-name size.
+            "field" to Spec(24f, 32f, FontWeight.Bold),
             "value" to Spec(20f, 24f, FontWeight.SemiBold),
             "body" to Spec(20f, 28f, FontWeight.SemiBold),
             "action" to Spec(20f, 24f, FontWeight.Bold),

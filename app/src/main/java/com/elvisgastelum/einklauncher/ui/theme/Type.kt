@@ -40,6 +40,8 @@ data class EInkTypography(
     val sectionHeader: TextStyle,
     /** The AM/PM marker beside a 12-hour clock: 36 Black at M, scaled with the clock. */
     val clockPeriod: TextStyle,
+    /** Typed text and placeholders in text fields: 24 Bold at M, the setting-name size (screens.html `.field`). */
+    val field: TextStyle,
 ) {
     /** Every role by name, for iteration in tests and previews. */
     fun styles(): Map<String, TextStyle> = mapOf(
@@ -54,6 +56,7 @@ data class EInkTypography(
         "value" to value,
         "sectionHeader" to sectionHeader,
         "clockPeriod" to clockPeriod,
+        "field" to field,
     )
 }
 
@@ -77,6 +80,7 @@ private val SettingName = Role(24, 32, FontWeight.Bold)
 private val Value = Role(20, 24, FontWeight.SemiBold)
 private val SectionHeader = Role(16, 20, FontWeight.Bold, letterSpacing = 0.16.em)
 private val ClockPeriod = Role(36, 44, FontWeight.Black)
+private val Field = Role(24, 32, FontWeight.Bold)
 
 /**
  * How [size] scales the M sizes: S, L and XL are 6/7, 8/7 and 10/7 of M, the steps the launcher already
@@ -124,5 +128,6 @@ fun einkTypography(typeface: LauncherTypeface, size: TextSize): EInkTypography {
         value = Value.style(family, text),
         sectionHeader = SectionHeader.style(family, text),
         clockPeriod = ClockPeriod.style(family, clock),
+        field = Field.style(family, text),
     )
 }
