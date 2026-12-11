@@ -170,11 +170,11 @@ class HomeScreenTest {
 
     /**
      * The home button sits in the bottom-right corner of the content below every row; the clock leaves the top right
-     * free. With a second page the page dots take a column at the right edge and the content ends before it.
+     * free. The page dots sit inside the right margin, so the corners line up with the screen edge margin whether or not they show.
      */
     private fun checkCorners(size: TextSize, root: DpRect, rows: List<DpRect>) {
         val margin = 16.dp
-        val contentRight = if (hasDots()) compose.onNodeWithTag("pageDots").getUnclippedBoundsInRoot().left else root.right
+        val contentRight = root.right
         val button = compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).getUnclippedBoundsInRoot()
         assertEquals("$size: button at the right margin", (contentRight - margin).value, button.right.value, 0.5f)
         assertEquals("$size: button at the bottom margin", (root.bottom - margin).value, button.bottom.value, 0.5f)

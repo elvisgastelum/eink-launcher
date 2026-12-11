@@ -2,21 +2,27 @@ package com.elvisgastelum.einklauncher.ui.paging
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
  * A screen of [pageCount] pages showing [content] for [currentPage] with [PageDots] at the right edge.
  * State is hoisted: [onPageChange] is called once per real change (never past either end). Page turns
  * go through the `launcherGestures` arbiter: swipe up is the next page, swipe down the previous one,
- * and swipe down on the first page calls [onSwipeDownOnFirstPage] when given. The dots add no insets of
- * their own: the app shell keeps every screen inside the safe area, so they sit at its right edge.
+ * and swipe down on the first page calls [onSwipeDownOnFirstPage] when given.
+ *
+ * The content always fills the whole screen, with one page or several. The dots are drawn over its
+ * right edge, in a strip as wide as the screen edge margin (`EInkTheme.spacing.M`): every caller pads
+ * its content by that margin at the end, so the dots sit inside the margin and never cover a row. Each
+ * dot keeps a 48 dp tall target. The dots add no insets of their own: the app shell keeps every
+ * screen inside the safe area, so they sit at its right edge.
  */
 @Composable
 fun PagedScreen(
@@ -29,7 +35,7 @@ fun PagedScreen(
     content: @Composable BoxScope.(page: Int) -> Unit,
 ) {
     val page = Paging.clampPage(currentPage, pageCount)
-    Row(
+    Box(
         modifier
             .fillMaxSize()
             .testTag("pagedScreen")
@@ -41,14 +47,15 @@ fun PagedScreen(
                 onLongPress = onLongPress,
             ),
     ) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { content(page) }
+        Box(Modifier.fillMaxSize()) { content(page) }
         if (pageCount > 1) {
-            Box(Modifier.testTag("pageDots")) {
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().testTag("pageDots")) {
                 PageDots(
                     page,
                     pageCount,
                     onPageSelected = onPageChange,
                     Modifier.fillMaxHeight(),
+                    targetWidth = EInkTheme.spacing.M,
                 )
             }
         }
