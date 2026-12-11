@@ -1,15 +1,16 @@
 # Approved redesign (December 2026)
 
-The owner approved these designs on 2026-12-10, after reviewing the launcher on the HiBreak S and going through four rounds of changes. They are the reference for three Kaneo epics:
+The owner approved screens 1–27c and A–G on 2026-12-10, after reviewing the launcher on the HiBreak S and going through four rounds of changes. They are the reference for four Kaneo epics:
 
 - **MVP-63**: Redesign every screen after the HiBreak review
 - **MVP-75**: Share the phone's storage over LAN from the launcher
 - **MVP-81**: Tasks list on the left-to-right swipe
+- **MVP-106**: LAN sharing hub with live Files and Tasks (screens 28–33a, added on 2026-12-11; waiting for the owner's approval)
 
 | File | What it is |
 | --- | --- |
 | `screens.html` | Every approved screen with its notes. Open it in a browser. It loads Inter from Google Fonts and falls back to the system font when offline. |
-| `png/` | One 2× PNG per screen: 600 × 1200 for the phone, 1400 × 880 for the browser. The names match the screen numbers below. |
+| `png/` | One 2× PNG per screen: 600 × 1200 for the phone, 1400 × 880 for the browser. The names match the screen numbers below. Each PNG is a 2× screenshot of one drawing in screens.html, without the preview zoom, corner radius or frame shadow. |
 
 The phone drawings show text size M on a 720 × 1440 screen. They are proportional sketches, so take sizes from the rules below, not by measuring the drawings.
 
@@ -55,7 +56,7 @@ The phone drawings show text size M on a 720 × 1440 screen. They are proportion
 
 ### Known deviation
 
-Android normally stops apps from listening on ports below 1024. If port 80 cannot be opened, the LAN page is served on 8080 and the phone shows the address with the port (for example `http://hibreak.local:8080`), even where screens 23 and 26 show it without one.
+Android stops apps from listening on ports below 1024, and the HiBreak S refuses port 80, so the LAN page is served on 8080. The owner chose to keep `http://hibreak.local:8080` (2026-12-11). Screens 23, 26 and 27 show the address without the port; screens 28 onward show it as the HiBreak does, with the port. When the address is too long for one line, the phone shrinks it to fit.
 
 ## Screens
 
@@ -130,7 +131,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | --- | --- | --- | --- |
 | 21 · Needs access (first time) | [png](png/21-needs-access-first-time.png) | MVP-79 | Shown until access is on. "Allow access" opens Android's All files access page for the launcher. |
 | 22 · Ready | [png](png/22-ready.png) | MVP-79 | Nothing listens on the network until you tap **Start sharing**. |
-| 23 · Sharing | [png](png/23-sharing.png) | MVP-79 | The screen is kept awake so transfers aren't interrupted. Back, Home, a sideways swipe or **Stop sharing** all stop it. A new PIN is made every time. |
+| 23 · Sharing | [png](png/23-sharing.png) | MVP-79 | The screen is kept awake so transfers aren't interrupted. Back, Home, a sideways swipe or **Stop sharing** all stop it. A new PIN is made every time. Replaced by 28 (MVP-108): sharing now keeps running after you leave the screen. |
 | 24 · No Wi-Fi | [png](png/24-no-wi-fi.png) | MVP-79 | If Wi-Fi drops while sharing, sharing stops and this screen shows. |
 | 25 · Name | [png](png/25-name.png) | MVP-80 | The default name is **hibreak**, and **Reset** restores it. An invalid name keeps Save off and explains why. |
 
@@ -143,3 +144,33 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | 27a · Several selected | [png](png/27a-several-selected.png) | MVP-78 | Ticking boxes replaces the toolbar with a black selection bar: **Download .zip**, **Move**, **Delete** and **Clear**. A box in the header selects everything in the folder. Delete asks once for the whole selection. |
 | 27b · Move to… | [png](png/27b-move-to.png) | MVP-77, MVP-78 | Only the address changed: it is now **?path=**. |
 | 27c · Delete confirmation | [png](png/27c-delete-confirmation.png) | MVP-77, MVP-78 | Every delete (one file, a folder or a selection) asks first and names what goes. A folder's message says how many files are inside. |
+
+### LAN hub on the phone (MVP-106)
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 28 · Sharing · keeps running | [png](png/28-sharing-keeps-running.png) | MVP-108 | Replaces 23. Back, Home and swipes leave the screen **without stopping** sharing, and the screen is no longer kept awake. Sharing stops on **Stop sharing** (here, on home or in the notification), after 30 minutes with no request and no computer with the page open, or when Wi-Fi drops (24). A notification shows while it runs; a new PIN is made every time it starts. |
+| 29 · Home · sharing on | [png](png/29-home-sharing-on.png) | MVP-109 | While sharing runs, a black bar sits above the footer on every home page. Tapping it opens LAN sharing (28) with the PIN; **Stop** stops sharing at once and the bar goes. The favorites give up the rows the bar needs, and the rest move to the next page, so nothing overlaps. The same bar shows in the Centered layout and while moving a favorite. |
+
+#### Notification while sharing (MVP-108)
+
+- Title: **LAN sharing is on**
+- Text: **Open http://hibreak.local:8080 on your computer.** (the address the phone serves, with the port when 80 is refused)
+- Expanded text adds: **It stops after 30 minutes with no computer connected.**
+- Action: **Stop sharing**. Tapping the notification opens LAN sharing (28).
+- It is silent, can't be swiped away while sharing runs, and never shows the PIN, so the PIN stays off the lock screen.
+
+### LAN hub in the computer's browser (MVP-106)
+
+| Screen | Image | Story | Notes |
+| --- | --- | --- | --- |
+| 30 · Hub | [png](png/30-hub.png) | MVP-110 | The PIN now opens this hub. **Files** opens the file page (27) unchanged and **Tasks** opens 31. The hub is the root, **hibreak.local:8080/**; Files moves to **/files?path=**, and old **/?path=** links still open the same folder. Files and Tasks pages start with a top line: **HiBreak** (back here) on the left and the live sign on the right. The PIN page (26) reads **HiBreak** instead of HiBreak storage. The Tasks line counts open tasks and, like home (E), today's tasks with the overdue ones. |
+| 31 · Tasks · All | [png](png/31-tasks-all.png) | MVP-111, MVP-113 | The same tasks, order and rules as the phone (A–A3): High first, then Medium, then Low in grey; overdue tasks keep their place. The tab is in the address (**?tab=today**, **?tab=week**), so a refresh stays on it; **/tasks** opens All. A task added on Today gets today's date, and on This week the week's last day. **Add** turns black once there is text, and Enter adds too. Ticking a box completes the task. **● Live** means changes from the phone show here at once, without reloading. With no open tasks a tab shows "Nothing to do." (D). |
+| 31a · Editing a task | [png](png/31a-editing-a-task.png) | MVP-111, MVP-113 | Clicking a task's text, or **Edit** in its menu (31b), turns the row into a field. Enter or **Save** keeps the change; Esc or **Cancel** drops it. A change from the phone never replaces the text you are typing. If the task is deleted on the phone first, Save says "This task is no longer on the phone." and the row goes. |
+| 31b · Task menu | [png](png/31b-task-menu.png) | MVP-111 | The same actions as the phone's task menu (C), without Move: order changes stay on the phone. **Set date** and **Priority** open 31c and 31d. **Delete** asks first (31e). |
+| 31c · Set date | [png](png/31c-set-date.png) | MVP-111 | One dialog holds the phone's Set date pop-up (C2) and month page (C3). A choice on the left saves at once. A day is picked first, and the main button names the date it will set. The current choice is underlined; today is underlined in the month and the picked day is filled. |
+| 31d · Priority | [png](png/31d-priority.png) | MVP-111 | Like the phone (C4): clicking a priority saves it and closes; the task moves to the end of its new group. New tasks are Medium. |
+| 31e · Delete confirmation | [png](png/31e-delete-confirmation.png) | MVP-111 | Every delete asks first, in the phone's words (C): the question, the task's text, a plain Cancel and **Delete** as the main button. Deleting a completed task (32) asks the same way. |
+| 32 · Completed | [png](png/32-completed.png) | MVP-111 | The same list as the phone (F, F2): **Restore** sends the task back with its date and priority, **Edit** works as in 31a, and **Delete** asks first. Unticking a box restores the task too. Auto clear and Clear list stay on the phone. **Tasks** in the trail goes back to the open list. |
+| 33 · Connection lost | [png](png/33-connection-lost.png) | MVP-113 | When the live connection drops (the computer's or the phone's Wi-Fi, or the phone out of reach), the page says so at once and tries again by itself. The list stays visible but can't be changed; typed text stays in its field. When the phone answers, the notice goes, the list updates and the sign reads **● Live** again. If the PIN session has ended, the page goes to the PIN (26). Files and the hub behave the same. |
+| 33a · Sharing stopped | [png](png/33a-sharing-stopped.png) | MVP-108, MVP-113 | Shown when the phone stops sharing (Stop, or 30 minutes idle) while this page is open. The page draws it itself from the live connection's last message, since the phone no longer answers. Everything saved before is on the phone. |
