@@ -19,7 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.elvisgastelum.einklauncher.R
-import com.elvisgastelum.einklauncher.ui.components.AppRow
+import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
@@ -97,7 +98,7 @@ fun PermissionExplanationScreen(
             val section = sections[current]
             Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
                 SettingsTopBar(title, stringResource(R.string.permission_back), onBack)
-                AppRow(label = openLabel, onClick = { unavailable = !openSettings(service) })
+                TextAction(text = openLabel, onClick = { unavailable = !openSettings(service) }, style = TextActionStyle.Main)
                 if (unavailable) SettingsStatus(stringResource(R.string.permission_settings_unavailable))
                 Box(
                     Modifier

@@ -77,25 +77,6 @@ internal fun settingsWrappedRowHeightPx(measurer: TextMeasurer, label: String, w
 }
 
 /**
- * Pixel width [TextAction] lays out for [text]: its uppercase label on one line in the action style plus
- * horizontal padding on both sides, at least the touch target. Keep in step with TextAction's layout.
- */
-@Composable
-internal fun settingsTextActionWidthPx(measurer: TextMeasurer, text: String): Int {
-    val density = LocalDensity.current
-    val textWidth = measurer.measure(
-        text = text.uppercase(),
-        style = EInkTheme.typography.action,
-        maxLines = 1,
-        softWrap = false,
-        density = density,
-    ).size.width
-    return with(density) {
-        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textWidth + 2 * EInkTheme.spacing.S.roundToPx())
-    }
-}
-
-/**
  * Splits rows of [heightsPx] into pages that each fit [areaHeightPx], in order. A row taller than the
  * area (only on a screen too short for one wrapped row) still gets a page of its own, so paging always
  * reaches every row.

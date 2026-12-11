@@ -27,6 +27,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -77,7 +78,7 @@ internal fun FooterNoteEditor(
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextAction("Clear", onClick = { text = "" })
-            TextAction("Save", onClick = { save() })
+            TextAction("Save", onClick = { save() }, style = TextActionStyle.Main)
         }
     }
 }

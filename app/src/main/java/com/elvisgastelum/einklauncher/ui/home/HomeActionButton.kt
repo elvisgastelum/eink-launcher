@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
-import com.elvisgastelum.einklauncher.ui.components.RoundButton
+import com.elvisgastelum.einklauncher.ui.components.IconAction
 import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
 import com.elvisgastelum.einklauncher.ui.settings.actions.displayName
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -30,7 +30,7 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 const val HOME_ACTION_BUTTON_TAG = "home_action_button"
 
 /**
- * The top-right outlined round button of home. It runs the action bound to the home button through
+ * The top-right icon action of home (a plain tap mark, no circle). It runs the action bound to the home button through
  * [LocalLauncherActionRunner]; with Do nothing it renders nothing and takes no space. Its start padding
  * keeps it off the clock and lives inside itself.
  */
@@ -59,7 +59,7 @@ fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) 
         }
     }
     Box(modifier.padding(start = EInkTheme.spacing.S)) {
-        RoundButton(
+        IconAction(
             contentDescription = "Home button: $name",
             onClick = { runner.run(action) },
             modifier = Modifier.testTag(HOME_ACTION_BUTTON_TAG),

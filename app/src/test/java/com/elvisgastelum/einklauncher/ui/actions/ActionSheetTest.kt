@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -22,6 +25,8 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -224,6 +229,25 @@ class ActionSheetTest {
         assertTrue(exists("Hide"))
         assertTrue(exists("Rename"))
         assertEquals(0, dismissed)
+    }
+
+    private fun assertStyle(text: String, style: TextActionStyle) {
+        compose.onNode(hasText(text) and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, style))
+    }
+
+    @Test
+    fun renameStateUsesMainSaveAndPlainCancel() {
+        show()
+        click("Rename")
+        assertStyle("Save", TextActionStyle.Main)
+        assertStyle("Cancel", TextActionStyle.Plain)
+    }
+
+    @Test
+    fun menuStateCancelIsPlain() {
+        show()
+        assertStyle("Cancel", TextActionStyle.Plain)
     }
 
     @Test

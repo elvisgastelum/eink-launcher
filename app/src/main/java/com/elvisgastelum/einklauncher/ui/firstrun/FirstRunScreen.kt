@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,10 +30,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,7 +41,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
-import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -151,14 +146,14 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
             },
         )
         when {
-            held -> WrappingAction("Continue", onClick = onNext)
+            held -> TextAction("Continue", onClick = onNext, style = TextActionStyle.Main)
             outcome == HOME_DENIED -> {
-                WrappingAction("Open home settings", onClick = { openHomeSettings() })
+                TextAction("Open home settings", onClick = { openHomeSettings() }, style = TextActionStyle.Main)
                 TextAction("Skip", onClick = onNext)
             }
             outcome == HOME_UNAVAILABLE -> TextAction("Skip", onClick = onNext)
             else -> {
-                WrappingAction("Set as default home", onClick = { requestRole() })
+                TextAction("Set as default home", onClick = { requestRole() }, style = TextActionStyle.Main)
                 TextAction("Skip", onClick = onNext)
             }
         }
@@ -216,7 +211,7 @@ private fun FavoritesStep(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextAction("Back", onClick = onBack)
-                TextAction("Done", onClick = onDone)
+                TextAction("Done", onClick = onDone, style = TextActionStyle.Main)
             }
             Title("Pick up to $MAX_FAVORITES favorites")
             Status(countText)
@@ -256,27 +251,6 @@ private fun FavoritesStep(
                 }
             }
         }
-    }
-}
-
-/** [TextAction] look that wraps onto more lines instead of ellipsizing, for the longer home-role choices. */
-@Composable
-private fun WrappingAction(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = EInkTheme.sizes.MinTouchTarget)
-            .noMotionClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = EInkTheme.spacing.S),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = text.uppercase(),
-            style = EInkTheme.typography.action,
-            color = EInkTheme.colors.content,
-            // Visible text is uppercase; expose the original casing to TalkBack, keeping the text layout semantics.
-            modifier = Modifier.semantics { this.text = AnnotatedString(text) },
-        )
     }
 }
 

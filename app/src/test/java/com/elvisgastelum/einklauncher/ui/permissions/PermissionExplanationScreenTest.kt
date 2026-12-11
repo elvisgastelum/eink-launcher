@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -23,6 +24,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -225,6 +228,15 @@ class PermissionExplanationScreenTest {
         show(OptInService.ACCESSIBILITY)
         click("Open accessibility settings")
         assertEquals(listOf(OptInService.ACCESSIBILITY), opened)
+    }
+
+    @Test
+    fun openActionIsMainAndBackIsPlain() {
+        show(OptInService.NOTIFICATION_LISTENER)
+        compose.onNode(clickable("Open notification access settings"))
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+        compose.onNode(clickable("Back"))
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
     }
 
     @Test

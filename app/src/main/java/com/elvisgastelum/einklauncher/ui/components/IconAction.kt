@@ -1,11 +1,9 @@
 package com.elvisgastelum.einklauncher.ui.components
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,11 +19,11 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
- * Shared outlined round button: a circle drawn with a [EInkSizes.Hairline] solid outline, no fill, no ripple or animation, at least [EInkSizes.MinTouchTarget] across
- * even when the caller's [modifier] asks for less. [content] is decorative; [contentDescription] is what is announced.
+ * Shared icon action: a plain icon with no circle, outline, fill, ripple or animation, at least [EInkSizes.MinTouchTarget]
+ * across even when the caller's [modifier] asks for less. [content] is decorative; [contentDescription] is what is announced.
  */
 @Composable
-fun RoundButton(
+fun IconAction(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -46,8 +44,7 @@ fun RoundButton(
                 onLongClickLabel = onLongClickLabel,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            )
-            .border(EInkTheme.sizes.Hairline, EInkTheme.colors.content, CircleShape),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
