@@ -1,6 +1,6 @@
 package com.elvisgastelum.einklauncher.domain.paging
 
-/** One row on a launcher page. The Settings row is always the last item of the list and counts toward page sizing. */
+/** One row on a launcher page. The Settings row, when shown, is the last item of the list and counts toward page sizing. */
 sealed interface PageEntry<out T> {
     data class App<T>(val app: T) : PageEntry<T>
     data object Settings : PageEntry<Nothing>
@@ -15,24 +15,28 @@ object Paging {
         return (availableHeightPx / rowHeightPx).coerceAtLeast(1)
     }
 
-    /** Total items in the list: every app plus the trailing Settings row. */
-    fun itemCount(appCount: Int): Int = maxOf(appCount, 0) + 1
+    /** Total items in the list: every app plus the trailing Settings row when [withSettings]. */
+    fun itemCount(appCount: Int, withSettings: Boolean = true): Int =
+        maxOf(appCount, 0) + if (withSettings) 1 else 0
 
-    /** Number of pages needed for [appCount] apps plus Settings; always at least 1. */
-    fun pageCount(appCount: Int, rowsPerPage: Int): Int {
+    /** Number of pages needed for [appCount] apps plus Settings when [withSettings]; always at least 1. */
+    fun pageCount(appCount: Int, rowsPerPage: Int, withSettings: Boolean = true): Int {
         val rows = rowsPerPage.coerceAtLeast(1)
-        val items = itemCount(appCount)
+        val items = itemCount(appCount, withSettings)
         return ((items + rows - 1) / rows).coerceAtLeast(1)
     }
 
     /** Clamps a 0-based [page] into the valid range for [pageCount] pages. */
     fun clampPage(page: Int, pageCount: Int): Int = page.coerceIn(0, maxOf(pageCount, 1) - 1)
 
-    /** Entries shown on [page] (clamped first); Settings is the last entry of the last page. */
-    fun <T> pageEntries(apps: List<T>, page: Int, rowsPerPage: Int): List<PageEntry<T>> {
+    /**
+     * Entries shown on [page] (clamped first); Settings is the last entry of the last page only when [withSettings],
+     * so with no apps and no Settings the single page is empty.
+     */
+    fun <T> pageEntries(apps: List<T>, page: Int, rowsPerPage: Int, withSettings: Boolean = true): List<PageEntry<T>> {
         val rows = rowsPerPage.coerceAtLeast(1)
-        val clamped = clampPage(page, pageCount(apps.size, rows))
-        val total = itemCount(apps.size)
+        val clamped = clampPage(page, pageCount(apps.size, rows, withSettings))
+        val total = itemCount(apps.size, withSettings)
         val start = (clamped.toLong() * rows).coerceAtMost(total.toLong()).toInt()
         val end = (start.toLong() + rows).coerceAtMost(total.toLong()).toInt()
         return List(end - start) { offset ->
@@ -42,6 +46,6 @@ object Paging {
     }
 
     /** The current page after the row count changes, clamped to the new range. */
-    fun recomputePage(currentPage: Int, newRowsPerPage: Int, appCount: Int): Int =
-        clampPage(currentPage, pageCount(appCount, newRowsPerPage))
+    fun recomputePage(currentPage: Int, newRowsPerPage: Int, appCount: Int, withSettings: Boolean = true): Int =
+        clampPage(currentPage, pageCount(appCount, newRowsPerPage, withSettings))
 }

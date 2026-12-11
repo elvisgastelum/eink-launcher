@@ -72,6 +72,7 @@ class AppListPagingTest {
 
     private var flips = 0
     private var closes = 0
+    private val launcherSettings = "E-Ink Launcher Settings"
     private var settingsOpened = 0
     private var searchFocused = 0
     private var ltr = 0
@@ -229,7 +230,7 @@ class AppListPagingTest {
         assertTrue(rows >= 1)
         assertFalse(exists("App %02d".format(rows)))
         assertFalse(exists("App 39"))
-        assertFalse(exists("Settings"))
+        assertFalse(exists(launcherSettings))
     }
 
     @Test
@@ -279,7 +280,7 @@ class AppListPagingTest {
         assertEquals(pagesFor(40, rows) - 1, atLast)
         swipeNext()
         assertEquals(atLast, flips)
-        assertTrue(exists("Settings"))
+        assertTrue(exists(launcherSettings))
         assertEquals(0, closes)
     }
 
@@ -321,7 +322,7 @@ class AppListPagingTest {
         current = apps(2 * rows - 1)
         settle()
         goToLastPage(2 * rows - 1, rows)
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText(launcherSettings).performClick()
         settle()
         assertEquals(1, settingsOpened)
         assertTrue(exists(app(2 * rows - 2).label))
@@ -365,7 +366,7 @@ class AppListPagingTest {
         settle()
         val expected = pagesFor(20, rows)
         assertTrue(expected < total)
-        assertTrue(exists("Settings"))
+        assertTrue(exists(launcherSettings))
         // The clamped page is the new last page: the apps after its first row, then Settings.
         assertEquals(List(20) { "App %02d".format(it) }.drop((expected - 1) * rows), shownLabels())
         assertEquals(total - 1, flips)
@@ -383,7 +384,7 @@ class AppListPagingTest {
         val flipsBefore = flips
         height = 600.dp
         settle()
-        assertTrue(exists("Settings"))
+        assertTrue(exists(launcherSettings))
         assertFalse(exists("App 00"))
         assertEquals(flipsBefore, flips)
     }

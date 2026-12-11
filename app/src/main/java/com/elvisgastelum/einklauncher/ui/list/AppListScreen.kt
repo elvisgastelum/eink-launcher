@@ -41,6 +41,7 @@ import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.index.LetterIndexBar
 import com.elvisgastelum.einklauncher.ui.paging.PageDots
 import com.elvisgastelum.einklauncher.ui.search.EnterAction
+import com.elvisgastelum.einklauncher.ui.search.LAUNCHER_SETTINGS_LABEL
 import com.elvisgastelum.einklauncher.ui.search.NO_APPS_MATCH_TEXT
 import com.elvisgastelum.einklauncher.ui.search.SearchField
 import com.elvisgastelum.einklauncher.ui.search.searchApps
@@ -70,8 +71,8 @@ private const val PAGE_SLOT = "page"
 
 /**
  * The paged A-Z list under a search field: [apps] are the visible (not hidden) apps, sorted; [settings] carries the
- * row layout. Only the rows that fit the screen are composed, followed by a "Settings" row that ends the last page
- * (with no matching app, only when the query matches Settings itself). Pages turn instantly: swipe up is the next
+ * row layout. Only the rows that fit the screen are composed, followed by an "E-Ink Launcher Settings" row that ends
+ * the last page (with a query, only when the query matches that label). Pages turn instantly: swipe up is the next
  * page and swipe down the previous one; swipe down on the first page focuses the search field and brings up the
  * keyboard, keeping a typed query. A left-to-right swipe returns home: it closes the list through [onClose] and
  * discards a typed query. A right-to-left swipe and double tap on empty space run the saved gesture bindings
@@ -79,7 +80,7 @@ private const val PAGE_SLOT = "page"
  * query the right edge shows the A-Z index (the current letter is marked; tap or slide to jump), and while a query
  * is typed it shows page dots instead,
  * drawn where the design draws them. With no app matching, the page says "No apps match", aligned like the rows; the
- * Settings row follows it only when the query matches Settings itself.
+ * settings row follows it only when the query matches its label.
  * [onPageFlip] is called once per real page change (the refresh controller counts it), never when nothing changed.
  * Nothing scrolls or animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0;
  * Enter launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears
@@ -121,9 +122,9 @@ fun AppListScreen(
         }
     }
 
-    LaunchedEffect(measuredRows, shown.size) {
+    LaunchedEffect(measuredRows, shown.size, search.showsSettings) {
         if (measuredRows > 0 && shown.isNotEmpty()) {
-            page = Paging.recomputePage(page, measuredRows, shown.size)
+            page = Paging.recomputePage(page, measuredRows, shown.size, withSettings = search.showsSettings)
         }
     }
 
@@ -213,7 +214,7 @@ fun AppListScreen(
                 }.maxOfOrNull { it.measure(Constraints(maxWidth = width)).height } ?: 0
                 val rows = Paging.rowsPerPage(height, rowHeight)
                 val firstRowHeight = rowHeight.toDp()
-                val pageCount = Paging.pageCount(shown.size, rows)
+                val pageCount = Paging.pageCount(shown.size, rows, withSettings = search.showsSettings)
                 val currentPage = Paging.clampPage(page, pageCount)
                 latest[1] = pageCount
                 if (latest[0] != rows) {
@@ -234,12 +235,9 @@ fun AppListScreen(
                     ) {
                         val noMatch = query.isNotBlank() && shown.isEmpty()
                         PageRows(
-                            // Design 04: with no match the page holds only the message, unless Settings itself matches.
-                            entries = if (noMatch && !search.matchesSettings) {
-                                emptyList()
-                            } else {
-                                Paging.pageEntries(shown, currentPage, rows)
-                            },
+                            // Design 04: the no-match page holds the message, with the settings row under it only
+                            // when the query matches its label.
+                            entries = Paging.pageEntries(shown, currentPage, rows, withSettings = search.showsSettings),
                             showNoMatch = noMatch,
                             layout = settings.appRowLayout,
                             onLaunch = { launch(it) },
@@ -318,7 +316,7 @@ private fun PageRows(
                     onClick = { onLaunch(entry.app) },
                     onLongClick = { onLongPress(entry.app) },
                 )
-                PageEntry.Settings -> LauncherAppRow(label = "Settings", layout = layout, onClick = onOpenSettings)
+                PageEntry.Settings -> LauncherAppRow(label = LAUNCHER_SETTINGS_LABEL, layout = layout, onClick = onOpenSettings)
             }
         }
     }

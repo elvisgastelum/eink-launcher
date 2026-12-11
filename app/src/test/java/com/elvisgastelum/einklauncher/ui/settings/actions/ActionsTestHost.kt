@@ -37,6 +37,7 @@ import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavHost
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.permissions.OptInServices
+import com.elvisgastelum.einklauncher.ui.search.LAUNCHER_SETTINGS_LABEL
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -216,15 +217,15 @@ internal class ActionsTestHost(
         click(row)
     }
 
-    /** Home, swipe to the list, then its Settings row. */
+    /** Home, swipe to the list, then its launcher settings row. */
     fun openSettings() {
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeLeft() }
         settle()
         var guard = 0
-        while (!existsClickable("Settings") && guard++ < 10) {
+        while (!existsClickable(LAUNCHER_SETTINGS_LABEL) && guard++ < 10) {
             compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { swipeUp() }
             settle()
         }
-        click("Settings")
+        click(LAUNCHER_SETTINGS_LABEL)
     }
 }

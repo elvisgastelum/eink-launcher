@@ -27,8 +27,8 @@ Manual checks run on the device (ticket MVP-27, updated for the redesign, LAN sh
 Ways to open Settings (the launcher's settings, not the Android Settings app):
 
 - Long-press empty space on home, or the clock.
-- Open the all-apps list, go to its last page and tap the very last row, "Settings".
-- In the all-apps list, type "Settings" in the "Search apps" field and tap the "Settings" row.
+- Open the all-apps list, go to its last page and tap the very last row, "E-Ink Launcher Settings".
+- In the all-apps list, type "Settings" in the "Search apps" field and tap the "E-Ink Launcher Settings" row, the last result, below Android's "Settings" app.
 
 ## 1. Upgrade over the installed build
 
@@ -141,7 +141,7 @@ Also, at "Text size: XL":
 | 5.4 | Open the all-apps list. Swipe up, then down. | The list pages the same way. On the right edge there is an A-Z letter index instead of dots: a tight column of small bold letters that starts level with the first row, not spread over the whole height. | ☐ Pass ☐ Fail |
 | 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". Every letter is bold; the current letter is one step larger and heavier, and the spacing stays the same around it. | ☐ Pass ☐ Fail |
 | 5.6 | Tap a letter, then slide a finger along the letters. Then swipe up on the empty space below the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter, and Back does not open. The swipe below the letters turns to the next page. | ☐ Pass ☐ Fail |
-| 5.7 | Go to the last page of the list. | Its last row is "Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
+| 5.7 | Go to the last page of the list. | Its last row is "E-Ink Launcher Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
 | 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
 | 5.9 | After 5.7, press Back. Then go to page 2 of home, open the all-apps list and press Back. Open the list again and swipe left to right on it. | The list shows its last page again. Home shows page 2 both times. | ☐ Pass ☐ Fail |
 
@@ -158,7 +158,7 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.3 | On page 2 of the list, swipe down twice. | First page 1, then the "Search apps" field is focused with the keyboard up. | ☐ Pass ☐ Fail |
 | 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
 | 6.5 | Open the all-apps list and tap the "Search apps" field. | The keyboard comes up. | ☐ Pass ☐ Fail |
-| 6.6 | Type a few letters. Then type letters that match no app, such as "zzq", and then "settings". | The letter index is hidden; matching apps show, with dots in the right margin if they need more than one page. With "zzq", only "No apps match" shows, with no Settings row. With "settings", "No apps match" shows with the Settings row under it. The message and the row line up with each other: left aligned, or centred with "Layout: Centered". | ☐ Pass ☐ Fail |
+| 6.6 | Type a few letters, such as "ca". Then type letters that match no app, such as "zzq", then "settings", then "launcher". | The letter index is hidden; matching apps show, with dots in the right margin if they need more than one page. With "ca" and "zzq" there is no "E-Ink Launcher Settings" row; with "zzq", only "No apps match" shows. With "settings", Android's "Settings" app is listed and "E-Ink Launcher Settings" is the last row. With "launcher", "E-Ink Launcher Settings" is the last row, under "No apps match" when no app matches. The message and the row line up with each other: left aligned, or centred with "Layout: Centered". | ☐ Pass ☐ Fail |
 | 6.7 | With letters typed, press Back to hide the keyboard and swipe down on page 1 of the results. Then swipe left to right on the results. | The swipe down brings the keyboard back up in the field with the letters kept. The left-to-right swipe opens home, and opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
 | 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
 | 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
