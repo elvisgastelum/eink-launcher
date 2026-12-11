@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
@@ -68,6 +70,7 @@ class GestureSectionTest {
             }
         }
         settle()
+        openRow("Gestures")
     }
 
     @After
@@ -95,6 +98,12 @@ class GestureSectionTest {
 
     private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
+    private fun openRow(text: String) {
+        reveal(text)
+        compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
+        settle()
+    }
+
     @Test
     fun threeGestureRowsShowTheirDefaultActions() {
         listOf("Double tap" to "Refresh screen", "Swipe left to right" to "Tasks", "Swipe right to left" to "App list")
@@ -118,7 +127,11 @@ class GestureSectionTest {
         // With Tasks on home in the Home section, the note can fall on the page after Double tap.
         reveal("Double tap")
         assertEquals(content, colorOf("Double tap"))
-        // The home button appears once, from the home section.
+        // The Gestures sub-screen has no home button row; it appears once, on the Home sub-screen.
+        reveal("Home button")
+        assertFalse(exists("Home button"))
+        openRow("Back")
+        openRow("Home")
         reveal("Home button")
         assertEquals(1, compose.onAllNodes(hasText("Home button")).fetchSemanticsNodes().size)
     }

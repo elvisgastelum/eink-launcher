@@ -31,7 +31,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
-import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.SettingsFlowHarness
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -88,6 +88,7 @@ class HiddenAppsTest {
         assertEquals(1, unhideButtons().fetchSemanticsNodes().size)
 
         host.click("Back")
+        host.click("Back")
         host.click("Close")
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         assertEquals(listOf("App b", "App c"), host.appLabels())
@@ -115,6 +116,7 @@ class HiddenAppsTest {
         compose.onNodeWithText("No hidden apps.").assertIsDisplayed()
         assertEquals(listOf(key("b")), host.favorites())
 
+        host.click("Back")
         host.click("Back")
         host.click("Close")
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
@@ -249,7 +251,7 @@ class HiddenAppsTest {
     fun backReturnsToSettingsList() {
         showHidden("a")
         host.click("Back")
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
     }
 
@@ -295,7 +297,7 @@ class HiddenAppsTest {
 
         host.swipeUpOnPage()
         host.click("Back")
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
     }
 

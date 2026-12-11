@@ -80,6 +80,8 @@ class HomeSectionTest {
             }
         }
         settle()
+        reveal("Home")
+        click("Home")
     }
 
     @After

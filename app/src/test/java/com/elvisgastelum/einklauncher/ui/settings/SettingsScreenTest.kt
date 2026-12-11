@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
@@ -19,12 +20,14 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.ClockFormat
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
@@ -32,11 +35,14 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.settings.actions.ACTION_PICKER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.FAVORITES_ORDER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.hidden.HIDDEN_APPS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
@@ -63,6 +69,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+
+private const val LONG_PRESS_NOTE = "Long-press \u00b7 Settings \u00b7 always"
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -103,8 +111,9 @@ class SettingsScreenTest {
     private fun app(name: String) =
         AppEntry(AppKey("com.example.$name/.Main", 0), label = "App $name", isSystemApp = false, isHidden = false)
 
-    private fun show(sections: List<SettingsSection> = defaultSettingsSections) {
-        compose.setContent {
+    /** Shows settings over [sections]; through [restoration] when given, so a test can recreate it from saved state. */
+    private fun show(sections: List<SettingsSection> = defaultSettingsSections, restoration: StateRestorationTester? = null) {
+        val content: @Composable () -> Unit = {
             // Mirrors LauncherNavHost: the host's handler is composed before settings, so it only
             // fires when SettingsNavigation leaves Back alone.
             BackHandler { closedByHost = true }
@@ -124,6 +133,7 @@ class SettingsScreenTest {
                 }
             }
         }
+        if (restoration != null) restoration.setContent(content) else compose.setContent(content)
         settle()
     }
 
@@ -160,6 +170,65 @@ class SettingsScreenTest {
 
     /** Swipes back to the first page, then forward until a node with exactly [text] is on screen. */
     private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
+
+    /** A row named [name] in the rows area, which leaves out the screen's title. */
+    private fun rowInArea(name: String) = hasText(name) and hasAnyAncestor(hasTestTag(SETTINGS_ROWS_TAG))
+
+    /** The main list's sections in order, each with exactly the rows its sub-screen lists, in order. */
+    private val sectionRows = linkedMapOf(
+        "Display" to listOf("Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every"),
+        "Home" to listOf("Layout", "Home button", "Footer note", "Tasks on home"),
+        "Gestures" to listOf("Double tap", "Swipe left to right", "Swipe right to left", LONG_PRESS_NOTE),
+        "Notifications" to listOf("Notification access", "Count on home", "Badges on favorites"),
+        "LAN sharing" to listOf("LAN sharing", "Name", "All files access"),
+        "More" to listOf("Favorites order", "Hidden apps", "About & licences"),
+    )
+
+    /** Every section and row name. */
+    private val allNames = (sectionRows.keys + sectionRows.values.flatten()).toSet()
+
+    /** Which of [names] the current screen's rows area shows, over all its pages, top to bottom. */
+    private fun rowsInOrder(names: Collection<String> = allNames): List<String> {
+        val found = mutableListOf<Triple<Int, Float, String>>()
+        forEachPage { page ->
+            names.forEach { name ->
+                compose.onAllNodes(rowInArea(name)).fetchSemanticsNodes().forEach {
+                    found += Triple(page, it.boundsInRoot.top, name)
+                }
+            }
+        }
+        return found.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    }
+
+    /** The sub-screen of [section] is shown, titled [section], with Back and no Close. */
+    private fun assertOnSection(section: String) {
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertDoesNotExist()
+        compose.onNode(hasText(section) and !hasAnyAncestor(hasTestTag(SETTINGS_ROWS_TAG))).assertIsDisplayed()
+        compose.onNode(hasText("Back") and hasClickAction()).assertIsDisplayed()
+        assertFalse("Close on the $section sub-screen", exists("Close"))
+    }
+
+    /** The main list is shown. */
+    private fun assertOnMain() {
+        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertDoesNotExist()
+    }
+
+    /** On the main list, taps the row of [section] and checks its sub-screen is shown. */
+    private fun openSection(section: String) {
+        assertOnMain()
+        reveal(section)
+        compose.onNode(row(section)).performClick()
+        settle()
+        assertOnSection(section)
+    }
+
+    /** Shows settings and opens the sub-screen of [section]. */
+    private fun showSection(section: String) {
+        show()
+        openSection(section)
+    }
 
     private fun inPopUp(label: String) = hasText(label) and hasAnyAncestor(hasTestTag(POP_UP_TAG))
 
@@ -213,7 +282,7 @@ class SettingsScreenTest {
     // Pins the existing caller's behaviour, which the new optional ChoicePopUp parameters must not change.
     @Test
     fun choicePopUpOptionsAreAllDrawnInTheContentColour() {
-        show()
+        showSection("Display")
         openPopUp("Text size")
         listOf("S", "M", "L", "XL").forEach { option ->
             val node = compose.onNode(inPopUp(option), useUnmergedTree = true).fetchSemanticsNode()
@@ -226,7 +295,7 @@ class SettingsScreenTest {
 
     @Test
     fun textSizeRowOpensAPopUpAndChoosingSavesAndCloses() {
-        show()
+        showSection("Display")
         assertRowShows("Text size", "M")
         openPopUp("Text size")
         compose.onNode(inPopUp("TEXT SIZE")).assertIsDisplayed()
@@ -241,7 +310,7 @@ class SettingsScreenTest {
 
     @Test
     fun cancelClosesThePopUpWithoutChange() {
-        show()
+        showSection("Display")
         openPopUp("Text size")
         compose.onNode(popUpOption("Cancel")).performClick()
         settle()
@@ -252,18 +321,18 @@ class SettingsScreenTest {
 
     @Test
     fun backClosesThePopUpWithoutChangeAndKeepsSettingsOpen() {
-        show()
+        showSection("Display")
         openPopUp("Text size")
         pressBack()
         compose.onNodeWithTag(POP_UP_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertOnSection("Display")
         assertEquals(false, closedByHost)
         assertEquals(TextSize.M, current().textSize)
     }
 
     @Test
     fun themeChoiceSavesAndRecolors() {
-        show()
+        showSection("Display")
         val lightBackground = background
         val lightContent = content
         assertRowShows("Theme", "Light")
@@ -281,7 +350,7 @@ class SettingsScreenTest {
 
     @Test
     fun typefaceChoiceListsAllFourAndSaves() {
-        show()
+        showSection("Display")
         assertRowShows("Typeface", "Inter")
         openPopUp("Typeface")
         listOf("Inter", "Public Sans", "Atkinson Hyperlegible", "System").forEach {
@@ -297,7 +366,7 @@ class SettingsScreenTest {
 
     @Test
     fun clockChoiceListsThreeAndSaves() {
-        show()
+        showSection("Display")
         assertRowShows("Clock", "Automatic")
         openPopUp("Clock")
         listOf("Automatic", "12 h", "24 h").forEach { compose.onNode(popUpOption(it)).assertIsDisplayed() }
@@ -311,7 +380,7 @@ class SettingsScreenTest {
 
     @Test
     fun dateSwitchesWithOneTapAndOpensNoPopUp() {
-        show()
+        showSection("Display")
         assertRowShows("Date", "On")
         tap("Date") { !it.showDate }
         assertEquals(false, popUpOpen())
@@ -325,11 +394,18 @@ class SettingsScreenTest {
         forEachPage { page ->
             assertEquals("Invert tap zones on settings page $page", false, exists("Invert tap zones"))
         }
+        sectionRows.keys.forEach { section ->
+            openSection(section)
+            forEachPage { page ->
+                assertEquals("Invert tap zones on $section page $page", false, exists("Invert tap zones"))
+            }
+            pressBack()
+        }
     }
 
     @Test
     fun refreshFlashSwitchesWithOneTapAndOpensNoPopUp() {
-        show()
+        showSection("Display")
         assertRowShows("Refresh flash", "Off")
         tap("Refresh flash") { it.refreshFlash }
         assertEquals(false, popUpOpen())
@@ -339,7 +415,7 @@ class SettingsScreenTest {
 
     @Test
     fun textSizeSurvivesRestart() {
-        show()
+        showSection("Display")
         choose("Text size", "L") { it.textSize == TextSize.L }
         runBlocking { job.cancelAndJoin() }
         val restarted = newRepository(extraJob)
@@ -352,7 +428,7 @@ class SettingsScreenTest {
 
     @Test
     fun stepperLowersFromThemeDefaultAndPersists() {
-        show()
+        showSection("Display")
         reveal("Flash every")
         compose.onNodeWithText("10 page turns (default)").assertIsDisplayed()
         minus().performClick()
@@ -367,7 +443,7 @@ class SettingsScreenTest {
     @Test
     fun stepperReadsOnePageTurnAtOne() {
         runBlocking { repository.setFlashEveryNFlips(1) }
-        show()
+        showSection("Display")
         await { it.flashEveryNFlipsOverride == 1 }
         reveal("Flash every")
         compose.onNodeWithText("1 page turn").assertIsDisplayed()
@@ -376,7 +452,7 @@ class SettingsScreenTest {
     @Test
     fun stepperClampsAtOneAndAtOneHundred() {
         runBlocking { repository.setFlashEveryNFlips(1) }
-        show()
+        showSection("Display")
         await { it.flashEveryNFlipsOverride == 1 }
         reveal("Flash every")
         minus().performClick()
@@ -397,7 +473,7 @@ class SettingsScreenTest {
 
     @Test
     fun stepperButtonsSitOnOneLineAroundTheValueAndAreAsWideAsTheirText() {
-        show()
+        showSection("Display")
         reveal("Flash every")
         val minus = minus().fetchSemanticsNode().boundsInRoot
         val value = compose.onNodeWithText("10 page turns (default)").fetchSemanticsNode().boundsInRoot
@@ -414,8 +490,77 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun subScreenRowsNavigateAndBackReturns() {
+    fun mainListShowsTheSixSectionsInOrderAndNoSettingRowOrHeader() {
         show()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNode(hasText("Close") and hasClickAction()).assertIsDisplayed()
+        assertEquals(sectionRows.keys.toList(), rowsInOrder())
+        forEachPage { page ->
+            sectionRows.keys.forEach { assertFalse("${it.uppercase()} header on page $page", exists(it.uppercase())) }
+        }
+    }
+
+    @Test
+    fun eachSectionOpensASubScreenWithExactlyItsRows() {
+        show()
+        sectionRows.forEach { (section, rows) ->
+            openSection(section)
+            assertEquals("rows of $section", rows, rowsInOrder())
+            forEachPage { page ->
+                sectionRows.keys.forEach { assertFalse("${it.uppercase()} header on $section page $page", exists(it.uppercase())) }
+            }
+            pressBack()
+        }
+    }
+
+    @Test
+    fun backFromASubScreenReturnsToTheMainList() {
+        show()
+        openSection("Display")
+        pressBack()
+        assertOnMain()
+        assertEquals(false, closedByHost)
+
+        openSection("Gestures")
+        compose.onNode(hasText("Back") and hasClickAction()).performClick()
+        settle()
+        assertOnMain()
+        assertEquals(0, closed)
+        assertEquals(false, closedByHost)
+    }
+
+    @Test
+    fun oneSettingPerSectionStillSavesThroughItsSubScreen() {
+        showSection("Display")
+        tap("Date") { !it.showDate }
+        assertRowShows("Date", "Off")
+        pressBack()
+
+        openSection("Home")
+        choose("Layout", "Centered") { it.appRowLayout == AppRowLayout.CENTERED }
+        assertRowShows("Layout", "Centered")
+        pressBack()
+
+        openSection("Gestures")
+        reveal("Double tap")
+        compose.onNode(row("Double tap")).performClick()
+        settle()
+        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
+        reveal("Nothing")
+        compose.onNode(row("Nothing")).performClick()
+        await { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.DoNothing }
+        assertOnSection("Gestures")
+        assertRowShows("Double tap", "Nothing")
+        pressBack()
+
+        openSection("Notifications")
+        tap("Count on home") { !it.showNotificationCount }
+        assertRowShows("Count on home", "Off")
+    }
+
+    @Test
+    fun subScreenRowsNavigateAndBackReturnsToTheirSection() {
+        showSection("More")
         listOf(
             "Favorites order" to FAVORITES_ORDER_SCREEN_TAG,
             "Hidden apps" to HIDDEN_APPS_SCREEN_TAG,
@@ -426,7 +571,7 @@ class SettingsScreenTest {
             settle()
             compose.onNodeWithTag(tag).assertIsDisplayed()
             pressBack()
-            compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+            assertOnSection("More")
 
             reveal(name)
             compose.onNode(row(name)).performClick()
@@ -434,13 +579,27 @@ class SettingsScreenTest {
             compose.onNodeWithTag(tag).assertIsDisplayed()
             compose.onNodeWithText("Back").performClick()
             settle()
-            compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+            assertOnSection("More")
         }
+        assertEquals(false, closedByHost)
+    }
+
+    @Test
+    fun actionPickerOpenedFromGesturesReturnsToGestures() {
+        showSection("Gestures")
+        reveal("Swipe left to right")
+        compose.onNode(row("Swipe left to right")).performClick()
+        settle()
+        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
+        pressBack()
+        assertOnSection("Gestures")
+        assertEquals(false, closedByHost)
+        assertRowShows("Swipe left to right", "Tasks")
     }
 
     @Test
     fun returningFromSubScreenKeepsThePage() {
-        show()
+        showSection("More")
         reveal("About & licences")
         compose.onNode(row("About & licences")).performClick()
         settle()
@@ -453,13 +612,17 @@ class SettingsScreenTest {
 
     @Test
     fun backOnMainIsLeftToTheHostAndOnSubScreenReturnsToMain() {
-        show()
+        showSection("More")
         reveal("Hidden apps")
         compose.onNode(row("Hidden apps")).performClick()
         settle()
         compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
         pressBack()
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
+        assertOnSection("More")
+        assertEquals(false, closedByHost)
+
+        pressBack()
+        assertOnMain()
         assertEquals(false, closedByHost)
 
         pressBack()
@@ -480,11 +643,22 @@ class SettingsScreenTest {
         assertFalse("n / N indicator on $context", compose.onAllNodes(hasText(" / ", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
 
+    /** A section of 30 rows, so its sub-screen needs several pages; its last row opens a sub-page. */
+    private val longSection = SettingsSection(
+        id = "long",
+        header = "Long",
+        rows = {
+            List(29) { SettingRow.Item("Long row $it") { } } + SettingRow.Item("Long row 29") { openSubPage("page") }
+        },
+        subPages = mapOf("page" to { Text("Long sub-page", modifier) }),
+    )
+
     @Test
     fun pagesBySwipeAndDotsWithoutPreviousNextOrIndicator() {
-        show()
+        show(defaultSettingsSections + longSection)
+        openSection("Long")
         val count = compose.pagePosition().second
-        assertTrue("the settings need several pages at the default size", count > 1)
+        assertTrue("the long section needs several pages", count > 1)
         assertEquals(0 to count, compose.pagePosition())
 
         // Swipe up walks forward through every page, swipe down walks back; no page shows paging text.
@@ -507,28 +681,111 @@ class SettingsScreenTest {
         settle()
         assertEquals(0 to count, compose.pagePosition())
 
-        compose.onNodeWithText("Close").performClick()
+        compose.onNode(hasText("Back") and hasClickAction()).performClick()
         settle()
-        assertEquals(1, closed)
+        assertOnMain()
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun aSubScreenKeepsItsPageAcrossASubPageAndStartsOnItsFirstPageWhenOpened() {
+        show(defaultSettingsSections + longSection)
+        openSection("Long")
+        reveal("Long row 29")
+        val (lastPage, count) = compose.pagePosition()
+        assertTrue("the last row is past the first page", lastPage > 0)
+        compose.onNode(row("Long row 29")).performClick()
+        settle()
+        compose.onNodeWithText("Long sub-page").assertIsDisplayed()
+
+        pressBack()
+        assertOnSection("Long")
+        assertEquals(lastPage to count, compose.pagePosition())
+
+        pressBack()
+        openSection("Long")
+        assertEquals(0 to count, compose.pagePosition())
+    }
+
+    /**
+     * Disposes the settings and composes them again from their saved state. The clock runs on its own meanwhile, so the
+     * disposal gets a frame of its own before the content comes back.
+     */
+    private fun recreate(restoration: StateRestorationTester) {
+        compose.mainClock.autoAdvance = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.mainClock.autoAdvance = false
+        settle()
+    }
+
+    @Test
+    fun theOpenSectionSubPageAndPageSurviveRecreation() {
+        val restoration = StateRestorationTester(compose)
+        show(defaultSettingsSections + longSection, restoration)
+        openSection("Long")
+        reveal("Long row 29")
+        val lastPage = compose.pagePosition()
+        assertTrue("the last row is past the first page", lastPage.first > 0)
+        compose.onNode(row("Long row 29")).performClick()
+        settle()
+
+        recreate(restoration)
+        compose.onNodeWithText("Long sub-page").assertIsDisplayed()
+        pressBack()
+        assertOnSection("Long")
+        assertEquals(lastPage, compose.pagePosition())
+
+        recreate(restoration)
+        assertOnSection("Long")
+        assertEquals(lastPage, compose.pagePosition())
+        pressBack()
+        assertOnMain()
+        assertEquals(false, closedByHost)
+    }
+
+    @Test
+    fun theMainListKeepsItsPageAcrossASection() {
+        // Enough header-less rows to push a last section onto a later page of the main list.
+        val filler = SettingsSection(id = "filler", rows = { List(30) { SettingRow.Item("Filler row $it") { } } })
+        val late = SettingsSection(id = "late", header = "Late", rows = { listOf(SettingRow.Item("Late row") { }) })
+        show(defaultSettingsSections + filler + late)
+        reveal("Late")
+        val latePage = compose.pagePosition()
+        assertTrue("Late is past the first page", latePage.first > 0)
+        compose.onNode(row("Late")).performClick()
+        settle()
+        assertOnSection("Late")
+
+        pressBack()
+        assertOnMain()
+        assertEquals(latePage, compose.pagePosition())
     }
 
     @Test
     fun rowsAreAtLeastFortyEightDp() {
         show()
         compose.onNodeWithText("Close").assertHeightIsAtLeast(48.dp)
+        sectionRows.keys.forEach { section ->
+            reveal(section)
+            compose.onNode(row(section)).assertHeightIsAtLeast(48.dp)
+        }
+        openSection("Display")
+        compose.onNode(hasText("Back") and hasClickAction()).assertHeightIsAtLeast(48.dp)
         compose.onNode(row("Theme")).assertHeightIsAtLeast(48.dp)
         compose.onNode(row("Text size")).assertHeightIsAtLeast(48.dp)
         reveal("Flash every")
         minus().assertHeightIsAtLeast(48.dp)
         plus().assertHeightIsAtLeast(48.dp)
+        pressBack()
+        openSection("More")
         reveal("Hidden apps")
         compose.onNode(row("Hidden apps")).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
     fun longPressNoteIsGreyNotTappableAndAfterTheGestures() {
-        show()
-        val note = "Long-press \u00b7 Settings \u00b7 always"
+        showSection("Gestures")
+        val note = LONG_PRESS_NOTE
         reveal(note)
         compose.onNodeWithText(note).assertIsDisplayed().assertHasNoClickAction()
         assertEquals(divider, colorOf(note))
@@ -540,13 +797,15 @@ class SettingsScreenTest {
             val gesture = compose.onNodeWithText("Swipe right to left").fetchSemanticsNode().boundsInRoot.top
             assertTrue(gesture < compose.onNodeWithText(note).fetchSemanticsNode().boundsInRoot.top)
         }
+        pressBack()
+        openSection("Display")
         reveal("Theme")
         assertEquals(content, colorOf("Light"))
     }
 
     @Test
     fun notificationRowsAreRenamed() {
-        show()
+        showSection("Notifications")
         reveal("Count on home")
         assertTrue(exists("Count on home"))
         reveal("Badges on favorites")
@@ -555,29 +814,6 @@ class SettingsScreenTest {
             assertFalse("Notification count on page $page", exists("Notification count"))
             assertFalse("Notification badges on page $page", exists("Notification badges"))
         }
-    }
-
-    @Test
-    fun everyHeaderAppearsOnceAndItsFirstRowSharesItsPage() {
-        show()
-        val firstRows = mapOf(
-            "DISPLAY" to "Text size",
-            "HOME" to "Layout",
-            "GESTURES" to "Double tap",
-            "NOTIFICATIONS" to "Notification access",
-            "LAN SHARING" to "LAN sharing",
-            "MORE" to "Favorites order",
-        )
-        val seen = mutableMapOf<String, Int>()
-        forEachPage { page ->
-            firstRows.forEach { (header, first) ->
-                if (exists(header)) {
-                    seen[header] = (seen[header] ?: 0) + 1
-                    assertTrue("$header on page $page is followed by $first", exists(first))
-                }
-            }
-        }
-        firstRows.keys.forEach { assertEquals("$it appears once", 1, seen[it]) }
     }
 
     @Test
@@ -603,6 +839,28 @@ class SettingsScreenTest {
         ),
     )
 
+    @Test
+    fun aSectionSharingAHeaderAddsItsRowsToThatSubScreenAndItsSubPageReturnsThere() {
+        val extra = SettingsSection(
+            id = "extra",
+            header = "More",
+            rows = { listOf(SettingRow.Item("Extra row") { openSubPage("page") }) },
+            subPages = mapOf("page" to { Text("Extra sub-page", modifier) }),
+        )
+        show(defaultSettingsSections + extra)
+        assertEquals("no second More row", sectionRows.keys.toList(), rowsInOrder(allNames + "Extra row"))
+        openSection("More")
+        assertEquals(sectionRows.getValue("More") + "Extra row", rowsInOrder(allNames + "Extra row"))
+
+        reveal("Extra row")
+        compose.onNode(row("Extra row")).performClick()
+        settle()
+        compose.onNodeWithText("Extra sub-page").assertIsDisplayed()
+        pressBack()
+        assertOnSection("More")
+    }
+
+    // A section without a header puts its rows on the main list itself.
     @Test
     fun fakeSectionAddsRowsAndOpensItsOwnSubPage() {
         show(defaultSettingsSections + fakeSection)
