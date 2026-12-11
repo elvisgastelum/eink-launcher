@@ -255,7 +255,9 @@ class PermissionExplanationScreenTest {
     )
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp")
+    // 312 dp keeps the text area at 280 dp (the 360 dp screen used to lose 48 dp to the page dots),
+    // so "WHAT IT READS" still spills onto a second page now that the dots sit inside the margin.
+    @Config(qualifiers = "w312dp-h640dp")
     fun longSectionContinuesOnTheNextPageUnderTheSameHeading() {
         compose.setContent {
             EInkTheme(textSize = TextSize.XL) {
