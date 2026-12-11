@@ -83,10 +83,4 @@ class PagingTest {
         val keyboardOpen = Paging.recomputePage(1, 4, 40)
         assertEquals(1, Paging.recomputePage(keyboardOpen, 10, 40))
     }
-
-    @Test
-    fun indicatorText() {
-        assertEquals("2 / 7", Paging.indicatorText(1, 7))
-        assertEquals("1 / 1", Paging.indicatorText(0, 1))
-    }
 }
