@@ -65,9 +65,11 @@ enum class LanStopReason {
  * the server as soon as the bind returns. So once [stop] is called, the server ends up stopped even when a start was
  * still on its way, and nothing listens after the screen is gone.
  *
- * While sharing, a watch on [wifi] stops it when the phone has no Wi-Fi ([LanStopReason.WifiLost]) or when no network
- * that held the server's address at the start still holds it ([LanStopReason.WifiChanged]): moving to another network
- * stops sharing even when the new one hands out the same address. It also records a failure the server reports by itself.
+ * While sharing, a watch on [wifi] stops it when the phone has no Wi-Fi ([LanStopReason.WifiLost]) or when the network
+ * the server bound on ([LanServerState.Running.network]) no longer holds its address ([LanStopReason.WifiChanged]):
+ * moving to another network stops sharing even when the new one hands out the same address. When the server cannot
+ * tell its network, the networks that held the address in the watch's first value stand in for it. It also records a
+ * failure the server reports by itself.
  * [stopReason] says why the last sharing ended when the owner did not stop it; [busy] is true from a request until the
  * worker has finished it.
  */

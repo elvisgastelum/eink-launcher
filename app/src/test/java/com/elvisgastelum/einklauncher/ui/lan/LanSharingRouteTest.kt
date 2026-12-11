@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.lan.LanFailure
 import com.elvisgastelum.einklauncher.lan.LanServerState
+import com.elvisgastelum.einklauncher.lan.LanStopReason
 import com.elvisgastelum.einklauncher.lan.WifiState
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.LocalLauncherGestureActions
@@ -318,6 +319,16 @@ class LanSharingRouteTest {
         assertFalse(fake.server.isRunning)
         assertEquals(1, fake.server.starts)
         assertFalse(keepScreenOn)
+    }
+
+    /** A second stop right behind the first would replace it on the worker before the first could keep its reason. */
+    @Test
+    fun goingToTheBackgroundAsksTheServerToStopOnce() {
+        startSharing()
+        moveTo(Lifecycle.State.CREATED)
+
+        assertEquals(1, fake.server.stops)
+        assertEquals(LanStopReason.LeftScreen, fake.controller.stopReason.value)
     }
 
     /** A see-through app or an assistant over the launcher only pauses it; the owner no longer has this screen. */
