@@ -148,17 +148,17 @@ Known limit: app names in non-Latin scripts are all grouped under "#".
 
 ## 6. Gestures and actions
 
-Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe right to left is "App list". Gestures work on empty space on home, the all-apps list, Settings and its pages, About and the permission pages.
+Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe right to left is "App list". Gestures work on empty space on home, the all-apps list, Settings and its pages, About and the permission pages. Up and down turn pages. Each sideways swipe runs its binding, except on the two screens home opens sideways, which lead back home with the opposite swipe whatever the bindings are: left to right on the all-apps list, and right to left on Tasks.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 6.1 | On home, swipe right to left. | The all-apps list opens. | ☐ Pass ☐ Fail |
-| 6.2 | On page 1 of the list, swipe down. | Home opens. | ☐ Pass ☐ Fail |
-| 6.3 | On page 2 of the list, swipe down twice. | First page 1, then home. | ☐ Pass ☐ Fail |
+| 6.2 | On page 1 of the list, swipe down. Press Back to hide the keyboard, then slide a finger down the A–Z letters. | The swipe focuses the "Search apps" field and the keyboard comes up; the list stays on page 1 and home does not open. The slide only jumps between letters: the field is not focused again and home does not open. | ☐ Pass ☐ Fail |
+| 6.3 | On page 2 of the list, swipe down twice. | First page 1, then the "Search apps" field is focused with the keyboard up. | ☐ Pass ☐ Fail |
 | 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
 | 6.5 | Open the all-apps list and tap the "Search apps" field. | The keyboard comes up. | ☐ Pass ☐ Fail |
 | 6.6 | Type a few letters. Then type letters that match no app, such as "zzq", and then "settings". | The letter index is hidden; matching apps show, with dots in the right margin if they need more than one page. With "zzq", only "No apps match" shows, with no Settings row. With "settings", "No apps match" shows with the Settings row under it. The message and the row line up with each other: left aligned, or centred with "Layout: Centered". | ☐ Pass ☐ Fail |
-| 6.7 | With letters typed, swipe down on page 1 of the results. | Home opens. Opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
+| 6.7 | With letters typed, press Back to hide the keyboard and swipe down on page 1 of the results. Then swipe left to right on the results. | The swipe down brings the keyboard back up in the field with the letters kept. The left-to-right swipe opens home, and opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
 | 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. | That app opens. | ☐ Pass ☐ Fail |
 | 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
 | 6.10 | Double tap on a favorite row, on the LAN icon and on the home button. | No flash: the row or icon acts on its own tap instead. | ☐ Pass ☐ Fail |
@@ -166,9 +166,11 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.12 | Set "Swipe left to right" to "Open app" and pick app A. | The row reads "Swipe left to right: A" (A's name). On home, swiping left to right opens A. | ☐ Pass ☐ Fail |
 | 6.13 | Set "Double tap" to "Settings", then to "Nothing". | Double tap on home opens Settings, then does nothing. | ☐ Pass ☐ Fail |
 | 6.14 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens the all-apps list with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
-| 6.15 | Swipe sideways and double tap on Settings, on About and on the all-apps list. | The bound actions run there too. | ☐ Pass ☐ Fail |
+| 6.15 | Swipe sideways and double tap on Settings and on About. On the all-apps list, swipe right to left and double tap. | The bound actions run there too. | ☐ Pass ☐ Fail |
 | 6.16 | Open Settings > "Gestures". | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
 | 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from. Back on home does nothing. | ☐ Pass ☐ Fail |
+| 6.18 | With "Swipe left to right" set to "Open app" (6.12), open the all-apps list from home and swipe left to right on the list. | Home opens; app A does not. | ☐ Pass ☐ Fail |
+| 6.19 | Open Tasks from home and swipe right to left on the task list. Repeat on the Completed page and on the "Due date" month page (14.15). Then, with enough tasks for 2 pages, swipe up and down on the list. | Each right-to-left swipe opens home, whatever "Swipe right to left" is set to. Up and down still turn the Tasks pages. | ☐ Pass ☐ Fail |
 
 Put the bindings back to their defaults when done.
 

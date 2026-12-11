@@ -3,17 +3,21 @@ package com.elvisgastelum.einklauncher.ui.list
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
@@ -73,6 +77,17 @@ class AppListPagingTest {
     private var ltr = 0
     private var rtl = 0
     private var doubleTaps = 0
+    private var keyboardShows = 0
+    private var keyboardHides = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() {
+            keyboardShows++
+        }
+
+        override fun hide() {
+            keyboardHides++
+        }
+    }
     private val launched = mutableListOf<AppEntry>()
     private val longPressed = mutableListOf<AppEntry>()
     private val density get() = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
@@ -108,24 +123,26 @@ class AppListPagingTest {
 
     @androidx.compose.runtime.Composable
     private fun list(apps: List<AppEntry>, settings: LauncherSettings, focusSearch: Boolean = false) {
-        ProvideLauncherGestures(
-            LauncherGestureActions(
-                onSwipeLeftToRight = { ltr++ },
-                onSwipeRightToLeft = { rtl++ },
-                onDoubleTap = { doubleTaps++ },
-            ),
-        ) {
-            AppListScreen(
-                apps = apps,
-                settings = settings,
-                onLaunch = { launched += it },
-                onLongPress = { longPressed += it },
-                onOpenSettings = { settingsOpened++ },
-                onPageFlip = { flips++ },
-                focusSearch = focusSearch,
-                onSearchFocused = { searchFocused++ },
-                onClose = { closes++ },
-            )
+        CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+            ProvideLauncherGestures(
+                LauncherGestureActions(
+                    onSwipeLeftToRight = { ltr++ },
+                    onSwipeRightToLeft = { rtl++ },
+                    onDoubleTap = { doubleTaps++ },
+                ),
+            ) {
+                AppListScreen(
+                    apps = apps,
+                    settings = settings,
+                    onLaunch = { launched += it },
+                    onLongPress = { longPressed += it },
+                    onOpenSettings = { settingsOpened++ },
+                    onPageFlip = { flips++ },
+                    focusSearch = focusSearch,
+                    onSearchFocused = { searchFocused++ },
+                    onClose = { closes++ },
+                )
+            }
         }
     }
 
@@ -237,13 +254,18 @@ class AppListPagingTest {
         assertFalse(exists(app(rows).label))
         assertEquals(2, flips)
         assertEquals(0, closes)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
+        assertEquals(0, keyboardShows)
     }
 
     @Test
-    fun swipeDownOnFirstPageClosesOnceWithoutFlip() {
+    fun swipeDownOnFirstPageFocusesSearchAndOpensKeyboard() {
         show()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
         swipePage { swipeDown() }
-        assertEquals(1, closes)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+        assertTrue("keyboard shown $keyboardShows times", keyboardShows >= 1)
+        assertEquals(0, closes)
         assertEquals(0, flips)
         assertTrue(exists("App 00"))
     }
@@ -262,17 +284,17 @@ class AppListPagingTest {
     }
 
     @Test
-    fun sidewaysSwipesAndDoubleTapRunBindingsWithoutPaging() {
+    fun leftToRightClosesWhileRightToLeftAndDoubleTapRunBindings() {
         show(apps(3))
         slide(60)
+        assertEquals(1, closes)
+        assertEquals(0, ltr)
         slide(-60)
+        assertEquals(1, rtl)
         compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { doubleClick(Offset(width * 0.3f, height * 0.9f)) }
         settle()
-        assertEquals(1, ltr)
-        assertEquals(1, rtl)
         assertEquals(1, doubleTaps)
         assertEquals(0, flips)
-        assertEquals(0, closes)
         assertTrue(exists("App 00"))
         assertEquals(0, launched.size)
     }
@@ -282,7 +304,8 @@ class AppListPagingTest {
         show()
         slide(60)
         slide(-60)
-        assertEquals(1, ltr)
+        assertEquals(1, closes)
+        assertEquals(0, ltr)
         assertEquals(1, rtl)
         assertEquals(0, flips)
         assertTrue(exists("App 00"))
@@ -468,9 +491,32 @@ class AppListPagingTest {
         val endPage = all.indexOfFirst { it.label.startsWith("G") } / rows
         assertEquals(all[endPage * rows].label, shownLabels(pattern).first())
         assertEquals(0, closes)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
+        assertEquals(0, keyboardShows)
+        assertEquals(0, ltr)
+        assertEquals(0, rtl)
         assertTrue(flips >= 1)
         val pages = listOf(0) + (0..6).map { all.indexOfFirst { a -> a.label.startsWith('A' + it) } / rows }
         assertEquals(pages.zipWithNext().count { (a, b) -> a != b }, flips)
+    }
+
+    @Test
+    fun slideOverLetterIndexThatDriftsSidewaysTriggersNothing() {
+        show(lettered())
+        val b = letterSlotCentre('B')
+        val d = letterSlotCentre('D')
+        compose.onRoot().performTouchInput {
+            down(b)
+            moveTo(d)
+            moveTo(d - Offset(80 * density, 0f))
+            up()
+        }
+        settle()
+        assertEquals(0, closes)
+        assertEquals(0, ltr)
+        assertEquals(0, rtl)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
+        assertEquals(0, keyboardShows)
     }
 
     @Test

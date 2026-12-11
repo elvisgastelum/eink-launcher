@@ -20,6 +20,9 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -37,7 +40,9 @@ import java.util.Locale
  * last day: today on Today, the last day of the week (by the phone's week rule) on This week, and no date on All;
  * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu, opens the
  * Completed page or starts another add. The Completed page is opened by the bar, on its first page, and closed by its
- * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose].
+ * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose]. A
+ * right-to-left swipe on the list, the Completed page or the month page also calls [onClose], back home; a
+ * left-to-right swipe there runs its saved binding (`resolveSwipe` holds these rules for every screen).
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
  * PopUpHost. Edit puts the task's text in the field and Add reads Save; the text typed before comes back after
@@ -185,94 +190,96 @@ fun TasksRoute(
             ),
         )
     }
-    if (showingCompleted) {
-        CompletedTasksScreen(
-            tasks = doneTasks,
-            today = calendar.today,
-            zone = zone,
-            locale = locale,
-            autoClear = autoClear,
-            page = completedPage,
-            onPageChange = { completedPage = it },
-            onRestore = { task -> scope.launchWrite { repository.setDone(task.id, false) } },
-            onTaskLongPress = openCompletedMenu,
-            onAutoClearChange = { on -> scope.launchWrite { repository.setAutoClearEnabled(on) } },
-            onChooseAutoClearDelay = {
-                popUps.showAutoClearDelayChoice(autoClear.delay) { delay ->
-                    scope.launchWrite { repository.setAutoClearDelay(delay) }
-                }
-            },
-            onClearList = {
-                popUps.showClearList(doneTasks.size) { scope.launchWrite { repository.clearDone() } }
-            },
-            onBack = { leaveCompleted() },
-            modifier = modifier,
-        )
-    } else if (datePageTask != null) {
-        TaskDatePage(
-            initial = datePageTask.dueDate ?: calendar.today,
-            today = calendar.today,
-            locale = locale,
-            onSet = { date ->
-                datePageFor = null
-                scope.launchWrite { repository.setDueDate(datePageTask.id, date) }
-            },
-            onClear = {
-                datePageFor = null
-                scope.launchWrite { repository.setDueDate(datePageTask.id, null) }
-            },
-            onBack = { datePageFor = null },
-            modifier = modifier,
-        )
-    } else {
-        TasksScreen(
-            tab = tab,
-            onTabChange = { next ->
-                addedId = null
-                chosenTab = next.storageId
-                scope.launchWrite { repository.setLastTab(next) }
-            },
-            text = fieldText,
-            onTextChange = { fieldText = it },
-            tasks = openTasks,
-            doneCount = doneCount,
-            calendar = calendar,
-            locale = locale,
-            onSubmit = { text ->
-                val id = editingId
-                if (id != null) {
-                    scope.launchWrite { repository.setText(id, text) }
-                    endEdit()
-                } else {
-                    scope.launchWrite { repository.add(text, calendar.lastDueDate(tab))?.let { addedId = it } }
-                    fieldText = ""
-                }
-            },
-            onToggleDone = { task ->
-                addedId = null
-                scope.launchWrite { repository.setDone(task.id, true) }
-            },
-            onOpenCompleted = {
-                addedId = null
-                completedPage = 0
-                showingCompleted = true
-            },
-            onClose = onClose,
-            modifier = modifier,
-            onTaskLongPress = openMenu,
-            editingId = editingId,
-            followId = addedId,
-            // Starting another add stops keeping the last new task in view.
-            onAddingStart = { addedId = null },
-            move = movingTask?.let { task ->
-                TaskMove(
-                    task = task,
-                    onUp = { scope.launchWrite { repository.moveUp(task.id, tab) } },
-                    onDown = { scope.launchWrite { repository.moveDown(task.id, tab) } },
-                    onDone = { movingId = null },
-                )
-            },
-        )
+    ProvideScreenGestures(ScreenGestures(GestureScreen.Tasks, onGoHome = onClose)) {
+        if (showingCompleted) {
+            CompletedTasksScreen(
+                tasks = doneTasks,
+                today = calendar.today,
+                zone = zone,
+                locale = locale,
+                autoClear = autoClear,
+                page = completedPage,
+                onPageChange = { completedPage = it },
+                onRestore = { task -> scope.launchWrite { repository.setDone(task.id, false) } },
+                onTaskLongPress = openCompletedMenu,
+                onAutoClearChange = { on -> scope.launchWrite { repository.setAutoClearEnabled(on) } },
+                onChooseAutoClearDelay = {
+                    popUps.showAutoClearDelayChoice(autoClear.delay) { delay ->
+                        scope.launchWrite { repository.setAutoClearDelay(delay) }
+                    }
+                },
+                onClearList = {
+                    popUps.showClearList(doneTasks.size) { scope.launchWrite { repository.clearDone() } }
+                },
+                onBack = { leaveCompleted() },
+                modifier = modifier,
+            )
+        } else if (datePageTask != null) {
+            TaskDatePage(
+                initial = datePageTask.dueDate ?: calendar.today,
+                today = calendar.today,
+                locale = locale,
+                onSet = { date ->
+                    datePageFor = null
+                    scope.launchWrite { repository.setDueDate(datePageTask.id, date) }
+                },
+                onClear = {
+                    datePageFor = null
+                    scope.launchWrite { repository.setDueDate(datePageTask.id, null) }
+                },
+                onBack = { datePageFor = null },
+                modifier = modifier,
+            )
+        } else {
+            TasksScreen(
+                tab = tab,
+                onTabChange = { next ->
+                    addedId = null
+                    chosenTab = next.storageId
+                    scope.launchWrite { repository.setLastTab(next) }
+                },
+                text = fieldText,
+                onTextChange = { fieldText = it },
+                tasks = openTasks,
+                doneCount = doneCount,
+                calendar = calendar,
+                locale = locale,
+                onSubmit = { text ->
+                    val id = editingId
+                    if (id != null) {
+                        scope.launchWrite { repository.setText(id, text) }
+                        endEdit()
+                    } else {
+                        scope.launchWrite { repository.add(text, calendar.lastDueDate(tab))?.let { addedId = it } }
+                        fieldText = ""
+                    }
+                },
+                onToggleDone = { task ->
+                    addedId = null
+                    scope.launchWrite { repository.setDone(task.id, true) }
+                },
+                onOpenCompleted = {
+                    addedId = null
+                    completedPage = 0
+                    showingCompleted = true
+                },
+                onClose = onClose,
+                modifier = modifier,
+                onTaskLongPress = openMenu,
+                editingId = editingId,
+                followId = addedId,
+                // Starting another add stops keeping the last new task in view.
+                onAddingStart = { addedId = null },
+                move = movingTask?.let { task ->
+                    TaskMove(
+                        task = task,
+                        onUp = { scope.launchWrite { repository.moveUp(task.id, tab) } },
+                        onDown = { scope.launchWrite { repository.moveDown(task.id, tab) } },
+                        onDone = { movingId = null },
+                    )
+                },
+            )
+        }
     }
 }
 

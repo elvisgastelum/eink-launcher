@@ -17,7 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 
 /**
  * The global gesture handlers, provided once above the screens with [ProvideLauncherGestures]
- * (MVP-51 wires the saved bindings). Screens never supply these themselves.
+ * (MVP-51 wires the saved bindings). A screen whose swipes mean something of its own names itself with
+ * [ProvideScreenGestures] instead, and [resolveSwipe] decides when these run.
  */
 @Stable
 class LauncherGestureActions(
@@ -37,10 +38,12 @@ fun ProvideLauncherGestures(actions: LauncherGestureActions, content: @Composabl
 
 /**
  * The one gesture arbiter a screen puts on its root or page container. A drag of at least
- * [GestureSwipeThreshold] calls exactly one handler chosen by its dominant axis: up is [onNextPage],
- * down is [onPreviousPage], left-to-right and right-to-left go to the provided
- * [LauncherGestureActions]. A shorter drag calls nothing. Double tap goes to the provided actions
- * and [onLongPress] (when not null) handles a long press. Nothing follows the finger.
+ * [GestureSwipeThreshold] does exactly one thing, which [resolveSwipe] picks from its dominant axis and the
+ * screen provided with [ProvideScreenGestures] ([GestureScreen.Other] when none is): up is [onNextPage],
+ * down is [onPreviousPage] (or the screen's own action on its first page, as [isFirstPage] tells), and
+ * left-to-right and right-to-left go to the provided [LauncherGestureActions] unless the screen leads
+ * home with them. A shorter drag calls nothing. Double tap goes to the provided actions and
+ * [onLongPress] (when not null) handles a long press. Nothing follows the finger.
  *
  * Why this works: detectTapGestures waits for an unconsumed down, and clickable children
  * (noMotionClickable) consume their down, so double tap and long-press only fire on empty space and
@@ -54,8 +57,11 @@ fun Modifier.launcherGestures(
     onNextPage: () -> Unit = {},
     onPreviousPage: () -> Unit = {},
     onLongPress: (() -> Unit)? = null,
+    isFirstPage: () -> Boolean = { true },
 ): Modifier {
     val actions by rememberUpdatedState(LocalLauncherGestureActions.current)
+    val screen by rememberUpdatedState(LocalScreenGestures.current)
+    val currentIsFirstPage by rememberUpdatedState(isFirstPage)
     val currentNext by rememberUpdatedState(onNextPage)
     val currentPrevious by rememberUpdatedState(onPreviousPage)
     val currentLongPress by rememberUpdatedState(onLongPress)
@@ -82,12 +88,16 @@ fun Modifier.launcherGestures(
                     }
                     if (finished) {
                         // Travel counts from the down position, touch slop included.
-                        when (classifySwipe(last.x - down.position.x, last.y - down.position.y, threshold)) {
-                            SwipeDirection.Up -> currentNext()
-                            SwipeDirection.Down -> currentPrevious()
-                            SwipeDirection.LeftToRight -> actions.onSwipeLeftToRight()
-                            SwipeDirection.RightToLeft -> actions.onSwipeRightToLeft()
-                            null -> Unit
+                        val direction = classifySwipe(last.x - down.position.x, last.y - down.position.y, threshold)
+                        if (direction != null) {
+                            when (resolveSwipe(screen.screen, direction, currentIsFirstPage())) {
+                                SwipeAction.NextPage -> currentNext()
+                                SwipeAction.PreviousPage -> currentPrevious()
+                                SwipeAction.SavedLeftToRight -> actions.onSwipeLeftToRight()
+                                SwipeAction.SavedRightToLeft -> actions.onSwipeRightToLeft()
+                                SwipeAction.GoHome -> screen.onGoHome()
+                                SwipeAction.FocusSearch -> screen.onFocusSearch()
+                            }
                         }
                     }
                 }

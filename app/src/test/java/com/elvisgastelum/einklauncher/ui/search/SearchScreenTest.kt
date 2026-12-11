@@ -4,11 +4,15 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -25,6 +29,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -59,6 +65,14 @@ class SearchScreenTest {
     private var flips = 0
     private var settingsOpened = 0
     private var closes = 0
+    private var keyboardShows = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() {
+            keyboardShows++
+        }
+
+        override fun hide() {}
+    }
     private val launched = mutableListOf<AppEntry>()
     private val longPressed = mutableListOf<AppEntry>()
 
@@ -82,15 +96,17 @@ class SearchScreenTest {
 
     @androidx.compose.runtime.Composable
     private fun list(apps: List<AppEntry>, settings: LauncherSettings) {
-        AppListScreen(
-            apps = apps,
-            settings = settings,
-            onLaunch = { launched += it },
-            onLongPress = { longPressed += it },
-            onOpenSettings = { settingsOpened++ },
-            onPageFlip = { flips++ },
-            onClose = { closes++ },
-        )
+        CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+            AppListScreen(
+                apps = apps,
+                settings = settings,
+                onLaunch = { launched += it },
+                onLongPress = { longPressed += it },
+                onOpenSettings = { settingsOpened++ },
+                onPageFlip = { flips++ },
+                onClose = { closes++ },
+            )
+        }
     }
 
     private fun settle() {
@@ -347,12 +363,30 @@ class SearchScreenTest {
     }
 
     @Test
-    fun swipeDownOnFirstPageOfResultsClosesAndDiscardsQuery() {
+    fun swipeDownOnFirstPageOfResultsFocusesSearchAndKeepsQuery() {
         show(numbered())
         type("App")
+        // Typing leaves the field focused; Back would hide the keyboard and keep that focus, so the swipe must ask
+        // for the keyboard itself, not only move the focus.
+        keyboardShows = 0
         swipePrevious()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+        assertTrue("keyboard shown $keyboardShows times", keyboardShows >= 1)
+        assertEquals(0, closes)
+        assertEquals("App", queryText())
+        assertTrue(exists("App 00"))
+    }
+
+    @Test
+    fun leftToRightSwipeOnResultsClosesAndDiscardsQuery() {
+        show(numbered())
+        type("App")
+        compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput {
+            val start = Offset(width * 0.4f, height * 0.5f)
+            swipe(start, start + Offset(60 * density, 0f), durationMillis = 200)
+        }
+        settle()
         assertEquals(1, closes)
-        assertEquals(0, flips)
         assertEquals("", queryText())
     }
 

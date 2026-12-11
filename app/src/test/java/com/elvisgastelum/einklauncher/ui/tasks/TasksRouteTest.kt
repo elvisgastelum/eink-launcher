@@ -54,6 +54,8 @@ import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +106,9 @@ class TasksRouteTest {
     private lateinit var repository: TasksRepository
     private var closes = 0
     private var callerBacks = 0
+    private var ltr = 0
+    private var rtl = 0
+    private var doubleTaps = 0
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
     private var greyColour = Color.Unspecified
@@ -132,7 +137,15 @@ class TasksRouteTest {
                 BackHandler { callerBacks++ }
                 PopUpHost {
                     if (visible) {
-                        TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                        ProvideLauncherGestures(
+                            LauncherGestureActions(
+                                onSwipeLeftToRight = { ltr++ },
+                                onSwipeRightToLeft = { rtl++ },
+                                onDoubleTap = { doubleTaps++ },
+                            ),
+                        ) {
+                            TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                        }
                     }
                 }
             }
@@ -498,6 +511,70 @@ class TasksRouteTest {
         }
         waitForGone("Task 01")
         assertTrue(compose.onAllNodesWithTag(TASK_ROW_TAG).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun swipeSideways(tag: String, rightToLeft: Boolean) {
+        compose.onNodeWithTag(tag).performTouchInput {
+            val (from, to) = if (rightToLeft) 0.8f to 0.2f else 0.2f to 0.8f
+            swipe(Offset(width * from, height / 2f), Offset(width * to, height / 2f), durationMillis = 200)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun rightToLeftSwipeOnTheListReturnsHome() {
+        show()
+        swipeSideways("pagedScreen", rightToLeft = true)
+        compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
+        assertEquals(0, rtl)
+    }
+
+    @Test
+    fun leftToRightSwipeOnTheListStillRunsTheSavedBinding() {
+        show()
+        swipeSideways("pagedScreen", rightToLeft = false)
+        compose.waitUntil(timeoutMillis = 5_000) { ltr == 1 }
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun rightToLeftSwipeOnTheCompletedPageReturnsHome() {
+        show()
+        waitForText("Completed · 0")
+        compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
+        waitForText("Back")
+        swipeSideways(COMPLETED_SCREEN_TAG, rightToLeft = true)
+        compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
+        assertEquals(0, rtl)
+    }
+
+    @Test
+    fun rightToLeftSwipeOnTheDatePageReturnsHome() {
+        seed("Pay rent")
+        show()
+        waitForText("Pay rent")
+        menu("Pay rent", "Set date")
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        swipeSideways(TASK_DATE_PAGE_TAG, rightToLeft = true)
+        compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
+        assertEquals(0, rtl)
+    }
+
+    @Test
+    fun swipeUpAndDownStillTurnPagesOnTheTasksList() {
+        for (n in 1..30) seed("Task %02d".format(n))
+        show()
+        waitForText("Task 01")
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.3f), durationMillis = 200)
+        }
+        waitForGone("Task 01")
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.3f), Offset(width / 2f, height * 0.7f), durationMillis = 200)
+        }
+        waitForText("Task 01")
+        assertEquals(0, closes)
     }
 
     @Test
