@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.BatteryManager
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -16,9 +19,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
@@ -51,8 +57,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val LINE_TAG = "status_line"
+private const val AREA_TAG = "status_area"
+
+/** The day of the device check, a Friday: "Fri, Dec 11". */
+private val FRIDAY: ZonedDateTime = ZonedDateTime.of(2026, 12, 11, 10, 25, 0, 0, ZoneId.of("UTC"))
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "en-rUS-w360dp-h640dp")
@@ -85,6 +96,8 @@ class HomeStatusLineTest {
     private fun show(
         settings: LauncherSettings = LauncherSettings(),
         taskCounts: TaskCounts? = null,
+        at: ZonedDateTime = now,
+        margin: Dp = 0.dp,
         onOpenTasks: (TaskFilter) -> Unit = {},
     ) {
         compose.setContent {
@@ -92,17 +105,101 @@ class HomeStatusLineTest {
                 CompositionLocalProvider(
                     LocalOptInServices provides OptInServices(source, AccessibilitySystemActions()),
                 ) {
-                    HomeStatusLine(
-                        settings,
-                        modifier = Modifier.testTag(LINE_TAG),
-                        now = { now },
-                        taskCounts = taskCounts,
-                        onOpenTasks = onOpenTasks,
-                    )
+                    // Home pads its content by the screen margin on both sides; [margin] stands for that padding.
+                    Box(Modifier.fillMaxWidth().padding(horizontal = margin).testTag(AREA_TAG)) {
+                        HomeStatusLine(
+                            settings,
+                            modifier = Modifier.testTag(LINE_TAG),
+                            now = { at },
+                            taskCounts = taskCounts,
+                            onOpenTasks = onOpenTasks,
+                        )
+                    }
                 }
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** The text of [tag] is drawn whole: no line ends in "…", no line is dropped and none runs past its box. */
+    private fun assertNotCut(tag: String) {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val result = results.single()
+        val ellipsized = (0 until result.lineCount).any { result.isLineEllipsized(it) }
+        assertFalse("$tag is cut with an ellipsis", ellipsized)
+        assertFalse("$tag has more lines than it may show", result.multiParagraph.didExceedMaxLines)
+        (0 until result.lineCount).forEach {
+            assertTrue("$tag line $it runs past its width", result.getLineRight(it) <= result.size.width + 0.5f)
+        }
+    }
+
+    /**
+     * [tags] read in order: each segment follows the one before on its line, or starts the next line at the line's left
+     * edge (so no separator leads a line); every segment stays inside the area home gives the line.
+     */
+    private fun assertReadingOrder(tags: List<String>) {
+        val area = bounds(AREA_TAG)
+        val line = bounds(LINE_TAG)
+        tags.forEach {
+            val b = bounds(it)
+            assertTrue("$it ends at ${b.right}, past the area's ${area.right}", b.right <= area.right + 0.5f)
+        }
+        tags.zipWithNext().forEach { (a, b) ->
+            val first = bounds(a)
+            val next = bounds(b)
+            if (next.top < first.bottom - 0.5f) {
+                assertTrue("$b follows $a on its line", next.left >= first.right - 0.5f)
+            } else {
+                assertEquals("$b starts its line at the left edge", line.left, next.left, 0.5f)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w417dp-h835dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `at XL on the HiBreak the whole date shows and the rest wraps to a second line in order`() {
+        // The phone: 720 x 1440 px at 276 dpi, home pads 16 dp on each side. At XL the line read "Fri, De…".
+        context.sendStickyBroadcast(battery(39))
+        val opened = mutableListOf<TaskFilter>()
+        show(
+            LauncherSettings(showDate = true, textSize = TextSize.XL),
+            counts,
+            at = FRIDAY,
+            margin = 16.dp,
+        ) { opened += it }
+
+        compose.onNodeWithTag(HOME_STATUS_DATE_TAG).assertTextEquals("Fri, Dec 11")
+        assertNotCut(HOME_STATUS_DATE_TAG)
+        compose.onNodeWithTag(HOME_STATUS_BATTERY_TAG).assertTextEquals("39%")
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("3 this week")
+        assertNotCut(HOME_STATUS_TASKS_TAG)
+        assertReadingOrder(listOf(HOME_STATUS_DATE_TAG, HOME_STATUS_BATTERY_TAG, HOME_STATUS_TASKS_TAG))
+        val date = bounds(HOME_STATUS_DATE_TAG)
+        assertTrue("the line wraps to a second line", bounds(LINE_TAG).height > date.height * 1.5f)
+
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(TaskFilter.THIS_WEEK), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w417dp-h835dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `at M on the HiBreak the status line stays on one line`() {
+        context.sendStickyBroadcast(battery(39))
+        source.flow.value = available("a" to 3)
+        show(LauncherSettings(showDate = true, textSize = TextSize.M), counts, at = FRIDAY, margin = 16.dp)
+
+        val tags = listOf(HOME_STATUS_DATE_TAG, HOME_STATUS_BATTERY_TAG, HOME_STATUS_NOTIFICATIONS_TAG, HOME_STATUS_TASKS_TAG)
+        assertNotCut(HOME_STATUS_DATE_TAG)
+        assertReadingOrder(tags)
+        val date = bounds(HOME_STATUS_DATE_TAG)
+        tags.forEach { assertTrue("$it is on the date's line", bounds(it).top < date.bottom) }
+        assertEquals(date.height, bounds(LINE_TAG).height, 1f)
     }
 
     private fun send(intent: Intent) {
