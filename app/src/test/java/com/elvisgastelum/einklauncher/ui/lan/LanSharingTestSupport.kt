@@ -57,7 +57,7 @@ internal class FakeWifiWatcher(initial: WifiState?) : WifiWatcher {
 /**
  * Everything the LAN sharing screen uses, faked: a real [LanSharingController] whose work runs at once on the calling
  * thread, over [server] and [wifi]. Provide [deps] through [LocalLanSharing]. [clock] is the screen's clock in
- * milliseconds; advance it past [LAN_BUTTON_SETTLE_MILLIS] before tapping the main button again after it changed.
+ * milliseconds; advance it by [LAN_BUTTON_SETTLE_MILLIS] after a main-button tap, or the next tap is a double tap.
  * Call [close] after the test.
  */
 internal class FakeLanSharing(
@@ -91,7 +91,7 @@ internal class FakeLanSharing(
         now = { clock },
     )
 
-    /** Moves [clock] past the main button's settle time. */
+    /** Moves [clock] past the main button's double-tap window. */
     fun settle() {
         clock += LAN_BUTTON_SETTLE_MILLIS
     }
