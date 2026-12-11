@@ -556,4 +556,60 @@ class SharedStorageWriteTest {
         assertEquals("n", File(root, "Books/Notes.txt").readText())
     }
 
+    // A selection as one .zip
+
+    @Test
+    fun aSelectionZipHoldsEachItemUnderItsOwnNameAndLeavesOutLinks() {
+        // Links that lead outside are never items at all; these lead inside, and are still left out.
+        Files.createSymbolicLink(File(root, "Books/Shortcut").toPath(), File(root, "Documents").toPath())
+        Files.createSymbolicLink(File(root, "Books/alias.epub").toPath(), File(root, "Books/Dune.epub").toPath())
+        Files.createSymbolicLink(File(root, "Books/Calibre/inner.txt").toPath(), File(outside, "secret.txt").toPath())
+        val out = ByteArrayOutputStream()
+        var steps = 0
+
+        storage.writeZip(listOf(item("Books/Dune.epub"), item("Books/Calibre"), item("Books/Shortcut"), item("Books/alias.epub")), out) { steps++ }
+
+        val entries = sortedMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        assertEquals(
+            mapOf(
+                "Calibre/" to "",
+                "Calibre/Emma.epub" to "emma",
+                "Calibre/Old/" to "",
+                "Calibre/Old/Persuasion.epub" to "persuasion",
+                "Dune.epub" to "spice",
+            ),
+            entries,
+        )
+        assertFalse(entries.values.any { it.contains("TOP-SECRET") })
+        assertTrue("progress was never reported", steps > 0)
+    }
+
+    @Test
+    fun aSelectionZipCutOffByItsReaderSendsNothingMore() {
+        File(root, "Books/big.bin").writeBytes(java.util.Random(7).let { r -> ByteArray(256 * 1024).also(r::nextBytes) })
+        var failed = false
+        var writesAfterFailure = 0
+        val out = object : java.io.OutputStream() {
+            var written = 0
+            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (failed) writesAfterFailure++
+                written += len
+                if (written > 4_096) {
+                    failed = true
+                    throw IOException("The browser went away")
+                }
+            }
+        }
+
+        assertThrows(IOException::class.java) { storage.writeZip(listOf(item("Books/big.bin"), item("Books/Dune.epub")), out) }
+
+        assertEquals(0, writesAfterFailure)
+    }
 }
