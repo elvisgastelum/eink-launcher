@@ -1,0 +1,120 @@
+package com.elvisgastelum.einklauncher.lan.http
+
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+/** One HTTP response. The writer adds Content-Length and `Connection: close`. */
+class HttpResponse(
+    val status: Int,
+    val headers: List<Pair<String, String>>,
+    val body: Body = Body.Empty,
+) {
+    sealed interface Body {
+        data object Empty : Body
+
+        class Bytes(val bytes: ByteArray) : Body
+
+        /** Streams the first [length] bytes of [file]; the length is fixed when the response is made. */
+        class FileContent(val file: File, val length: Long) : Body
+    }
+
+    fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
+
+    fun headerValues(name: String): List<String> =
+        headers.filter { it.first.equals(name, ignoreCase = true) }.map { it.second }
+
+    /** The body as UTF-8 text; empty for no body or a file. */
+    fun bodyText(): String = (body as? Body.Bytes)?.bytes?.toString(Charsets.UTF_8).orEmpty()
+
+    fun withHeaders(extra: List<Pair<String, String>>): HttpResponse = HttpResponse(status, headers + extra, body)
+
+    companion object {
+        fun html(status: Int, html: String, vararg extra: Pair<String, String>) = HttpResponse(
+            status,
+            listOf("Content-Type" to "text/html; charset=utf-8") + extra,
+            Body.Bytes(html.toByteArray(Charsets.UTF_8)),
+        )
+
+        fun text(status: Int, text: String, vararg extra: Pair<String, String>) = HttpResponse(
+            status,
+            listOf("Content-Type" to "text/plain; charset=utf-8") + extra,
+            Body.Bytes(text.toByteArray(Charsets.UTF_8)),
+        )
+
+        /** 303 See Other: the browser follows it with a GET, so a refresh never re-sends a form. */
+        fun redirect(location: String, vararg extra: Pair<String, String>) =
+            HttpResponse(303, listOf("Location" to location) + extra)
+    }
+}
+
+/** Writes a response and its body; every response closes the connection afterwards. */
+object HttpWriter {
+    private const val BUFFER_BYTES = 64 * 1024
+
+    /**
+     * Writes [response] to [out]. A file body is opened before anything is written, so a file that vanished
+     * fails with [IOException] while the connection can still be closed cleanly.
+     *
+     * @throws IllegalArgumentException when a header holds a line break or a non-ASCII character.
+     */
+    fun write(response: HttpResponse, out: OutputStream) {
+        val body = response.body
+        val length = when (body) {
+            HttpResponse.Body.Empty -> 0L
+            is HttpResponse.Body.Bytes -> body.bytes.size.toLong()
+            is HttpResponse.Body.FileContent -> body.length
+        }
+        val head = StringBuilder()
+            .append("HTTP/1.1 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
+        for ((name, value) in response.headers) {
+            require(name.isNotEmpty() && (name + value).all { it.code in 0x20..0x7E }) { "Unsafe header: $name" }
+            head.append(name).append(": ").append(value).append("\r\n")
+        }
+        head.append("Content-Length: ").append(length).append("\r\n")
+        head.append("Connection: close\r\n\r\n")
+
+        val fileInput: InputStream? = (body as? HttpResponse.Body.FileContent)?.let { FileInputStream(it.file) }
+        fileInput.use { input ->
+            out.write(head.toString().toByteArray(Charsets.US_ASCII))
+            when (body) {
+                HttpResponse.Body.Empty -> Unit
+                is HttpResponse.Body.Bytes -> out.write(body.bytes)
+                is HttpResponse.Body.FileContent -> copy(input!!, out, body.length)
+            }
+            out.flush()
+        }
+    }
+
+    private fun copy(input: InputStream, out: OutputStream, length: Long) {
+        val buffer = ByteArray(BUFFER_BYTES)
+        var remaining = length
+        while (remaining > 0) {
+            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            // The file shrank after the length was sent: close instead of sending a short, "complete" body.
+            if (n < 0) throw IOException("File ended $remaining bytes early")
+            out.write(buffer, 0, n)
+            remaining -= n
+        }
+    }
+
+    fun reason(status: Int): String = when (status) {
+        200 -> "OK"
+        303 -> "See Other"
+        400 -> "Bad Request"
+        403 -> "Forbidden"
+        404 -> "Not Found"
+        405 -> "Method Not Allowed"
+        408 -> "Request Timeout"
+        413 -> "Content Too Large"
+        415 -> "Unsupported Media Type"
+        431 -> "Request Header Fields Too Large"
+        500 -> "Internal Server Error"
+        501 -> "Not Implemented"
+        503 -> "Service Unavailable"
+        505 -> "HTTP Version Not Supported"
+        else -> "Status"
+    }
+}
