@@ -1,0 +1,323 @@
+package com.elvisgastelum.einklauncher.lan
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LanSharingControllerTest {
+    private val home = WifiState(name = "Home-5G", addresses = setOf(HOST))
+    private val server = FakeServer()
+    private val wifi = FakeWifi(home)
+    private val worker = QueueExecutor()
+    private val scope = TestScope(UnconfinedTestDispatcher())
+    private val controller = LanSharingController(server, wifi, worker, scope)
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test
+    fun startSharesAndIsBusyUntilTheServerAnswers() {
+        controller.start()
+        assertTrue(controller.busy.value)
+
+        worker.runAll()
+
+        assertEquals(running(), controller.serverState.value)
+        assertFalse(controller.busy.value)
+        assertNull(controller.stopReason.value)
+        assertEquals(1, server.starts)
+    }
+
+    @Test
+    fun stopStopsTheServer() {
+        controller.start()
+        worker.runAll()
+
+        controller.stop()
+        assertTrue(controller.busy.value)
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertFalse(controller.busy.value)
+        assertNull(controller.stopReason.value)
+    }
+
+    @Test
+    fun stopBeforeTheStartRunsNeverOpensASocket() {
+        controller.start()
+        controller.stop()
+        worker.runAll()
+
+        assertEquals(0, server.starts)
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun leavingWhileTheSocketIsBindingStopsTheServerRightAfter() {
+        server.duringStart = { controller.stop() }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(1, server.starts)
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertFalse(controller.busy.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun aStopFromAnotherThreadWhileBindingStillStopsTheServer() {
+        val binding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.duringStart = {
+            binding.countDown()
+            release.await(5, TimeUnit.SECONDS)
+        }
+        val thread = Executors.newSingleThreadExecutor()
+        val real = LanSharingController(server, wifi, thread, scope)
+
+        real.start()
+        assertTrue(binding.await(5, TimeUnit.SECONDS))
+        real.stop()
+        release.countDown()
+        thread.submit {}.get(5, TimeUnit.SECONDS)
+        thread.shutdown()
+
+        assertEquals(LanServerState.Stopped(), real.serverState.value)
+        assertFalse(real.busy.value)
+    }
+
+    @Test
+    fun losingWifiWhileSharingStopsIt() {
+        controller.start()
+        worker.runAll()
+        assertEquals(1, wifi.watchers)
+
+        wifi.flow.value = null
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.WifiLost, controller.stopReason.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun movingToAnotherWifiStopsIt() {
+        controller.start()
+        worker.runAll()
+
+        wifi.flow.value = WifiState(name = "Office", addresses = setOf("10.0.0.2"))
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.WifiChanged, controller.stopReason.value)
+    }
+
+    @Test
+    fun aWifiChangeThatKeepsTheAddressKeepsSharing() {
+        controller.start()
+        worker.runAll()
+
+        wifi.flow.value = WifiState(name = "Office", addresses = setOf(HOST, "10.0.0.2"))
+        worker.runAll()
+
+        assertEquals(running(), controller.serverState.value)
+        assertNull(controller.stopReason.value)
+    }
+
+    @Test
+    fun startingOnAnAddressTheWifiNoLongerHasStopsAtOnce() {
+        wifi.flow.value = WifiState(name = null, addresses = setOf("10.0.0.2"))
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.WifiChanged, controller.stopReason.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun aStartWithoutWifiReportsWifiLost() {
+        server.nextStart = { LanServerState.Stopped(LanFailure.NoWifi) }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanStopReason.WifiLost, controller.stopReason.value)
+        assertFalse(controller.busy.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun noFreePortIsReported() {
+        server.nextStart = { LanServerState.Stopped(LanFailure.PortUnavailable) }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanStopReason.PortUnavailable, controller.stopReason.value)
+    }
+
+    @Test
+    fun noFreePortAfterTheWifiWentAwayIsWifiLost() {
+        server.nextStart = {
+            wifi.flow.value = null
+            LanServerState.Stopped(LanFailure.PortUnavailable)
+        }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanStopReason.WifiLost, controller.stopReason.value)
+    }
+
+    @Test
+    fun aStartThatThrowsIsAServerError() {
+        server.nextStart = { throw IllegalStateException("boom") }
+
+        controller.start()
+        worker.runAll()
+
+        assertEquals(LanStopReason.ServerError, controller.stopReason.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun aServerFailureWhileSharingIsReportedAndEndsTheWifiWatch() {
+        controller.start()
+        worker.runAll()
+
+        server.state.value = LanServerState.Stopped(LanFailure.ServerError)
+        worker.runAll()
+
+        assertEquals(LanStopReason.ServerError, controller.stopReason.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun leavingTheScreenWhileSharingKeepsTheReason() {
+        controller.start()
+        worker.runAll()
+
+        controller.stopBecause(LanStopReason.LeftScreen)
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.LeftScreen, controller.stopReason.value)
+    }
+
+    @Test
+    fun leavingTheScreenWhenNotSharingGivesNoReason() {
+        controller.stopBecause(LanStopReason.LeftScreen)
+        worker.runAll()
+
+        assertNull(controller.stopReason.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun startAndStopClearTheLastReason() {
+        controller.start()
+        worker.runAll()
+        wifi.flow.value = null
+        worker.runAll()
+        assertEquals(LanStopReason.WifiLost, controller.stopReason.value)
+
+        wifi.flow.value = home
+        controller.start()
+        assertNull(controller.stopReason.value)
+        worker.runAll()
+
+        controller.stopBecause(LanStopReason.LeftScreen)
+        worker.runAll()
+        assertEquals(LanStopReason.LeftScreen, controller.stopReason.value)
+        controller.stop()
+        assertNull(controller.stopReason.value)
+    }
+
+    @Test
+    fun aSecondStartWhileBusyIsIgnored() {
+        controller.start()
+        controller.start()
+        worker.runAll()
+
+        assertEquals(1, server.starts)
+        assertEquals(running(), controller.serverState.value)
+    }
+
+    @Test
+    fun aNewPinFromTheServerShows() {
+        controller.start()
+        worker.runAll()
+
+        server.state.value = running(pin = "105726")
+
+        assertEquals(running(pin = "105726"), controller.serverState.value)
+    }
+
+    private class FakeServer : LanServerControl {
+        override val state = MutableStateFlow<LanServerState>(LanServerState.Stopped())
+        var nextStart: () -> LanServerState = { running() }
+        var duringStart: () -> Unit = {}
+        var starts = 0
+
+        override fun start(): LanServerState {
+            starts++
+            duringStart()
+            if (state.value is LanServerState.Running) return state.value
+            return nextStart().also { state.value = it }
+        }
+
+        override fun stop() {
+            state.value = LanServerState.Stopped()
+        }
+    }
+
+    private class FakeWifi(initial: WifiState?) : WifiWatcher {
+        val flow = MutableStateFlow(initial)
+        var watchers = 0
+
+        override fun current(): WifiState? = flow.value
+
+        override fun updates(): Flow<WifiState?> = flow.onStart { watchers++ }.onCompletion { watchers-- }
+    }
+
+    /** Runs queued tasks only when asked, in order, so each test decides exactly when the worker runs. */
+    private class QueueExecutor : Executor {
+        private val tasks = ArrayDeque<Runnable>()
+
+        override fun execute(command: Runnable) {
+            tasks += command
+        }
+
+        fun runAll() {
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        }
+    }
+
+    private companion object {
+        const val HOST = "192.168.1.5"
+
+        fun running(pin: String = "482913") = LanServerState.Running("http://$HOST:8080", HOST, 8080, pin)
+    }
+}

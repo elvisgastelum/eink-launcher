@@ -12,6 +12,11 @@ import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.DomainModule
 import com.elvisgastelum.einklauncher.eink.EinkModule
 import com.elvisgastelum.einklauncher.eink.RefreshController
+import com.elvisgastelum.einklauncher.lan.AndroidWifiWatcher
+import com.elvisgastelum.einklauncher.lan.LanFileServer
+import com.elvisgastelum.einklauncher.lan.LanSharingController
+import com.elvisgastelum.einklauncher.lan.WifiWatcher
+import com.elvisgastelum.einklauncher.lan.asControl
 import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatusSource
 
@@ -46,4 +51,13 @@ class AppContainer(val context: Context) {
 
     /** Global actions through the accessibility service; connected while the user keeps the service on. */
     val systemActions: SystemActions by lazy { AccessibilitySystemActions() }
+
+    /** The LAN file server for all of shared storage. It listens only while [lanSharing] has started it. */
+    val lanFileServer: LanFileServer by lazy { LanFileServer.forDevice(context) }
+
+    /** The phone's Wi-Fi, for the LAN sharing screen and for stopping sharing when the Wi-Fi goes or changes. */
+    val wifiWatcher: WifiWatcher by lazy { AndroidWifiWatcher(context) }
+
+    /** The one LAN sharing controller: starts and stops [lanFileServer] in order and watches [wifiWatcher]. */
+    val lanSharing: LanSharingController by lazy { LanSharingController(lanFileServer.asControl(), wifiWatcher) }
 }
