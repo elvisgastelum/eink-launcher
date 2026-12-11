@@ -371,7 +371,8 @@ class PopUpTest {
     @Test
     fun aTapOnTheDimmedScreenOrBackClosesASheetButATapInsideDoesNot() {
         val state = PopUpState()
-        setHost(state)
+        var earlierBackCalls = 0
+        setHost(state, beforeHost = { BackHandler { earlierBackCalls++ } })
         showSheet(state)
         compose.onNodeWithText("Buy coffee filters").performClick()
         compose.waitForIdle()
@@ -384,6 +385,15 @@ class PopUpTest {
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertFalse(state.isVisible)
+        assertEquals(0, earlierBackCalls)
+    }
+
+    @Test
+    fun theSheetVeilIsHiddenFromAccessibilityButStillFindable() {
+        val state = PopUpState()
+        setHost(state)
+        showSheet(state)
+        compose.onNodeWithTag(POP_UP_VEIL_TAG).assertExists().assertHasNoClickAction()
     }
 
     @Test
