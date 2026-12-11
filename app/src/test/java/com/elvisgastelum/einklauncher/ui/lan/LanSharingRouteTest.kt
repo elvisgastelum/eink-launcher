@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -44,6 +46,7 @@ class LanSharingRouteTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val fake = FakeLanSharing()
+    private val dialog = FakePermissionDialog()
     private var backCalls = 0
     private var leftToRight = 0
     private var rightToLeft = 0
@@ -57,6 +60,7 @@ class LanSharingRouteTest {
         compose.setContent {
             CompositionLocalProvider(
                 LocalLanSharing provides fake.deps,
+                LocalActivityResultRegistryOwner provides dialog,
                 LocalLauncherGestureActions provides LauncherGestureActions(
                     onSwipeLeftToRight = { leftToRight++ },
                     onSwipeRightToLeft = { rightToLeft++ },
@@ -89,11 +93,36 @@ class LanSharingRouteTest {
         compose.waitForIdle()
     }
 
+    private fun answer(vararg granted: String) {
+        compose.runOnIdle { dialog.answer(*granted) }
+        compose.waitForIdle()
+    }
+
+    /** The owner has not ticked "don't ask again": Android would show its dialog again. */
+    private fun androidWillAskAgain() {
+        shadowOf(compose.activity.packageManager).setShouldShowRequestPermissionRationale(FINE, true)
+    }
+
+    private fun waitingForLocation() {
+        fake.wifiNameAccess.asks = true
+        fake.wifi.nameVisible = { fake.wifiNameAccess.allowed }
+    }
+
     private val keepScreenOn get() = view!!.keepScreenOn
 
     private fun moveTo(state: Lifecycle.State) {
         compose.activityRule.scenario.moveToState(state)
         compose.waitForIdle()
+    }
+
+    /** Android's permission dialog is an activity over the launcher: it pauses the launcher. */
+    private fun dialogCoversTheScreen() = moveTo(Lifecycle.State.STARTED)
+
+    /** The owner answers, the result is delivered, then the launcher resumes: Android's order. */
+    private fun dialogAnswers(vararg granted: String) {
+        compose.runOnIdle { dialog.answer(*granted) }
+        compose.waitForIdle()
+        moveTo(Lifecycle.State.RESUMED)
     }
 
     private fun startSharing() {
@@ -501,5 +530,147 @@ class LanSharingRouteTest {
         assertShown("Allow access")
         assertEquals(0, fake.server.starts)
         assertFalse(fake.server.isRunning)
+    }
+
+    @Test
+    fun openingAsksForLocationOnceWithAndroidsOwnDialog() {
+        waitingForLocation()
+        show()
+        assertEquals(listOf(listOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION")), dialog.requests)
+        assertShown("WI-FI", "Connected", "Start sharing")
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertEquals(1, dialog.requests.size)
+    }
+
+    @Test
+    fun grantingShowsTheWifiNameWithoutLeavingTheScreen() {
+        waitingForLocation()
+        show()
+        assertShown("Connected")
+        fake.wifiNameAccess.allowed = true
+        answer(FINE, COARSE)
+        assertShown("Home-5G")
+        assertNotShown("Connected")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun refusingKeepsConnectedAndStartSharingWorksAtOnce() {
+        waitingForLocation()
+        show()
+        answer()
+        assertShown("WI-FI", "Connected")
+        assertEquals(1, fake.wifiNameAccess.answers.size)
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun aRefusalAndroidWillAskAgainForIsPassedOn() {
+        waitingForLocation()
+        androidWillAskAgain()
+        show()
+        answer()
+        assertEquals(listOf(true), fake.wifiNameAccess.answers)
+    }
+
+    @Test
+    fun aRefusalAndroidWillNotAskAgainForIsPassedOn() {
+        waitingForLocation()
+        show()
+        answer()
+        assertEquals(listOf(false), fake.wifiNameAccess.answers)
+    }
+
+    @Test
+    fun theDialogsPauseShowsNoStopReasonAndStartWorksRightAfterIt() {
+        waitingForLocation()
+        show()
+        assertEquals(1, dialog.requests.size)
+        dialogCoversTheScreen()
+        assertEquals(0, fake.server.starts)
+        dialogAnswers()
+        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertShown("Connected")
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun grantingThroughTheDialogInAndroidsOrderShowsTheName() {
+        waitingForLocation()
+        show()
+        dialogCoversTheScreen()
+        fake.wifiNameAccess.allowed = true
+        dialogAnswers(FINE, COARSE)
+        assertShown("Home-5G")
+        assertNotShown("Connected")
+        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertEquals(1, dialog.requests.size)
+    }
+
+    @Test
+    fun noDialogWhenLocationIsAlreadyAllowed() {
+        fake.wifiNameAccess.asks = true
+        fake.wifiNameAccess.allowed = true
+        fake.wifi.nameVisible = { fake.wifiNameAccess.allowed }
+        show()
+        assertTrue(dialog.requests.isEmpty())
+        assertShown("Home-5G")
+    }
+
+    @Test
+    fun noDialogWhenAndroidNoLongerAsks() {
+        fake.wifiNameAccess.asks = false
+        fake.wifi.nameVisible = { fake.wifiNameAccess.allowed }
+        show()
+        assertTrue(dialog.requests.isEmpty())
+        assertShown("Connected")
+    }
+
+    /** Checklist 15.28: location allowed in Android's settings while the screen stays open shows the name on return. */
+    @Test
+    fun allowingLocationInAndroidsSettingsAndComingBackShowsTheName() {
+        fake.wifi.nameVisible = { fake.wifiNameAccess.allowed }
+        show()
+        assertShown("Connected")
+        moveTo(Lifecycle.State.CREATED)
+        fake.wifiNameAccess.allowed = true
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Home-5G")
+        assertNotShown("Connected")
+        assertTrue(dialog.requests.isEmpty())
+    }
+
+    @Test
+    fun noDialogOnTheAllFilesAccessScreenButAskedOnceAccessIsOn() {
+        fake.access = false
+        fake.wifiNameAccess.asks = true
+        show()
+        assertTrue(dialog.requests.isEmpty())
+        fake.access = true
+        moveTo(Lifecycle.State.CREATED)
+        moveTo(Lifecycle.State.RESUMED)
+        assertEquals(1, dialog.requests.size)
+        assertShown("Start sharing")
+    }
+
+    /** Location is off or the name is hidden: Android returns `<unknown ssid>` although the access is allowed. */
+    @Test
+    fun allowedButNoNameFromAndroidKeepsConnected() {
+        fake.wifiNameAccess.allowed = true
+        fake.wifiNameAccess.asks = true
+        fake.wifi.flow.value = WifiState(null, setOf(FakeLanServer.HOST))
+        show()
+        assertShown("Connected", "Start sharing")
+        assertTrue(dialog.requests.isEmpty())
+    }
+
+    private companion object {
+        const val FINE = android.Manifest.permission.ACCESS_FINE_LOCATION
+        const val COARSE = android.Manifest.permission.ACCESS_COARSE_LOCATION
     }
 }

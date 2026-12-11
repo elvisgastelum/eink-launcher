@@ -19,6 +19,8 @@ import com.elvisgastelum.einklauncher.lan.WifiWatcher
 import com.elvisgastelum.einklauncher.lan.asControl
 import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatusSource
+import com.elvisgastelum.einklauncher.ui.lan.AndroidWifiNameAccess
+import com.elvisgastelum.einklauncher.ui.lan.WifiNameAccess
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -67,4 +69,7 @@ class AppContainer(val context: Context) {
 
     /** The one LAN sharing controller: starts and stops [lanFileServer] in order and watches [wifiWatcher]. */
     val lanSharing: LanSharingController by lazy { LanSharingController(lanFileServer.asControl(), wifiWatcher) }
+
+    /** The location access the LAN sharing screen asks for only to show the Wi-Fi name; one per process. */
+    val wifiNameAccess: WifiNameAccess by lazy { AndroidWifiNameAccess(context) }
 }

@@ -3,6 +3,7 @@ package com.elvisgastelum.einklauncher.lan
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import org.robolectric.shadows.ShadowWifiInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.lan.RobolectricNetworks.capabilities
@@ -21,6 +22,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -137,5 +139,49 @@ class AndroidWifiWatcherTest {
     @Config(shadows = [RefusingConnectivityManager::class])
     fun aRefusedRegistrationReportsNoWifiAndEnds() = runTest {
         assertEquals(listOf<WifiState?>(null), watcher.updates().toList())
+    }
+
+    /** Capabilities of a Wi-Fi network whose WifiInfo reads [ssid]; the shadow quotes a plain name, as Android does. */
+    private fun wifiCapabilities(ssid: String): NetworkCapabilities {
+        val info = ShadowWifiInfo.newInstance()
+        shadowOf(info).setSSID(ssid)
+        return capabilities(NetworkCapabilities.TRANSPORT_WIFI).also { shadowOf(it).setTransportInfo(info) }
+    }
+
+    /**
+     * Since Android 12, a callback without FLAG_INCLUDE_LOCATION_INFO never gets the Wi-Fi name, even with location
+     * access.
+     */
+    @Test
+    fun theWatchAsksAndroidToIncludeTheWifiName() = runTest {
+        collectInto(mutableListOf())
+        val field = ConnectivityManager.NetworkCallback::class.java.getDeclaredField("mFlags").apply { isAccessible = true }
+        val flags = field.getInt(callback())
+        assertTrue(flags and ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO != 0)
+    }
+
+    @Test
+    fun aWifiNetworksNameArrivesWithoutQuotes() = runTest {
+        val values = mutableListOf<WifiState?>()
+        collectInto(values)
+        val wifi = network(108)
+
+        callback().onCapabilitiesChanged(wifi, wifiCapabilities("Home-5G"))
+        callback().onLinkPropertiesChanged(wifi, linkProperties("192.168.1.5"))
+
+        assertEquals("Home-5G", values.last()?.name)
+    }
+
+    @Test
+    fun aHiddenWifiNameArrivesAsNoName() = runTest {
+        val values = mutableListOf<WifiState?>()
+        collectInto(values)
+        val wifi = network(109)
+
+        callback().onCapabilitiesChanged(wifi, wifiCapabilities("<unknown ssid>"))
+        callback().onLinkPropertiesChanged(wifi, linkProperties("192.168.1.5"))
+
+        assertNull(values.last()?.name)
+        assertEquals(mapOf(wifi.toString() to setOf("192.168.1.5")), values.last()?.networks)
     }
 }

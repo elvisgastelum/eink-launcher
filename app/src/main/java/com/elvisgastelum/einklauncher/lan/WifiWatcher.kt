@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.lan
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -17,8 +18,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * The phone's Wi-Fi as LAN sharing sees it. [networks] maps each connected Wi-Fi network (by Android's network id) to
  * the IPv4 addresses the phone has on it; two overlap for a moment while the phone moves from one network to another,
- * and the new one may hand out the same address. [name] is the network's name when Android shares it: Android hides it
- * from apps without location access, which the launcher does not ask for.
+ * and the new one may hand out the same address. [name] is the network's name when Android shares it: only to a watch
+ * started while the launcher has precise location access, which the LAN sharing screen asks for only to show the name,
+ * and only while location is on. [WifiWatcher.current] never has it.
  */
 data class WifiState(val name: String?, val networks: Map<String, Set<String>>) {
     /** One Wi-Fi network with [addresses]. */
@@ -127,7 +129,9 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
             }
         }
         val request = sharableWifiRequest()
-        val callback = object : ConnectivityManager.NetworkCallback() {
+        // Without this flag Android leaves the Wi-Fi name out of every callback, even with location access. With it,
+        // Android adds the name only while the launcher has precise location access and location is on.
+        val callback = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
                 update { capabilities(network, capabilities.isWifi(), capabilities.wifiName()) }
 

@@ -1,8 +1,12 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
+import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +42,7 @@ import kotlinx.coroutines.flow.map
 /**
  * What LAN sharing uses from the app and from Android. The app's own comes from [AppContainer]
  * (com.elvisgastelum.einklauncher.AppContainer); tests provide fakes through [LocalLanSharing].
+ * [wifiNameAccess] is the location access the screen asks for only to show the Wi-Fi name.
  * [now] is a monotonic clock in milliseconds; [lanName] is the stored name sharing announces as `<name>.local`.
  */
 class LanSharingDeps(
@@ -45,6 +50,7 @@ class LanSharingDeps(
     val hasAllFilesAccess: () -> Boolean,
     val openAllFilesAccess: () -> Boolean,
     val openWifiSettings: () -> Boolean,
+    val wifiNameAccess: WifiNameAccess,
     val now: () -> Long = SystemClock::uptimeMillis,
     val lanName: Flow<String> = flowOf(LanName.DEFAULT),
 )
@@ -67,6 +73,7 @@ private fun appLanSharingDeps(context: Context): LanSharingDeps {
         hasAllFilesAccess = ::hasAllFilesAccess,
         openAllFilesAccess = { openAllFilesAccess(context) },
         openWifiSettings = { openWifiSettings(context) },
+        wifiNameAccess = container.wifiNameAccess,
         lanName = container.settingsRepository.settings.map { it.lanName }.distinctUntilChanged(),
     )
 }
@@ -85,6 +92,9 @@ const val LAN_BUTTON_SETTLE_MILLIS = 500L
  *   over it, Recents, the screen turning off) stop it too; it never starts again by itself.
  * - While sharing, the screen is kept awake, and the controller stops sharing when the Wi-Fi goes or changes.
  * - All files access is read again on every resume; without it the server is stopped and screen 21 shows.
+ * - Once past screen 21, a visit asks once with Android's own dialog for the location access Android needs before it
+ *   tells the launcher the Wi-Fi name, unless it is allowed or Android no longer asks. Start never waits for the
+ *   answer; without the name, Ready shows "Connected".
  * [onBack] leaves the screen.
  */
 @Composable
@@ -99,6 +109,9 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     var hasAccess by remember { mutableStateOf(deps.hasAllFilesAccess()) }
+    // Whether Android gives the Wi-Fi name: read again on every resume (it may be allowed in Android's settings) and
+    // after the dialog answers.
+    var wifiNameAllowed by remember { mutableStateOf(deps.wifiNameAccess.granted()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, controller) {
         var paused = false
@@ -107,6 +120,7 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Lifecycle.Event.ON_RESUME -> {
                     paused = false
                     hasAccess = latestDeps.hasAllFilesAccess()
+                    wifiNameAllowed = latestDeps.wifiNameAccess.granted()
                 }
                 // Another app (a see-through one or an assistant only pauses the launcher), Recents or the screen
                 // turning off: the owner no longer has this screen. The pages this screen opens are only offered
@@ -125,7 +139,10 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val wifiUpdates = remember(controller) { controller.wifi.updates() }
+    // Android checks location access each time it reports the Wi-Fi but reports nothing new when access is allowed,
+    // so a watch started before that never gets the name: once it is allowed, a new watch starts. The value shown
+    // stays until the new watch reports, so the screen does not flicker.
+    val wifiUpdates = remember(controller, wifiNameAllowed) { controller.wifi.updates() }
     val wifi by wifiUpdates.collectAsState(initial = remember(controller) { controller.wifi.current() })
     val server by controller.serverState.collectAsState()
     val reason by controller.stopReason.collectAsState()
@@ -134,6 +151,25 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val lanName by remember(deps) { deps.lanName }.collectAsState(initial = null)
     val state = lanScreenState(hasAccess, wifi, server, reason, busy, lanName?.let { it + LanName.SUFFIX })
     val sharing = server is LanServerState.Running
+
+    val activity = LocalActivity.current
+    val askForWifiName = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val access = latestDeps.wifiNameAccess
+        wifiNameAllowed = access.granted()
+        // False once Android stops showing its dialog (refused twice, or "Don't ask again"). A dialog dismissed
+        // without an answer reads false too, so the launcher may stop asking until it restarts.
+        access.answered(askAgain = activity?.shouldShowRequestPermissionRationale(ACCESS_FINE_LOCATION) == true)
+    }
+    // Once per visit, and only past screen 21: the name shows only on Ready. The dialog pauses the launcher, which
+    // stops sharing, so never while sharing; nothing waits for the answer.
+    var askedForWifiName by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(hasAccess) {
+        if (!hasAccess || askedForWifiName) return@LaunchedEffect
+        if (controller.serverState.value is LanServerState.Running) return@LaunchedEffect
+        if (!latestDeps.wifiNameAccess.shouldAsk()) return@LaunchedEffect
+        askedForWifiName = true
+        askForWifiName.launch(WIFI_NAME_PERMISSIONS)
+    }
 
     // Access turned off while sharing (possible only if Android keeps the launcher running): stop at once.
     LaunchedEffect(hasAccess, sharing) {
