@@ -26,6 +26,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
@@ -97,7 +98,9 @@ class AboutScreenTest {
                         onDoubleTap = { doubleTaps++ },
                     ),
                 ) {
-                    SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                    PopUpHost {
+                        SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                    }
                 }
             }
         }

@@ -20,6 +20,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -71,13 +72,15 @@ class NotificationSectionTest {
             BackHandler { }
             val settings by repository.settings.collectAsState(LauncherSettings())
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
-                SettingsNavigation(
-                    repository = repository,
-                    settings = settings,
-                    apps = emptyList(),
-                    onClose = { },
-                    sections = defaultSettingsSections,
-                )
+                PopUpHost {
+                    SettingsNavigation(
+                        repository = repository,
+                        settings = settings,
+                        apps = emptyList(),
+                        onClose = { },
+                        sections = defaultSettingsSections,
+                    )
+                }
             }
         }
         settle()
@@ -100,10 +103,12 @@ class NotificationSectionTest {
         settle()
     }
 
-    private fun clickable(text: String) = hasText(text, substring = true) and hasClickAction()
+    private fun clickable(text: String) = hasText(text) and hasClickAction()
 
-    private fun exists(text: String) =
-        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    /** The row [name] showing [value] below it, in one node. */
+    private fun shows(name: String, value: String) = hasText(name) and hasText(value)
 
     private fun reveal(text: String) = compose.revealOnPagedScreen(::settle) { exists(text) }
 
@@ -116,32 +121,33 @@ class NotificationSectionTest {
     @Test
     fun countToggleFlipsAndPersistsWithoutTouchingBadges() {
         show()
-        reveal("Notification count: On")
+        reveal("Count on home")
+        compose.onNode(shows("Count on home", "On")).assertIsDisplayed()
         assertTrue(current().showNotificationCount)
-        tap("Notification count: On") { !it.showNotificationCount }
-        compose.onNodeWithText("Notification count: Off").assertIsDisplayed()
+        tap("Count on home") { !it.showNotificationCount }
+        compose.onNode(shows("Count on home", "Off")).assertIsDisplayed()
         assertFalse(current().showNotificationCount)
         assertTrue(current().showNotificationBadges)
-        tap("Notification count: Off") { it.showNotificationCount }
+        tap("Count on home") { it.showNotificationCount }
         assertTrue(current().showNotificationCount)
     }
 
     @Test
     fun badgesToggleFlipsAndPersistsWithoutTouchingCount() {
         show()
-        tap("Notification badges: On") { !it.showNotificationBadges }
-        compose.onNodeWithText("Notification badges: Off").assertIsDisplayed()
+        tap("Badges on favorites") { !it.showNotificationBadges }
+        compose.onNode(shows("Badges on favorites", "Off")).assertIsDisplayed()
         assertFalse(current().showNotificationBadges)
         assertTrue(current().showNotificationCount)
-        tap("Notification badges: Off") { it.showNotificationBadges }
+        tap("Badges on favorites") { it.showNotificationBadges }
         assertTrue(current().showNotificationBadges)
     }
 
     @Test
     fun accessRowIsOffByDefaultAndOnAfterGrantAndResume() {
         show()
-        reveal("Notification access: Off")
-        compose.onNodeWithText("Notification access: Off").assertIsDisplayed()
+        reveal("Notification access")
+        compose.onNode(shows("Notification access", "Off")).assertIsDisplayed()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val pkg = context.packageName
@@ -155,8 +161,8 @@ class NotificationSectionTest {
             compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         }
         settle()
-        reveal("Notification access: On")
-        compose.onNodeWithText("Notification access: On").assertIsDisplayed()
+        reveal("Notification access")
+        compose.onNode(shows("Notification access", "On")).assertIsDisplayed()
     }
 
     @Test
