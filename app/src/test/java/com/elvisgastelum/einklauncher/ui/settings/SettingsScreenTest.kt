@@ -210,6 +210,20 @@ class SettingsScreenTest {
         }
     }
 
+    // Pins the existing caller's behaviour, which the new optional ChoicePopUp parameters must not change.
+    @Test
+    fun choicePopUpOptionsAreAllDrawnInTheContentColour() {
+        show()
+        openPopUp("Text size")
+        listOf("S", "M", "L", "XL").forEach { option ->
+            val node = compose.onNode(inPopUp(option), useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            assertEquals(option, content, results.single().layoutInput.style.color)
+        }
+        compose.onNode(popUpOption("M")).assertIsSelected()
+    }
+
     @Test
     fun textSizeRowOpensAPopUpAndChoosingSavesAndCloses() {
         show()

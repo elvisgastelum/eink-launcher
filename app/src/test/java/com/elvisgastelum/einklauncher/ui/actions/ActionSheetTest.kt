@@ -227,6 +227,16 @@ class ActionSheetTest {
         assertTrue(compose.onAllNodes(hasText("X", substring = true) and hasText("App A", substring = true) and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty())
     }
 
+    // Pins the existing caller's behaviour, which the new optional NoMotionTextField parameter must not change.
+    @Test
+    fun renameFieldKeepsTheCursorWhereItIsTodayForThePrefilledName() {
+        show()
+        click("Rename")
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("x")
+        settle()
+        assertEquals("xApp A", compose.onAllNodes(hasSetTextAction())[0].fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
     @Test
     fun cancelInRenameReturnsToRows() {
         show()

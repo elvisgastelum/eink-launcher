@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
@@ -139,6 +140,18 @@ class HomeSectionTest {
         waitFor { stored().action(ActionBinding.HOME_BUTTON) == LauncherAction.DoNothing }
         waitFor { reveal("Home button"); shows("Home button", "Nothing") }
     }
+
+    // Pins the existing caller's behaviour, which the new optional NoMotionTextField parameter must not change.
+    @Test
+    fun footerNoteFieldKeepsTheCursorWhereItIsTodayForTheSavedNote() {
+        runBlocking { repository.setFooterNote("Old note") }
+        openFooterEditor()
+        type("x")
+        assertEquals("xOld note", fieldText())
+    }
+
+    private fun fieldText() = compose.onNode(hasContentDescription("Footer note")).fetchSemanticsNode()
+        .config[SemanticsProperties.EditableText].text
 
     @Test
     fun footerNoteSavesTypedText() {
