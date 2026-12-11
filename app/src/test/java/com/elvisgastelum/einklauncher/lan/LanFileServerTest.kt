@@ -174,6 +174,14 @@ class LanFileServerTest {
     }
 
     @Test
+    fun aVeryLongLocalHostIsRefusedWithoutThrowing() {
+        // About 14 KB of labels used to overflow the regex stack before sign-in.
+        assertFalse(isLanHost("a.".repeat(7000) + "local", "192.168.1.5"))
+        assertFalse(isLanHost("a".repeat(64) + ".local", "192.168.1.5"))
+        assertTrue(isLanHost("a".repeat(63) + ".local", "192.168.1.5"))
+    }
+
+    @Test
     fun startingTwiceKeepsTheSameServer() {
         val port = freePort()
         val server = server(listOf(port))
