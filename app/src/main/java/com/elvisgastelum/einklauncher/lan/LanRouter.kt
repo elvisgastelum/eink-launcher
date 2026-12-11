@@ -1,0 +1,241 @@
+package com.elvisgastelum.einklauncher.lan
+
+import com.elvisgastelum.einklauncher.lan.http.HttpRequest
+import com.elvisgastelum.einklauncher.lan.http.HttpResponse
+import com.elvisgastelum.einklauncher.lan.http.HttpWriter
+import com.elvisgastelum.einklauncher.lan.http.UrlCoding
+
+/**
+ * Answers every request of the LAN file site.
+ *
+ * - Every request must name the phone in its Host header ([isAllowedHost]), so a web page that rebinds
+ *   its own name to the phone's address gets nothing.
+ * - Without a session cookie, `GET /` shows the PIN page in place (so `/?path=Books` returns to Books
+ *   after sign-in), `GET /download` shows it for the file's folder, and anything else goes to `/`.
+ * - Sign-in is a same-origin POST that always answers with a redirect (POST-redirect-GET), so refreshing
+ *   never re-sends a PIN. A failed try leaves a one-shot notice cookie that the next page shows once.
+ * - Paths come only from `?path=` and go through [SharedStorage], which refuses anything outside.
+ *
+ * Routes that change files (MVP-77) go through [writeAction], which requires POST and the same origin.
+ */
+class LanRouter(
+    private val storage: SharedStorage,
+    private val auth: LanAuth,
+    private val pages: LanPages,
+    private val isAllowedHost: (String) -> Boolean,
+) {
+
+    fun handle(request: HttpRequest): HttpResponse {
+        val response = route(request)
+        // A notice is shown once: whatever page the browser gets next clears it.
+        val clearNotice = request.cookieValues(NOTICE_COOKIE).isNotEmpty() &&
+            response.headerValues("Set-Cookie").none { it.startsWith("$NOTICE_COOKIE=") }
+        return secured(if (clearNotice) response.withHeaders(listOf("Set-Cookie" to CLEAR_NOTICE)) else response)
+    }
+
+    /** The answer to a request the parser refused, with the same safety headers as every other answer. */
+    fun rejected(status: Int): HttpResponse = secured(HttpResponse.text(status, HttpWriter.reason(status) + "."))
+
+    /**
+     * True when a POST comes from this site's own pages. Browsers send Origin with every POST; it must be
+     * this site. When it is missing, or `null` (a privacy setting can force that), the browser's
+     * Sec-Fetch-Site, which pages cannot set, must say same-origin. A client that sends neither header is
+     * not a browser, so there is no signed-in user whose cookie it could borrow.
+     */
+    fun isSameOrigin(request: HttpRequest): Boolean {
+        val host = request.header("host") ?: return false
+        val origin = request.header("origin")
+        val site = request.header("sec-fetch-site")
+        return when {
+            origin != null && origin != "null" -> origin.equals("http://$host", ignoreCase = true)
+            site != null -> site == "same-origin"
+            else -> origin == null
+        }
+    }
+
+    private fun route(request: HttpRequest): HttpResponse {
+        val host = request.header("host")
+        if (host == null || !isAllowedHost(host)) return HttpResponse.text(400, "Unknown host.")
+        if (request.method != "GET" && request.method != "POST") {
+            return HttpResponse.text(405, "Method not allowed.", "Allow" to "GET, POST")
+        }
+        if (request.path == "/favicon.ico") return HttpResponse.text(404, "Not found.")
+
+        val signedIn = auth.isSignedIn(request.cookieValues(SESSION_COOKIE))
+        if (request.path == "/signin") {
+            return if (request.method == "POST") writeAction(request) { signIn(request, signedIn) } else HttpResponse.redirect("/")
+        }
+        if (!signedIn) return signedOut(request)
+        return when (request.path) {
+            "/" -> if (request.method == "GET") folder(request) else getOnly()
+            "/download" -> if (request.method == "GET") download(request) else getOnly()
+            else -> message(404, "Page not found.", emptyList())
+        }
+    }
+
+    /**
+     * Runs [action] only for a same-origin POST. Every route that changes something goes through here:
+     * sign-in now, and upload, new folder, rename, move and delete in MVP-77.
+     */
+    private inline fun writeAction(request: HttpRequest, action: () -> HttpResponse): HttpResponse = when {
+        request.method != "POST" -> HttpResponse.text(405, "Method not allowed.", "Allow" to "POST")
+        !isSameOrigin(request) -> HttpResponse.text(403, "Forbidden.")
+        else -> action()
+    }
+
+    private fun signedOut(request: HttpRequest): HttpResponse {
+        val path = request.query["path"].orEmpty()
+        return when {
+            request.method == "GET" && request.path == "/" -> pinPage(request, folderLink(path), status = 200)
+            // A download link opened while signed out: show the PIN page (never the file) for its folder.
+            request.method == "GET" && request.path == "/download" ->
+                pinPage(request, folderLink(path.substringBeforeLast('/', "")), status = 403)
+            else -> HttpResponse.redirect("/")
+        }
+    }
+
+    private fun signIn(request: HttpRequest, signedIn: Boolean): HttpResponse {
+        val contentType = request.header("content-type")?.substringBefore(';')?.trim()
+        if (!contentType.equals(FORM_TYPE, ignoreCase = true)) return HttpResponse.text(415, "Send the PIN form.")
+        if (request.contentLength > MAX_FORM_BYTES) return HttpResponse.text(413, "The form is too large.")
+        val bytes = request.body.readNBytes(request.contentLength.toInt())
+        if (bytes.size.toLong() != request.contentLength) return HttpResponse.text(400, "The form was cut off.")
+        val form = UrlCoding.parseForm(String(bytes, Charsets.ISO_8859_1))
+            ?: return HttpResponse.text(400, "The form could not be read.")
+
+        val next = safeNext(form["next"])
+        if (signedIn) return HttpResponse.redirect(next)
+        return when (val check = auth.checkPin(form["pin"].orEmpty())) {
+            is PinCheck.Accepted -> HttpResponse.redirect(next, "Set-Cookie" to sessionCookie(check.sessionToken))
+            is PinCheck.Wrong -> withNotice(next, "$NOTICE_WRONG${check.triesLeft}")
+            PinCheck.PinRenewed -> withNotice(next, NOTICE_RENEWED)
+            PinCheck.Malformed -> withNotice(next, NOTICE_FORMAT)
+            PinCheck.TooSoon -> withNotice(next, NOTICE_WAIT)
+        }
+    }
+
+    private fun pinPage(request: HttpRequest, next: String, status: Int): HttpResponse {
+        val notice = request.cookieValues(NOTICE_COOKIE).firstNotNullOfOrNull(::noticeText)
+        return HttpResponse.html(status, pages.pinPage(next, notice))
+    }
+
+    private fun withNotice(next: String, notice: String) =
+        HttpResponse.redirect(next, "Set-Cookie" to "$NOTICE_COOKIE=$notice; Path=/; HttpOnly; SameSite=Strict")
+
+    private fun folder(request: HttpRequest): HttpResponse {
+        val path = request.query["path"].orEmpty()
+        return when (val resolved = storage.resolve(path)) {
+            StoragePath.Invalid -> message(400, "This address isn't a folder on the phone.", emptyList())
+            StoragePath.Outside -> notFound("Folder not found.", path.split('/'))
+            is StoragePath.Inside -> when {
+                resolved.file.isDirectory ->
+                    HttpResponse.html(200, pages.filesPage(resolved.segments, storage.list(resolved.file)))
+                // A file's address opens the folder it is in.
+                resolved.file.isFile -> HttpResponse.redirect(LanPages.folderHref(resolved.segments.dropLast(1)))
+                else -> notFound("Folder not found.", resolved.segments)
+            }
+        }
+    }
+
+    private fun download(request: HttpRequest): HttpResponse {
+        val path = request.query["path"].orEmpty()
+        if (path.isEmpty()) return notFound("File not found.", emptyList())
+        return when (val resolved = storage.resolve(path)) {
+            StoragePath.Invalid -> message(400, "This address isn't a file on the phone.", emptyList())
+            StoragePath.Outside -> notFound("File not found.", path.split('/'))
+            is StoragePath.Inside -> {
+                val file = resolved.file
+                if (!file.isFile || !file.canRead()) {
+                    notFound("File not found.", resolved.segments)
+                } else {
+                    HttpResponse(
+                        200,
+                        listOf(
+                            "Content-Type" to "application/octet-stream",
+                            "Content-Disposition" to contentDisposition(resolved.segments.last()),
+                        ),
+                        HttpResponse.Body.FileContent(file, file.length()),
+                    )
+                }
+            }
+        }
+    }
+
+    /** A 404 page whose button opens the nearest folder above [segments] that exists. */
+    private fun notFound(message: String, segments: List<String>): HttpResponse {
+        val nearest = (segments.size - 1 downTo 1)
+            .map { segments.take(it) }
+            .firstOrNull { candidate ->
+                val resolved = storage.resolve(candidate.joinToString("/"))
+                resolved is StoragePath.Inside && resolved.file.isDirectory
+            }
+            .orEmpty()
+        return message(404, message, nearest)
+    }
+
+    private fun message(status: Int, message: String, folder: List<String>) = HttpResponse.html(
+        status,
+        pages.messagePage(message, "Open ${folder.lastOrNull() ?: "Storage"}", LanPages.folderHref(folder)),
+    )
+
+    private fun getOnly() = HttpResponse.text(405, "Method not allowed.", "Allow" to "GET")
+
+    private fun secured(response: HttpResponse): HttpResponse {
+        val isHtml = response.header("Content-Type")?.startsWith("text/html") == true
+        return response.withHeaders(
+            listOf(
+                "Content-Security-Policy" to if (isHtml) pages.contentSecurityPolicy else NO_CONTENT_POLICY,
+                "Cache-Control" to "no-store",
+                "X-Content-Type-Options" to "nosniff",
+                // Not no-referrer: under that policy browsers send `Origin: null` even on this site's own
+                // POSTs, and isSameOrigin would refuse every sign-in.
+                "Referrer-Policy" to "same-origin",
+                "X-Frame-Options" to "DENY",
+                "Cross-Origin-Opener-Policy" to "same-origin",
+                "Cross-Origin-Resource-Policy" to "same-origin",
+            ),
+        )
+    }
+
+    companion object {
+        const val SESSION_COOKIE = "lan_session"
+        const val NOTICE_COOKIE = "lan_notice"
+        private const val FORM_TYPE = "application/x-www-form-urlencoded"
+        private const val MAX_FORM_BYTES = 1024L
+        private const val NOTICE_WRONG = "wrong-"
+        private const val NOTICE_RENEWED = "renewed"
+        private const val NOTICE_FORMAT = "format"
+        private const val NOTICE_WAIT = "wait"
+        private const val CLEAR_NOTICE = "$NOTICE_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+        private const val NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"
+
+        /** No Max-Age or Expires: the browser drops it when it closes, and the server forgets it on stop. */
+        private fun sessionCookie(token: String) = "$SESSION_COOKIE=$token; Path=/; HttpOnly; SameSite=Strict"
+
+        /** `/` or `/?path=…` for a folder path that is at least well formed; anything else is the root. */
+        private fun folderLink(path: String): String =
+            if (path.isNotEmpty() && SharedStorage.isValidRelativePath(path)) LanPages.folderHref(path.split('/')) else "/"
+
+        /** Only this site's own folder pages; never another host, a scheme or a header break. */
+        private fun safeNext(raw: String?): String =
+            if (raw != null && (raw == "/" || raw.startsWith("/?path=")) && raw.all { it.code in 0x21..0x7E }) raw else "/"
+
+        private fun noticeText(value: String): String? = when {
+            value == NOTICE_RENEWED -> "Wrong PIN. The phone now shows a new PIN."
+            value == NOTICE_FORMAT -> "Enter the 6 digits shown on the phone."
+            value == NOTICE_WAIT -> "Not checked yet. Wait a second, then try again."
+            value.startsWith(NOTICE_WRONG) -> value.removePrefix(NOTICE_WRONG)
+                .takeIf { it.length == 1 }
+                ?.toIntOrNull()
+                ?.takeIf { it in 1 until LanAuth.MAX_WRONG_PINS }
+                ?.let { if (it == 1) "Wrong PIN. 1 try left." else "Wrong PIN. $it tries left." }
+            else -> null
+        }
+
+        /** An ASCII fallback name plus the exact UTF-8 name, so no file name can break the header. */
+        private fun contentDisposition(name: String): String {
+            val fallback = name.map { c -> if (c.code in 0x20..0x7E && c != '"' && c != '\\') c else '_' }.joinToString("")
+            return "attachment; filename=\"$fallback\"; filename*=UTF-8''${UrlCoding.encode(name, keepSlash = false)}"
+        }
+    }
+}
