@@ -75,6 +75,8 @@ class LanHiddenFoldersTest {
 
     @Test
     fun anotherSpellingIsHiddenToo() {
+        // Only this spelling is on disk, so a case-insensitive file system (macOS) cannot fold it into Android/data.
+        File(root, "Android").deleteRecursively()
         File(root, "android/DATA/com.other").mkdirs()
         File(root, "android/DATA/com.other/x.txt").writeText("x")
         val android = get("/?path=android").bodyText()
@@ -120,6 +122,14 @@ class LanHiddenFoldersTest {
         assertEquals("tune", entries["Android/media/song.txt"])
         assertEquals("dune", entries["Books/Dune.epub"])
         assertNoHiddenEntries(entries)
+    }
+
+    @Test
+    fun aZipOfAFileSelectedInsideDataLeavesItOut() {
+        val response = post("/selection?path=Android/data/com.example", "item" to "secret.txt", "do" to "zip")
+        assertEquals(200, response.status)
+        val entries = unzip(dechunk(written(response)))
+        assertTrue("entries: ${entries.keys}", entries.isEmpty())
     }
 
     private fun assertNoticeOnly(path: String, html: String, hiddenName: String) {
