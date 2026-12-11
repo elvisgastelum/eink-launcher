@@ -48,10 +48,19 @@ class MdnsNameAnnouncerTest {
         @Volatile
         var closed = false
 
+        /** Which sends fail, as when the Wi-Fi goes or Android refuses them. */
+        @Volatile
+        var failSend: (ByteArray) -> Boolean = { false }
+
+        /** True once the socket fails, as when the Wi-Fi goes. */
+        @Volatile
+        var failReceives = false
+
         override fun isOnLink(address: InetAddress): Boolean = isOnWifiSubnet(address, phone, 24)
 
         override fun receive(timeoutMillis: Int): MdnsDatagram? {
             if (closed) throw SocketException("Socket closed")
+            if (failReceives) throw SocketException("Network is down")
             val datagram = incoming.poll(5, TimeUnit.MILLISECONDS)
             if (datagram == null) clock.addAndGet(timeoutMillis.toLong())
             if (closed) throw SocketException("Socket closed")
@@ -60,6 +69,7 @@ class MdnsNameAnnouncerTest {
 
         override fun sendMulticast(message: ByteArray) {
             if (closed) throw SocketException("Socket closed")
+            if (failSend(message)) throw SocketException("Network is unreachable")
             sent += message
         }
 
@@ -75,20 +85,44 @@ class MdnsNameAnnouncerTest {
 
     private fun mdnsThreadAlive() = Thread.getAllStackTraces().keys.any { it.name == "lan-mdns" && it.isAlive }
 
+    private val host = MdnsHost("hibreak", phone)
+
+    private fun announcedTwice(transport: ThreadedTransport) =
+        waitUntil { transport.sent.count { it.contentEquals(MdnsMessages.response(host)) } == 2 }
+
+    /** Checks that the name was lost with [status] after the socket was closed and the lock released. */
+    private fun assertLostAndReleased(
+        status: LanNameStatus,
+        lost: LinkedBlockingQueue<LanNameStatus>,
+        transport: ThreadedTransport,
+        lock: FakeLock,
+    ) {
+        assertEquals(status, lost.poll(5, TimeUnit.SECONDS))
+        assertTrue(transport.closed)
+        assertFalse(lock.held)
+        assertEquals(1, lock.released)
+        waitUntil { !mdnsThreadAlive() }
+    }
+
     @Test
     fun anAnnouncedNameHoldsTheLockUntilClosedThenSaysGoodbyeAndReleasesEverything() {
         val lock = FakeLock()
         val transport = ThreadedTransport()
 
+        val lost = LinkedBlockingQueue<LanNameStatus>()
+
         val announcement = announcer(lock) { transport }.announce("hibreak", binding)
+        announcement.whenLost { lost += it }
 
         assertEquals(LanNameStatus.Announced, announcement.status)
         assertTrue(lock.held)
-        waitUntil { transport.sent.count { it.contentEquals(MdnsMessages.response(MdnsHost("hibreak", phone))) } == 2 }
+        announcedTwice(transport)
         assertTrue(mdnsThreadAlive())
 
         announcement.close()
         announcement.close()
+
+        assertTrue(lost.isEmpty())
 
         assertTrue(transport.closed)
         assertArrayEquals(MdnsMessages.goodbye(MdnsHost("hibreak", phone)), transport.sent.last())
@@ -181,6 +215,96 @@ class MdnsNameAnnouncerTest {
 
         assertEquals(0, opened)
         assertEquals(0, lock.acquired)
+    }
+
+    @Test
+    fun aProbeThatCannotBeSentLeavesTheNameUnavailableNotInUse() {
+        val lock = FakeLock()
+        val transport = ThreadedTransport().apply { failSend = { true } }
+
+        val announcement = announcer(lock) { transport }.announce("hibreak", binding)
+
+        assertEquals(LanNameStatus.Unavailable, announcement.status)
+        assertTrue(transport.closed)
+        assertFalse(lock.held)
+        assertFalse(mdnsThreadAlive())
+    }
+
+    @Test
+    fun anAnnouncementThatCannotBeSentReleasesEverythingAndReportsTheNameLost() {
+        val lock = FakeLock()
+        val probe = MdnsMessages.probe(host)
+        val transport = ThreadedTransport().apply { failSend = { !it.contentEquals(probe) } }
+        val lost = LinkedBlockingQueue<LanNameStatus>()
+
+        val announcement = announcer(lock) { transport }.announce("hibreak", binding)
+        announcement.whenLost { lost += it }
+
+        assertEquals(LanNameStatus.Announced, announcement.status)
+        assertLostAndReleased(LanNameStatus.Unavailable, lost, transport, lock)
+        announcement.close()
+        assertEquals(1, lock.released)
+        assertTrue(lost.isEmpty())
+    }
+
+    @Test
+    fun aSocketThatFailsWhileServingReleasesEverythingAndReportsTheNameLost() {
+        val lock = FakeLock()
+        val transport = ThreadedTransport()
+        val lost = LinkedBlockingQueue<LanNameStatus>()
+        val announcement = announcer(lock) { transport }.announce("hibreak", binding)
+        announcement.whenLost { lost += it }
+        announcedTwice(transport)
+
+        transport.failReceives = true
+
+        assertLostAndReleased(LanNameStatus.Unavailable, lost, transport, lock)
+        announcement.close()
+        assertTrue(lost.isEmpty())
+    }
+
+    @Test
+    fun anotherDeviceTakingTheNameWhileServingSaysGoodbyeReleasesEverythingAndReportsItInUse() {
+        val lock = FakeLock()
+        val transport = ThreadedTransport()
+        val lost = LinkedBlockingQueue<LanNameStatus>()
+        val announcement = announcer(lock) { transport }.announce("hibreak", binding)
+        announcement.whenLost { lost += it }
+        announcedTwice(transport)
+
+        val claim = MdnsPacket(flags = MdnsPacket.RESPONSE_FLAGS)
+            .answer("hibreak.local", MdnsMessages.TYPE_A, byteArrayOf(192.toByte(), 168.toByte(), 1, 9))
+            .build()
+        transport.incoming += MdnsDatagram(claim, claim.size, InetSocketAddress(ipv4("192.168.1.9"), 5353))
+
+        assertLostAndReleased(LanNameStatus.InUse, lost, transport, lock)
+        assertArrayEquals(MdnsMessages.goodbye(host), transport.sent.last())
+        announcement.close()
+        assertTrue(lost.isEmpty())
+    }
+
+    @Test
+    fun aLossReportedBeforeAnyoneListensIsToldToTheFirstListener() {
+        val announcement = LanAnnouncement(LanNameStatus.Announced)
+        val lost = mutableListOf<LanNameStatus>()
+
+        announcement.lost(LanNameStatus.InUse)
+        announcement.lost(LanNameStatus.Unavailable)
+        announcement.whenLost { lost += it }
+
+        assertEquals(listOf(LanNameStatus.InUse), lost)
+    }
+
+    @Test
+    fun aLossAfterCloseIsNeverReported() {
+        val announcement = LanAnnouncement(LanNameStatus.Announced)
+        val lost = mutableListOf<LanNameStatus>()
+        announcement.whenLost { lost += it }
+
+        announcement.close()
+        announcement.lost(LanNameStatus.Unavailable)
+
+        assertTrue(lost.isEmpty())
     }
 
     @Test

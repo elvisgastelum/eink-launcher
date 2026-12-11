@@ -20,6 +20,30 @@ internal interface MdnsTransport : Closeable {
     fun sendUnicast(message: ByteArray, target: InetSocketAddress)
 }
 
+/** How [MdnsResponder.probe] went. */
+internal enum class ProbeResult {
+    /** No other device on the Wi-Fi answered for the name or probed for it with another address. */
+    Free,
+
+    /** Another device on the Wi-Fi uses the name. */
+    Taken,
+
+    /** A probe could not be sent, the socket failed, or the responder was closed: nothing is known about the name. */
+    Failed,
+}
+
+/** Why [MdnsResponder.serve] returned. */
+internal enum class ServeEnd {
+    /** [MdnsResponder.close] was called. */
+    Closed,
+
+    /** Another device on the Wi-Fi answered for the name with another address. */
+    Taken,
+
+    /** An announcement could not be sent or the socket failed, so the phone no longer answers for the name. */
+    Failed,
+}
+
 /**
  * Answers Multicast DNS (RFC 6762) for one [host] while LAN sharing runs, so a computer on the same Wi-Fi opens
  * `http://<name>.local`. It owns nothing but [transport], which [close] closes.
@@ -36,8 +60,11 @@ internal interface MdnsTransport : Closeable {
  *
  * Every multicast answer is at least a second after the last (section 6), so a flood of questions costs one
  * answer a second; answers sent to one computer alone (a legacy resolver, or a question that asked for a unicast
- * answer within that second) are capped at [MAX_UNICAST_PER_SECOND]. A name claimed by another device after
- * [probe] passed is not watched for: the phone keeps answering until sharing stops.
+ * answer within that second) are capped at [MAX_UNICAST_PER_SECOND].
+ *
+ * While serving it keeps watching the answers other devices send: one that gives the name another address ends
+ * [serve] with [ServeEnd.Taken] (section 9), so the phone stops claiming a name another device now answers for,
+ * rather than probing again for it. The phone's own answers, looped back or repeated by another device, do not count.
  */
 internal class MdnsResponder(
     private val host: MdnsHost,
@@ -60,32 +87,43 @@ internal class MdnsResponder(
     private var unicastInWindow = 0
 
     /**
-     * Sends [PROBES] probes [PROBE_INTERVAL_MILLIS] apart and listens [PROBE_INTERVAL_MILLIS] after the last.
-     * True when no other device on the Wi-Fi answered for the name or probed for it with another address.
+     * Sends [PROBES] probes [PROBE_INTERVAL_MILLIS] apart and listens [PROBE_INTERVAL_MILLIS] after the last:
+     * [ProbeResult.Taken] when another device on the Wi-Fi answered for the name or probed for it with another
+     * address, [ProbeResult.Failed] when a probe could not be sent or the socket failed.
      */
-    fun probe(): Boolean {
+    fun probe(): ProbeResult {
         val probe = MdnsMessages.probe(host)
         repeat(PROBES) {
-            if (!send { transport.sendMulticast(probe) }) return false
+            if (!send { transport.sendMulticast(probe) }) return ProbeResult.Failed
             val until = nowMillis() + PROBE_INTERVAL_MILLIS
             while (open) {
                 val left = until - nowMillis()
                 if (left <= 0) break
-                val datagram = transport.receive(left.toInt().coerceAtLeast(1)) ?: continue
-                if (claimsName(datagram)) return false
+                val datagram = try {
+                    transport.receive(left.toInt().coerceAtLeast(1))
+                } catch (e: IOException) {
+                    return ProbeResult.Failed
+                } ?: continue
+                val message = fromWifi(datagram) ?: continue
+                if (claimsName(if (message.isResponse) message.records else message.authority)) return ProbeResult.Taken
             }
         }
-        return open
+        return if (open) ProbeResult.Free else ProbeResult.Failed
     }
 
-    /** Announces the name, then answers questions until [close]. Returns when closed or the socket fails. */
-    fun serve() {
+    /**
+     * Announces the name, then answers questions until [close] ([ServeEnd.Closed]), another device answers for the
+     * name with another address ([ServeEnd.Taken]), or an announcement or the socket fails ([ServeEnd.Failed]).
+     */
+    fun serve(): ServeEnd {
         var announcementsLeft = ANNOUNCEMENTS
         var nextAnnouncement = nowMillis()
         while (open) {
             val now = nowMillis()
             if (announcementsLeft > 0 && now >= nextAnnouncement) {
-                if (!send { transport.sendMulticast(MdnsMessages.response(host)).also { announced = true } }) return
+                if (!send { transport.sendMulticast(MdnsMessages.response(host)).also { announced = true } }) {
+                    return ended(ServeEnd.Failed)
+                }
                 lastMulticastMillis = now
                 announcementsLeft--
                 nextAnnouncement = now + ANNOUNCE_INTERVAL_MILLIS
@@ -95,11 +133,20 @@ internal class MdnsResponder(
                 transport.receive(wait.coerceIn(1, RECEIVE_WAIT_MILLIS).toInt())
             } catch (e: IOException) {
                 // Closed by close(), or the Wi-Fi went: either way there is nothing left to answer on.
-                return
+                return ended(ServeEnd.Failed)
+            } ?: continue
+            val message = fromWifi(datagram) ?: continue
+            if (!message.isResponse) {
+                answer(message, datagram.source)
+            } else if (claimsName(message.records)) {
+                return ended(ServeEnd.Taken)
             }
-            datagram?.let(::answer)
         }
+        return ServeEnd.Closed
     }
+
+    /** [ServeEnd.Closed] once [close] began, whatever else happened; otherwise [reason]. */
+    private fun ended(reason: ServeEnd): ServeEnd = if (open) reason else ServeEnd.Closed
 
     /**
      * Says goodbye once if the name was announced, then closes the transport, which ends [probe] and [serve]. Safe
@@ -123,10 +170,11 @@ internal class MdnsResponder(
         }
     }
 
-    private fun answer(datagram: MdnsDatagram) {
-        if (!isOnLink(datagram.source.address)) return
-        val message = MdnsMessages.parse(datagram.data, datagram.length) ?: return
-        if (message.isResponse) return
+    /** The message in [datagram] when it is well formed and comes from another device on the Wi-Fi; else null. */
+    private fun fromWifi(datagram: MdnsDatagram): MdnsMessage? =
+        if (isOnLink(datagram.source.address)) MdnsMessages.parse(datagram.data, datagram.length) else null
+
+    private fun answer(message: MdnsMessage, source: InetSocketAddress) {
         val asked = message.questions.filter { question ->
             host.owns(question.labels) &&
                 (question.questionClass == MdnsMessages.CLASS_IN || question.questionClass == MdnsMessages.CLASS_ANY) &&
@@ -141,8 +189,8 @@ internal class MdnsResponder(
         if (!answerA && !answerNsec) return
 
         val now = nowMillis()
-        if (datagram.source.port != MdnsMessages.PORT) {
-            unicast(datagram.source, now) { MdnsMessages.legacyResponse(host, message.id, asked, answerA, answerNsec) }
+        if (source.port != MdnsMessages.PORT) {
+            unicast(source, now) { MdnsMessages.legacyResponse(host, message.id, asked, answerA, answerNsec) }
             return
         }
         val last = lastMulticastMillis
@@ -151,7 +199,7 @@ internal class MdnsResponder(
                 lastMulticastMillis = now
             }
         } else if (asked.any { it.unicastResponse }) {
-            unicast(datagram.source, now) { MdnsMessages.response(host, answerA, answerNsec) }
+            unicast(source, now) { MdnsMessages.response(host, answerA, answerNsec) }
         }
         // Otherwise the answer went to everyone less than a second ago, the asker included.
     }
@@ -174,15 +222,16 @@ internal class MdnsResponder(
             record.ttl >= MdnsMessages.TTL_SECONDS / 2 &&
             (type != MdnsMessages.TYPE_A || record.data.contentEquals(host.address.address))
 
-    /** True when another device on the Wi-Fi answers for the name, or probes for it, with anything but our address. */
-    private fun claimsName(datagram: MdnsDatagram): Boolean {
-        if (!isOnLink(datagram.source.address)) return false
-        val message = MdnsMessages.parse(datagram.data, datagram.length) ?: return false
-        val claimed = if (message.isResponse) message.records else message.authority
-        return claimed.any { record ->
-            host.owns(record.labels) &&
-                !(record.type == MdnsMessages.TYPE_A && record.data.contentEquals(host.address.address))
-        }
+    /**
+     * True when [records] from another device give the name anything but this phone's own records: another IPv4
+     * address, an IPv6 address, or any other record. Our own A record, the NSEC record (which only says what the
+     * name lacks) and a goodbye (TTL 0) give the name nothing.
+     */
+    private fun claimsName(records: List<MdnsRecord>): Boolean = records.any { record ->
+        host.owns(record.labels) &&
+            record.ttl > 0 &&
+            record.type != MdnsMessages.TYPE_NSEC &&
+            !(record.type == MdnsMessages.TYPE_A && record.data.contentEquals(host.address.address))
     }
 
     /** Sends unless [close] began; false when closed or the send failed. Never sends after the goodbye. */
