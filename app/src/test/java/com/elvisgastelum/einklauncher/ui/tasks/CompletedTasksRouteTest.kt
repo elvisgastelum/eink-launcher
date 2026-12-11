@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +27,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -82,6 +86,7 @@ class CompletedTasksRouteTest {
     private val locale = Locale.US
     private val job = Job()
     private lateinit var repository: TasksRepository
+    private var valueStyle = TextStyle.Default
 
     @Before
     fun setUp() {
@@ -94,15 +99,30 @@ class CompletedTasksRouteTest {
         runBlocking { job.cancelAndJoin() }
     }
 
+
     private fun show() {
         compose.setContent {
             EInkTheme {
+                valueStyle = EInkTheme.typography.value
                 PopUpHost {
                     TasksRoute(repository, onClose = {}, locale = locale, zone = zone)
                 }
             }
         }
         waitForText("Tasks")
+        enterTouchMode()
+    }
+
+    /**
+     * Robolectric starts the window outside touch mode, where Android gives the focus straight back to the field after
+     * it is cleared; a phone is in touch mode once the screen is touched. Compose test input does not pass through the
+     * window root, so touch mode is entered directly.
+     */
+    private fun enterTouchMode() = compose.runOnUiThread {
+        val root: Any = compose.activity.window.decorView.parent
+        root.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(root, true)
     }
 
     private fun waitForText(text: String) =
@@ -199,6 +219,9 @@ class CompletedTasksRouteTest {
         waitForText("Water the plants")
         menu("Water the plants", "Edit")
         waitForTag(TASKS_SCREEN_TAG)
+        // The edit keeps its text but the bar only shows once the field has lost the focus.
+        compose.runOnUiThread { compose.activity.window.decorView.clearFocus() }
+        compose.waitUntil(timeoutMillis = 5_000) { tagExists(COMPLETED_BAR_TAG) }
         openCompleted()
         leave()
         waitForTag(TASKS_SCREEN_TAG)
@@ -224,6 +247,23 @@ class CompletedTasksRouteTest {
         assertTrue("newest first", tops[0] < tops[1])
         row("Send invoice").assert(hasText("Done today", substring = true))
         row("Water the plants").assert(hasText("Done yesterday", substring = true))
+    }
+
+    @Test
+    fun theCompletedTaskMenuActionsUseTheSemiBoldValueStyle() {
+        done("Water the plants")
+        show()
+        openCompleted()
+        waitForText("Water the plants")
+        longPress("Water the plants")
+        for (item in listOf("Restore", "Edit", "Delete")) {
+            val node = compose.onNode(inPopUp(item), useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val style = results.single().layoutInput.style
+            assertEquals(item, FontWeight.SemiBold, style.fontWeight)
+            assertEquals(item, valueStyle.fontSize, style.fontSize)
+        }
     }
 
     @Test
@@ -277,6 +317,7 @@ class CompletedTasksRouteTest {
         show()
         waitForText("Completed · 1")
         type("Half written")
+        pressBack()
         openCompleted()
         waitForText("Water the plants")
         menu("Water the plants", "Edit")

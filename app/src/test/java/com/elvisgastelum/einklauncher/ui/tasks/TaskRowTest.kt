@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -23,11 +25,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,6 +99,33 @@ class TaskRowTest {
         val heights = compose.onAllNodesWithTag(TASK_ROW_TAG).fetchSemanticsNodes().map { it.size.height }
         assertEquals(heights[0], heights[1])
         assertEquals(heights[2], heights[3])
+    }
+
+    /**
+     * Design C1: the bar sits right under the task's text, as wide as that text, above the due line; it is neither
+     * under the due line nor as wide as it. "Tea" is much narrower than its due line, so the two widths differ.
+     */
+    @Test fun theMoveUnderlineSpansOnlyTheTaskTextAboveTheDueLine() {
+        show { Box(Modifier.width(320.dp)) { TaskRow("Tea", "Overdue · Dec 8", checked = false, onToggle = {}, underlined = true) } }
+        val row = compose.onNodeWithTag(TASK_ROW_TAG).getBoundsInRoot()
+        val title = compose.onNodeWithText("Tea", useUnmergedTree = true).getBoundsInRoot()
+        val due = compose.onNodeWithText("Overdue · Dec 8", useUnmergedTree = true).getBoundsInRoot()
+        val px = with(compose.density) { { dp: Dp -> dp.toPx().toInt() } }
+        val bitmap = compose.onNodeWithTag(TASK_ROW_TAG).captureToImage()
+        val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
+        fun dark(x: Int, y: Int) = (pixels[y * bitmap.width + x] shr 16 and 0xFF) < 96
+        val titleLeft = px(title.left - row.left)
+        val titleRight = px(title.right - row.left)
+        val dueRight = px(due.right - row.left)
+        assertTrue("the due line is wider than the title", dueRight > titleRight + px(16.dp))
+        // Pixel rows that are dark all the way across the title: only the bar can be.
+        val barRows = (0 until bitmap.height).filter { y -> (titleLeft + 2 until titleRight - 2).all { x -> dark(x, y) } }
+        assertTrue("a bar under the title", barRows.isNotEmpty())
+        val titleBottom = px(title.bottom - row.top)
+        val dueTop = px(due.top - row.top)
+        assertTrue("bar $barRows between the title ($titleBottom) and the due line ($dueTop)",
+            barRows.all { it >= titleBottom - 1 && it <= dueTop + 1 })
+        barRows.forEach { y -> assertTrue("bar no wider than the title at y=$y", !dark(titleRight + px(8.dp), y)) }
     }
 
     @Test fun greyAndStruckRowsStillShowTheirText() {

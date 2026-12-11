@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.tasks
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +19,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -95,10 +100,16 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * [onToggleDone] and long-pressing it calls [onTaskLongPress] (the task menu). The typed [text] is owned by the
  * caller (so it can outlive this screen): Add and the keyboard's Done pass it to [onSubmit], which updates it. While
  * [editingId] is set the action reads Save, and the field takes the focus when the edit starts. The page returns to
- * the first one when [tab] changes.
+ * the first one when [tab] changes. A task whose page is shown whenever it lands on another page is named by
+ * [followId] (for example the task just added).
+ *
+ * While the field has the focus the screen is in adding mode: the tabs, Close and the Completed bar are not
+ * composed (the title keeps its height) and the list takes the space under the field. Add, Save, the keyboard's Done
+ * and Back end it by clearing the focus, which closes the keyboard; text typed stays in the field when it ends
+ * without Add. During an edit Back is left to the caller, which cancels the edit.
  *
  * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
- * its row is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
+ * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
  * the ends of the task's priority group. A tap on any row ends the move like Done, and long-presses do nothing.
  */
 @Composable
@@ -119,14 +130,19 @@ internal fun TasksScreen(
     onTaskLongPress: ((Task) -> Unit)? = null,
     editingId: Long? = null,
     move: TaskMove? = null,
+    followId: Long? = null,
 ) {
     val space = EInkTheme.spacing.M
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var fieldFocused by remember { mutableStateOf(false) }
     // The field is not composed during a move, so the focus waits until it is back.
     LaunchedEffect(editingId, move == null) {
         if (editingId != null && move == null) field.requestFocus()
+        if (editingId == null) focusManager.clearFocus(force = true)
     }
+    BackHandler(enabled = fieldFocused && editingId == null && move == null) { focusManager.clearFocus(force = true) }
     Column(
         modifier
             .fillMaxSize()
@@ -134,16 +150,21 @@ internal fun TasksScreen(
             .padding(top = space, bottom = space),
     ) {
         if (move == null) {
-            TasksTitleRow("Tasks", "Close", onClose)
+            TasksTitleRow("Tasks", if (fieldFocused) null else "Close", onClose)
             AddTaskRow(
                 text = text,
                 onTextChange = onTextChange,
-                onSubmit = onSubmit,
+                onSubmit = {
+                    onSubmit(it)
+                    focusManager.clearFocus(force = true)
+                },
+                onBlankDone = { focusManager.clearFocus(force = true) },
+                onFocusChange = { fieldFocused = it },
                 actionLabel = if (editingId != null) "Save" else "Add",
                 focus = field,
                 modifier = Modifier.padding(horizontal = space),
             )
-            TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+            if (!fieldFocused) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
         } else {
             TasksTitleRow("Tasks", actionLabel = null, onAction = {})
             Text(
@@ -162,7 +183,7 @@ internal fun TasksScreen(
             page = page,
             onPageChange = { page = it },
             modifier = Modifier.weight(1f).padding(start = space),
-            followId = move?.task?.id,
+            followId = move?.task?.id ?: followId,
             empty = {
                 Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
                 Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
@@ -179,7 +200,11 @@ internal fun TasksScreen(
                 underlined = task.id == move?.task?.id,
             )
         }
-        if (move == null) CompletedBar(doneCount, onOpenCompleted) else MoveControls(move, tasks)
+        if (move != null) {
+            MoveControls(move, tasks)
+        } else if (!fieldFocused) {
+            CompletedBar(doneCount, onOpenCompleted)
+        }
     }
 }
 
@@ -203,20 +228,24 @@ private fun MoveControls(move: TaskMove, tasks: List<Task>) {
 
 /**
  * The one-line field with its action ([actionLabel]: Add, or Save while editing); the action and the keyboard's Done
- * share one submit, which passes non-blank text to [onSubmit] and keeps the keyboard open. [focus] focuses the field.
+ * share one submit, which passes non-blank text to [onSubmit]; the keyboard's Done on blank text calls [onBlankDone].
+ * [focus] focuses the field, and [onFocusChange] reports whether it has the focus (false when it leaves composition).
  */
 @Composable
 private fun AddTaskRow(
     text: String,
     onTextChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
+    onBlankDone: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
     actionLabel: String,
     focus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val submit = {
-        if (text.isNotBlank()) onSubmit(text)
+        if (text.isNotBlank()) onSubmit(text) else onBlankDone()
     }
+    DisposableEffect(Unit) { onDispose { onFocusChange(false) } }
     val underline = EInkTheme.colors.content
     val thickness = EInkTheme.sizes.FocusBorder
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -226,6 +255,7 @@ private fun AddTaskRow(
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focus)
+                .onFocusChanged { onFocusChange(it.isFocused) }
                 .testTag(TASK_FIELD_TAG)
                 .drawBehind { drawUnderline(underline, thickness.toPx()) },
             placeholder = "Add a task",

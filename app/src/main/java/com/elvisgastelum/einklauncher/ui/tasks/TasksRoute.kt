@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
@@ -32,8 +33,10 @@ import java.util.Locale
  * Connects the Tasks screen and the Completed page to [repository]. Auto clear runs each time Tasks opens.
  * Nothing but an empty box is drawn until the tab, the tasks, the calendar and the auto clear setting are loaded,
  * so there is no flash of the empty state, of the wrong tab or of the wrong auto clear box. The tab chosen during
- * this visit wins over the stored one (and is stored), and a value that is not a Tasks tab shows All. A task added on Today gets today's date;
- * on All and This week it gets none. The Completed page is opened by the bar, on its first page, and closed by its
+ * this visit wins over the stored one (and is stored), and a value that is not a Tasks tab shows All. A task added on a tab is due on that tab's
+ * last day: today on Today, the last day of the week (by the phone's week rule) on This week, and no date on All;
+ * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu or opens the
+ * Completed page. The Completed page is opened by the bar, on its first page, and closed by its
  * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose].
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
@@ -74,6 +77,8 @@ fun TasksRoute(
     // The task whose text is in the field, and the text the field held before the edit started.
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var draft by rememberSaveable { mutableStateOf("") }
+    // The task just added, whose page the list keeps shown until the user does something else.
+    var addedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var movingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var datePageFor by rememberSaveable { mutableStateOf<Long?>(null) }
     // True while the edit was started from the Completed page, which Save or Back then returns to.
@@ -129,7 +134,20 @@ fun TasksRoute(
         if (movingGone) movingId = null
         if (datePageGone) datePageFor = null
     }
+    // Looked up among every open task, not only the tab's, so the check below can see a task the tab hides.
+    val addedTask = addedId?.let { id -> all.firstOrNull { it.id == id && !it.isDone } }
+    // Safety net, once per new task: if the tab does not show it (the date changed since Add), show All, as a tab
+    // tap would, but keep following it so its page is shown there.
+    LaunchedEffect(addedTask?.id) {
+        val added = addedTask ?: return@LaunchedEffect
+        val next = tabShowingNewTask(added, tab, calendar)
+        if (next != tab) {
+            chosenTab = next.storageId
+            scope.launchWrite { repository.setLastTab(next) }
+        }
+    }
     val openMenu: (Task) -> Unit = { task ->
+        addedId = null
         popUps.showTaskMenu(
             title = task.text,
             items = listOf(
@@ -155,6 +173,7 @@ fun TasksRoute(
         )
     }
     val openCompletedMenu: (Task) -> Unit = { task ->
+        addedId = null
         popUps.showTaskMenu(
             title = task.text,
             items = listOf(
@@ -209,6 +228,7 @@ fun TasksRoute(
         TasksScreen(
             tab = tab,
             onTabChange = { next ->
+                addedId = null
                 chosenTab = next.storageId
                 scope.launchWrite { repository.setLastTab(next) }
             },
@@ -224,12 +244,16 @@ fun TasksRoute(
                     scope.launchWrite { repository.setText(id, text) }
                     endEdit()
                 } else {
-                    scope.launchWrite { repository.add(text, if (tab == TaskFilter.TODAY) calendar.today else null) }
+                    scope.launchWrite { repository.add(text, calendar.lastDueDate(tab))?.let { addedId = it } }
                     fieldText = ""
                 }
             },
-            onToggleDone = { task -> scope.launchWrite { repository.setDone(task.id, true) } },
+            onToggleDone = { task ->
+                addedId = null
+                scope.launchWrite { repository.setDone(task.id, true) }
+            },
             onOpenCompleted = {
+                addedId = null
                 completedPage = 0
                 showingCompleted = true
             },
@@ -237,6 +261,7 @@ fun TasksRoute(
             modifier = modifier,
             onTaskLongPress = openMenu,
             editingId = editingId,
+            followId = addedId,
             move = movingTask?.let { task ->
                 TaskMove(
                     task = task,
@@ -257,3 +282,7 @@ fun TasksRoute(
  */
 internal fun CoroutineScope.launchWrite(write: suspend () -> Unit): Job =
     launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { write() } }
+
+/** The tab to show a task just added on [tab]: that tab when it shows the task, otherwise All, which shows every open task. */
+internal fun tabShowingNewTask(task: Task, tab: TaskFilter, calendar: TaskCalendar): TaskFilter =
+    if (calendar.matches(task, tab)) tab else TaskFilter.ALL

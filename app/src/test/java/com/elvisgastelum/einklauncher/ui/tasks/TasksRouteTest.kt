@@ -13,6 +13,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -30,12 +32,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
@@ -93,13 +98,14 @@ class TasksRouteTest {
     private val start = Instant.parse("2026-12-10T10:00:00Z")
     private val clock = TestClock(start)
     private val zone: ZoneId = ZoneOffset.UTC
-    private val locale = Locale.US
+    private var locale: Locale = Locale.US
     private val job = Job()
     private lateinit var repository: TasksRepository
     private var closes = 0
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
     private var greyColour = Color.Unspecified
+    private var valueStyle = TextStyle.Default
 
     @Before
     fun setUp() {
@@ -117,6 +123,7 @@ class TasksRouteTest {
             EInkTheme {
                 contentColour = EInkTheme.colors.content
                 greyColour = EInkTheme.colors.divider
+                valueStyle = EInkTheme.typography.value
                 PopUpHost {
                     if (visible) {
                         TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
@@ -125,6 +132,19 @@ class TasksRouteTest {
             }
         }
         waitForText("Tasks")
+        enterTouchMode()
+    }
+
+    /**
+     * Robolectric starts the window outside touch mode, where Android gives the focus straight back to the field after
+     * it is cleared; a phone is in touch mode once the screen is touched. Compose test input does not pass through the
+     * window root, so touch mode is entered directly.
+     */
+    private fun enterTouchMode() = compose.runOnUiThread {
+        val root: Any = compose.activity.window.decorView.parent
+        root.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(root, true)
     }
 
     private fun waitForText(text: String) =
@@ -143,6 +163,8 @@ class TasksRouteTest {
     private fun action(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
     private fun type(text: String) = compose.onNodeWithTag(TASK_FIELD_TAG).performTextInput(text)
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     private fun seed(text: String, priority: TaskPriority = TaskPriority.MEDIUM, due: LocalDate? = null): Long = runBlocking {
         val id = repository.add(text, due)!!
@@ -191,7 +213,7 @@ class TasksRouteTest {
     }
 
     @Test
-    fun todayAddsDatedTasksAndThisWeekAddsUndatedOnes() {
+    fun todayAddsTodaysDateAndThisWeekAddsTheWeeksLastDay() {
         show()
         tab("Today").performClick()
         type("Pay rent")
@@ -203,7 +225,91 @@ class TasksRouteTest {
         type("Water plants")
         action("Add").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { stored().size == 2 }
-        assertNull(stored().first { it.text == "Water plants" }.dueDate)
+        assertEquals(LocalDate.of(2026, 12, 12), stored().first { it.text == "Water plants" }.dueDate)
+        waitForText("Water plants")
+        tab("This week").assertIsSelected()
+        tab("Today").performClick()
+        waitForGone("Water plants")
+        assertTrue(exists("Pay rent"))
+    }
+
+    @Test
+    fun thisWeekAddWithAMondayFirstLocaleIsDueOnSunday() {
+        locale = Locale.UK
+        show()
+        tab("This week").performClick()
+        type("Water plants")
+        action("Add").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals(LocalDate.of(2026, 12, 13), stored().single().dueDate)
+    }
+
+    @Test
+    fun aThisWeekAddShowsOnTodayOnlyOnTheWeeksLastDay() {
+        clock.now = Instant.parse("2026-12-12T10:00:00Z")
+        show()
+        tab("This week").performClick()
+        type("Water plants")
+        action("Add").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals(LocalDate.of(2026, 12, 12), stored().single().dueDate)
+        tab("Today").performClick()
+        waitForText("Water plants")
+    }
+
+    // Not a tap: a tap in touch mode starts the text magnifier, which Robolectric cannot draw or dismiss.
+    private fun focusField() = compose.onNodeWithTag(TASK_FIELD_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
+
+    private fun tabsExist() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        .fetchSemanticsNodes().isNotEmpty()
+
+    private fun barExists() = compose.onAllNodesWithTag(COMPLETED_BAR_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertAdding() {
+        compose.waitUntil(timeoutMillis = 5_000) { !tabsExist() && !exists("Close") && !barExists() }
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsFocused()
+    }
+
+    private fun assertNotAdding() {
+        compose.waitUntil(timeoutMillis = 5_000) { tabsExist() && exists("Close") && barExists() }
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsNotFocused()
+    }
+
+    @Test
+    fun addingHidesTheTabsCloseAndTheCompletedBarUntilAddingEnds() {
+        show()
+        assertTrue(tabsExist() && exists("Close") && barExists())
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        action("Add").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertNotAdding()
+        focusField()
+        assertAdding()
+        type("Half")
+        pressBack()
+        assertNotAdding()
+        compose.onNodeWithTag(TASK_FIELD_TAG).assert(hasText("Half"))
+        assertEquals(0, closes)
+        focusField()
+        assertAdding()
+        compose.onNodeWithTag(TASK_FIELD_TAG).performImeAction()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 2 }
+        assertNotAdding()
+        assertEquals("Buy milk", stored().first().text)
+        assertEquals("Half", stored().last().text)
+    }
+
+    @Test
+    fun addShowsThePageThatHoldsTheNewTask() {
+        for (n in 1..30) seed("Task %02d".format(n))
+        show()
+        waitForText("Task 01")
+        type("Zebra")
+        action("Add").performClick()
+        waitForText("Zebra")
+        waitForGone("Task 01")
     }
 
     @Test
@@ -272,6 +378,7 @@ class TasksRouteTest {
         show()
         waitForText("Completed · 0")
         type("Half written")
+        pressBack()
         compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
         waitForText("Back")
         action("Back").performClick()
@@ -350,8 +457,6 @@ class TasksRouteTest {
         popUpAction(item).performClick()
     }
 
-    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-
     private fun field() = compose.onNodeWithTag(TASK_FIELD_TAG)
 
     private fun openTexts() = TaskRules.sortedOpen(stored()).map { it.text }
@@ -410,6 +515,26 @@ class TasksRouteTest {
         field().performTextInput(" today")
         action("Save").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { stored().single().text == "Buy coffee filters today" }
+    }
+
+    private fun styleInPopUp(label: String): TextStyle {
+        val node = compose.onNode(inPopUp(label), useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single().layoutInput.style
+    }
+
+    @Test
+    fun theTaskMenuActionsUseTheSemiBoldValueStyle() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        longPress("Buy coffee filters")
+        for (item in listOf("Edit", "Move", "Set date", "Priority", "Delete")) {
+            val style = styleInPopUp(item)
+            assertEquals(item, FontWeight.SemiBold, style.fontWeight)
+            assertEquals(item, valueStyle.fontSize, style.fontSize)
+        }
     }
 
     @Test

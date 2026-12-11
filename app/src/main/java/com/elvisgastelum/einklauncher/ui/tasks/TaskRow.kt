@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -35,8 +36,9 @@ internal const val TASK_ROW_TAG = "taskRow"
 /**
  * One task: a [TaskCheckbox] centred on the text block, the [title] (wrapping, never ellipsized) and an
  * optional [subtitle] line under it. [grey] turns the text grey (Low tasks, done rows) and [struck] strikes
- * the title through (done rows). [underlined] draws a heavy bar under the text (the task being moved) without
- * changing the row's height: as wide as the text when it fits on one line, the whole text width when it wraps.
+ * the title through (done rows). [underlined] draws a heavy bar right under the title (the task being moved, design
+ * C1), above the due line, without changing the row's height: as wide as the title when it fits on one line, the
+ * whole text width when it wraps.
  * The whole row toggles through [onToggle]; [onLongPress] is the hook for the task menus (MVP-84 open tasks,
  * MVP-85 completed tasks). Keep it always null or always set for one row (see noMotionClickable). Its height
  * is [taskRowHeightPx], which the paging uses.
@@ -55,6 +57,7 @@ internal fun TaskRow(
 ) {
     val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
     val bar = EInkTheme.sizes.FocusBorder
+    val padding = EInkTheme.spacing.S
     Row(
         modifier
             .fillMaxWidth()
@@ -62,30 +65,27 @@ internal fun TaskRow(
             .noMotionClickable(role = Role.Checkbox, onLongClick = onLongPress, onClick = onToggle)
             .semantics(mergeDescendants = true) { toggleableState = ToggleableState(checked) }
             .testTag(TASK_ROW_TAG)
-            .padding(vertical = EInkTheme.spacing.S),
+            // The underline's gap comes out of the bottom padding (wider than the bar), so the measured height holds.
+            .padding(top = padding, bottom = if (underlined) padding - bar else padding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TaskCheckbox(checked)
         Spacer(Modifier.width(EInkTheme.spacing.M))
         // The text wraps at the whole width; a one-line text is only as wide as itself, so the underline is too.
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .then(
-                    if (underlined) {
-                        // Below the text, in the row's bottom padding (wider than the bar), so the measured height holds.
-                        Modifier.drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) }
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
+        Column(Modifier.weight(1f, fill = false)) {
             Text(
                 text = title,
                 style = EInkTheme.typography.appRow,
                 color = color,
                 textDecoration = if (struck) TextDecoration.LineThrough else null,
+                // Design C1: the bar is under the task's text only, as wide as it, above the due line.
+                modifier = if (underlined) {
+                    Modifier.drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) }
+                } else {
+                    Modifier
+                },
             )
+            if (underlined) Spacer(Modifier.height(bar))
             if (subtitle != null) {
                 Text(text = subtitle, style = EInkTheme.typography.value, color = color)
             }
