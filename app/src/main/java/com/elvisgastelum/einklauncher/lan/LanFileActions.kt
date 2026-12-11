@@ -30,13 +30,21 @@ import java.util.Locale
  * the names again. Every list of names is checked whole before anything changes: at most
  * [MAX_SELECTED_ITEMS] names in a form of at most [MAX_FORM_BYTES], each one name in the folder, each
  * counted once. One item that fails never stops the others, and the notice says which ones failed.
+ *
+ * [maxCountedFiles] caps how many files the Delete dialog counts for a whole list, so a big selection never
+ * walks more than one big folder would.
  */
 internal class LanFileActions(
     private val storage: SharedStorage,
     private val pages: LanPages,
     private val notices: LanNotices,
     private val selections: LanSelections,
+    private val maxCountedFiles: Int = SharedStorage.MAX_COUNTED_FILES,
 ) {
+    init {
+        require(maxCountedFiles > 0) { "maxCountedFiles must be positive" }
+    }
+
     /** A folder inside shared storage: [segments] from the root, [file] canonical. */
     private class Place(val segments: List<String>, val file: File) {
         val name: String get() = segments.lastOrNull() ?: ROOT_NAME
@@ -162,12 +170,14 @@ internal class LanFileActions(
             is Picked.Response -> return found.response
             is Picked.Items -> found
         }
-        return dialogPage(place, deleteDialog(picked.items, keepAlive = keepAlive, selection = picked.selection), selected = picked.selected)
+        val counts = countEach(picked.items, keepAlive)
+        return dialogPage(place, deleteDialog(picked.items, counts, selection = picked.selection), selected = picked.selected)
     }
 
     /**
-     * Deletes the items once the form confirms how many files go. When a folder holds more files than the
-     * person saw, nothing is deleted and the dialog asks again with the new count.
+     * Deletes the items once the form confirms how many files each one holds: one `files` per `item`, in the
+     * same order, as the dialog showed them. When any item now holds more files than it showed, or its count
+     * is missing, nothing is deleted and the dialog asks again with the new counts.
      */
     fun delete(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val path = request.query["path"].orEmpty()
@@ -180,14 +190,17 @@ internal class LanFileActions(
         val items = names.mapNotNull { storage.item(place.pathTo(it)) }
         // Already gone, for example a second click: the folder is as the person wanted.
         if (items.isEmpty()) return HttpResponse.redirect(place.href)
-        val confirmed = form.single("files")?.toIntOrNull()
-        val files = countEach(items, keepAlive).sum()
-        if (confirmed == null || files > confirmed) {
-            val now = if (items.size == 1) "${items.single().name} now has ${countText(files)}." else "These items now hold ${countText(files)}."
+        val shown = shownCounts(form)
+        val counts = countEach(items, keepAlive)
+        // Each item on its own: a total could stay the same while one folder shrinks and another grows.
+        val grew = items.indices.filter { !counts[it].isWithin(shown[items[it].name]) }
+        if (grew.isNotEmpty()) {
+            val now = grew.singleOrNull()?.let { "${items[it].name} now has ${counts[it].text}." }
+                ?: "These items now hold ${Count.total(counts).text}."
             // Asked again for a selection: its Cancel still goes back to the same items ticked.
             val selection = form.single("sel")?.takeIf { selections.get(it, place.path) != null }
             val selected = if (selection == null) emptyList() else items.map { it.name }
-            return dialogPage(place, deleteDialog(items, error = now, keepAlive = keepAlive, selection = selection), 409, selected)
+            return dialogPage(place, deleteDialog(items, counts, error = now, selection = selection), 409, selected)
         }
         var deleted = 0
         var left = 0
@@ -411,39 +424,39 @@ internal class LanFileActions(
     }
 
     /**
-     * Deleting [items]: names what goes and how many files the folders hold, the count the delete is then
-     * confirmed for. A long selection names the first few and counts the rest.
+     * Deleting [items], with [counts] from [countEach]: names what goes and how many files the folders hold.
+     * Each item's count goes back with the confirm, so the delete can tell which item changed. A long
+     * selection names the first few and counts the rest.
      */
     private fun deleteDialog(
         items: List<StorageItem>,
+        counts: List<Count>,
         error: String? = null,
-        keepAlive: () -> Unit = {},
         selection: String? = null,
     ): Dialog.Delete {
-        val counts = countEach(items, keepAlive)
-        val files = counts.sum()
         val single = items.singleOrNull()
         val message = if (single != null) {
+            val count = counts.single()
             when {
-                !single.isFolder || files == 0 -> "${single.name} will be deleted from the phone."
-                files == 1 -> "${single.name} and the file inside it will be deleted from the phone."
-                else -> "${single.name} and the ${countText(files)} inside it will be deleted from the phone."
+                !single.isFolder || count.files == 0 -> "${single.name} will be deleted from the phone."
+                count.complete && count.files == 1 -> "${single.name} and the file inside it will be deleted from the phone."
+                else -> "${single.name} and the ${count.text} inside it will be deleted from the phone."
             }
         } else {
             val folders = items.filter { it.isFolder }
-            val inFolders = items.indices.filter { items[it].isFolder }.sumOf { counts[it] }
+            val inFolders = Count.total(items.indices.filter { items[it].isFolder }.map { counts[it] })
             val named = namesText(items.map { it.name })
             val where = if (folders.size == 1) folders.single().name else "the ${folders.size} folders"
             when {
-                inFolders == 0 -> "$named will be deleted from the phone."
-                // The cap is shared by the whole list, so the folders' part of a capped count is only a lower bound.
-                files >= SharedStorage.MAX_COUNTED_FILES ->
-                    "$named will be deleted from the phone, with more than ${String.format(Locale.ROOT, "%,d", inFolders)} files inside $where."
-                inFolders == 1 -> "$named will be deleted from the phone, with the file inside $where."
-                else -> "$named will be deleted from the phone, with the ${countText(inFolders)} inside $where."
+                inFolders.files == 0 -> "$named will be deleted from the phone."
+                // Counting stopped at the cap, so the folders' count is only a lower bound.
+                !inFolders.complete ->
+                    "$named will be deleted from the phone, with more than ${String.format(Locale.ROOT, "%,d", inFolders.files)} files inside $where."
+                inFolders.files == 1 -> "$named will be deleted from the phone, with the file inside $where."
+                else -> "$named will be deleted from the phone, with the ${inFolders.text} inside $where."
             }
         }
-        return Dialog.Delete(items.map { it.name }, message, files, error = error, selection = selection)
+        return Dialog.Delete(items.map { it.name }, message, counts.map { it.token }, error = error, selection = selection)
     }
 
     /** A selection that is no longer kept (too old, or for another folder): back to the folder to select again. */
@@ -483,13 +496,52 @@ internal class LanFileActions(
 
     /**
      * The files in each of [items], as [SharedStorage.countFiles] counts them, with one cap for the whole
-     * list: once [SharedStorage.MAX_COUNTED_FILES] are counted the rest count 0, so a big selection never
-     * walks more than one big folder would. The dialog and the delete count the same way.
+     * list: once [maxCountedFiles] are counted, counting stops and the rest are not known, so a big selection
+     * never walks more than one big folder would. A file is one file and uses none of the cap. The dialog and
+     * the delete count the same way.
      */
-    private fun countEach(items: List<StorageItem>, keepAlive: () -> Unit): List<Int> {
-        var left = SharedStorage.MAX_COUNTED_FILES
+    private fun countEach(items: List<StorageItem>, keepAlive: () -> Unit): List<Count> {
+        var left = maxCountedFiles
         return items.map { item ->
-            if (left <= 0) 0 else storage.countFiles(item, limit = left, onProgress = keepAlive).also { left -= it }
+            when {
+                !item.isFolder -> Count(1, complete = true)
+                left <= 0 -> Count(0, complete = false)
+                else -> {
+                    val limit = left
+                    val files = storage.countFiles(item, limit = limit, onProgress = keepAlive)
+                    left -= files
+                    // Counted up to the limit: there may be more.
+                    Count(files, complete = files < limit)
+                }
+            }
+        }
+    }
+
+    /**
+     * The files in one item: [files] counted, and [complete] false when counting stopped at the cap, so
+     * [files] is only a lower bound.
+     */
+    private class Count(val files: Int, val complete: Boolean) {
+        /** As the Delete dialog sends it back: the number, with `+` when it is only a lower bound. */
+        val token: String get() = if (complete) files.toString() else "$files+"
+
+        /** "3 files", or "more than 100,000 files" when counting stopped at the cap. */
+        val text: String get() = if (complete) exactFiles(files) else String.format(Locale.ROOT, "more than %,d files", files)
+
+        /**
+         * True when this count, made when the delete is confirmed, is no more than [shown], the token the
+         * dialog showed for the item. A count that stopped at the cap is not known, so it is within only a
+         * count shown the same way: the person then confirmed "more than", and asking again could never end.
+         */
+        fun isWithin(shown: String?): Boolean {
+            if (shown == null) return false
+            if (shown.endsWith("+")) return shown.dropLast(1).toIntOrNull()?.let { it >= 0 } == true
+            val confirmed = shown.toIntOrNull() ?: return false
+            return complete && files <= confirmed
+        }
+
+        companion object {
+            fun total(counts: List<Count>) = Count(counts.sumOf { it.files }, counts.all { it.complete })
         }
     }
 
@@ -592,6 +644,20 @@ internal class LanFileActions(
             return if (names.all(::isItemName)) names.distinct() else null
         }
 
+        /**
+         * The count the Delete dialog showed for each name: the n-th `files` is for the n-th `item`, the first
+         * one for a name sent twice. Empty when there is not one count per name, such as a dialog from before
+         * counts were sent per item, so every item is asked about again.
+         */
+        private fun shownCounts(form: Form): Map<String, String> {
+            val names = form.all("item")
+            val counts = form.all("files")
+            if (names.size != counts.size) return emptyMap()
+            val shown = LinkedHashMap<String, String>()
+            names.zip(counts).forEach { (name, count) -> shown.putIfAbsent(name, count) }
+            return shown
+        }
+
         /** Why Android kept [item], for the line under a selection's delete notice. */
         private fun keptText(item: StorageItem, filesLeft: Int): String = when {
             !item.isFolder -> "${item.name}: Android didn't allow deleting it."
@@ -624,15 +690,6 @@ internal class LanFileActions(
         /** A count that was not capped, such as the files a delete removed. */
         private fun exactFiles(files: Int): String =
             if (files == 1) "1 file" else String.format(Locale.ROOT, "%,d files", files)
-
-        private fun countText(files: Int): String {
-            val number = String.format(Locale.ROOT, "%,d", files)
-            return when {
-                files >= SharedStorage.MAX_COUNTED_FILES -> "more than $number files"
-                files == 1 -> "1 file"
-                else -> "$number files"
-            }
-        }
 
         /** "Dune.epub, Notes.pdf and The Hobbit.epub", as screen 27c names what goes. */
         private fun joinNames(names: List<String>): String =

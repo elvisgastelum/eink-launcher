@@ -306,7 +306,9 @@ class LanRouterSelectionTest {
             html,
             html.contains("Dune.epub, Notes on reading.pdf and The Hobbit.epub will be deleted from the phone. This cannot be undone."),
         )
-        assertTrue(html, html.contains("""<input type="hidden" name="files" value="3">"""))
+        // One count per item, in the same order, so the delete can tell which item changed.
+        assertTrue(html, html.contains("""<input type="hidden" name="item" value="Dune.epub"><input type="hidden" name="files" value="1">"""))
+        assertEquals(3, Regex("""<input type="hidden" name="files" value="1">""").findAll(html).count())
         assertTrue(html, html.contains("""<input type="hidden" name="sel" value="${location.substringAfter("sel=")}">"""))
         assertTrue(html, html.contains("""<span id="sel-count" aria-live="polite">3 selected</span>"""))
         assertTrue("the dialog deleted nothing", File(root, "Books/Dune.epub").exists())
@@ -316,7 +318,9 @@ class LanRouterSelectionTest {
             "item" to "Dune.epub",
             "item" to "Notes on reading.pdf",
             "item" to "The Hobbit.epub",
-            "files" to "3",
+            "files" to "1",
+            "files" to "1",
+            "files" to "1",
         )
         assertRedirectsTo("/?path=Books", done)
         assertEquals(setOf("Calibre"), names("Books"))
@@ -328,7 +332,8 @@ class LanRouterSelectionTest {
         File(root, "Books/Comics/Tintin.cbz").writeText("t")
         val one = get(selectionLocation("Calibre", "Dune.epub")).bodyText()
         assertTrue(one, one.contains("Calibre and Dune.epub will be deleted from the phone, with the 2 files inside Calibre. This cannot be undone."))
-        assertTrue(one, one.contains("""<input type="hidden" name="files" value="3">"""))
+        assertTrue(one, one.contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="2">"""))
+        assertTrue(one, one.contains("""<input type="hidden" name="item" value="Dune.epub"><input type="hidden" name="files" value="1">"""))
         val two = get(selectionLocation("Calibre", "Comics")).bodyText()
         assertTrue(two, two.contains("Calibre and Comics will be deleted from the phone, with the 3 files inside the 2 folders."))
         val single = get(selectionLocation("Comics", "Dune.epub")).bodyText()
@@ -351,7 +356,7 @@ class LanRouterSelectionTest {
         assertTrue(old.setWritable(false))
         try {
             assumeFalse("Needs a user that folder permissions apply to", Files.isWritable(old.toPath()))
-            val page = follow(post("/delete?path=Books", "item" to "Calibre", "item" to "Dune.epub", "files" to "3")).bodyText()
+            val page = follow(post("/delete?path=Books", "item" to "Calibre", "item" to "Dune.epub", "files" to "2", "files" to "1")).bodyText()
             assertTrue(page, page.contains("Deleted 2 of 3 files. Android didn&#39;t allow the other 1."))
             assertTrue(page, page.contains("<li>Calibre: Android didn&#39;t allow deleting 1 file inside it.</li>"))
             assertFalse("the item that could go went", File(root, "Books/Dune.epub").exists())
@@ -365,10 +370,11 @@ class LanRouterSelectionTest {
     fun aDeleteAskedAgainBecauseFilesWereAddedKeepsTheSelection() {
         val sel = selectionOf(post("/selection?path=Books", "item" to "Calibre", "item" to "Dune.epub", "do" to "delete"))
         File(root, "Books/Calibre/New.epub").writeText("new")
-        val again = post("/delete?path=Books", "item" to "Calibre", "item" to "Dune.epub", "files" to "3", "sel" to sel)
+        val again = post("/delete?path=Books", "item" to "Calibre", "item" to "Dune.epub", "files" to "2", "files" to "1", "sel" to sel)
         assertEquals(409, again.status)
         val html = again.bodyText()
-        assertTrue(html, html.contains("These items now hold 4 files."))
+        assertTrue(html, html.contains("Calibre now has 3 files."))
+        assertTrue(html, html.contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="3">"""))
         assertTrue(html, html.contains("""<a class="btn plain" href="/?path=Books&amp;sel=$sel" data-cancel autofocus>Cancel</a>"""))
         assertTrue(html, html.contains("""value="Dune.epub" aria-label="Select Dune.epub" checked>"""))
         assertTrue(html, html.contains("""<input type="hidden" name="sel" value="$sel">"""))
@@ -380,8 +386,45 @@ class LanRouterSelectionTest {
     }
 
     @Test
+    fun aDeleteAsksAgainWhenOneItemShrankAndAnotherGrew() {
+        File(root, "Books/Comics").mkdirs()
+        File(root, "Books/Comics/Tintin.cbz").writeText("t")
+        File(root, "Books/Comics/Asterix.cbz").writeText("a")
+        val dialog = get(selectionLocation("Calibre", "Comics")).bodyText()
+        assertTrue(dialog, dialog.contains("with the 4 files inside the 2 folders."))
+        assertTrue(dialog, dialog.contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="2">"""))
+        assertTrue(dialog, dialog.contains("""<input type="hidden" name="item" value="Comics"><input type="hidden" name="files" value="2">"""))
+        // Elsewhere, Comics loses a file and Calibre gains one: still 4 in all, but Calibre now holds one nobody saw.
+        assertTrue(File(root, "Books/Comics/Asterix.cbz").delete())
+        File(root, "Books/Calibre/New.epub").writeText("new")
+        val again = post("/delete?path=Books", "item" to "Calibre", "item" to "Comics", "files" to "2", "files" to "2")
+        assertEquals(409, again.status)
+        val html = again.bodyText()
+        assertTrue(html, html.contains("Calibre now has 3 files."))
+        assertTrue(html, html.contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="3">"""))
+        assertTrue(html, html.contains("""<input type="hidden" name="item" value="Comics"><input type="hidden" name="files" value="1">"""))
+        assertTrue("nothing was deleted", File(root, "Books/Calibre/New.epub").exists())
+        assertTrue("nothing was deleted", File(root, "Books/Comics/Tintin.cbz").exists())
+
+        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Calibre", "item" to "Comics", "files" to "3", "files" to "1"))
+        assertEquals(setOf("Dune.epub"), names("Books"))
+    }
+
+    @Test
+    fun aDeleteWhoseCountsDontMatchItsItemsAsksAgain() {
+        // Such as a dialog opened before an update, which sent one count for the whole selection.
+        for (files in listOf(listOf("3"), listOf("2", "1", "1"), listOf("2", "lots"), emptyList())) {
+            val fields = listOf("item" to "Calibre", "item" to "Dune.epub") + files.map { "files" to it }
+            val again = post("/delete?path=Books", *fields.toTypedArray())
+            assertEquals(files.toString(), 409, again.status)
+            assertTrue(again.bodyText(), again.bodyText().contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="2">"""))
+        }
+        assertEquals(setOf("Calibre", "Dune.epub"), names("Books"))
+    }
+
+    @Test
     fun aNameSentTwiceIsDeletedOnce() {
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Dune.epub", "files" to "1"))
+        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Dune.epub", "files" to "1", "files" to "1"))
         assertEquals(setOf("Calibre"), names("Books"))
     }
 

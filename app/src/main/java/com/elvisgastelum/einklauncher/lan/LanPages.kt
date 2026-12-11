@@ -43,17 +43,22 @@ sealed interface Dialog {
 
     /**
      * Delete [items], names in the folder. [message] says what goes, such as "Calibre and the 52 files
-     * inside it will be deleted from the phone."; [files] is the count the delete is confirmed for.
-     * [selection] is the id of a kept selection the items come from, for Cancel.
+     * inside it will be deleted from the phone."; [files] holds one count per item, in the same order, that
+     * the delete is confirmed for, such as "52", or "100000+" when counting stopped there. [selection] is the
+     * id of a kept selection the items come from, for Cancel.
      */
     data class Delete(
         val items: List<String>,
         val message: String,
-        val files: Int,
+        val files: List<String>,
         val title: String? = null,
         override val error: String? = null,
         val selection: String? = null,
-    ) : Dialog
+    ) : Dialog {
+        init {
+            require(files.size == items.size) { "One count per item" }
+        }
+    }
 }
 
 /**
@@ -312,7 +317,7 @@ $link
             is Dialog.Delete -> (dialog.title ?: deleteTitle(dialog.items)) to
                 """<p class="sub" id="dialog-message">${escape(dialog.message)} This cannot be undone.</p>$error""" +
                 """<form method="post" action="${escape(actionHref("/delete", segments))}" data-once>""" +
-                dialog.items.joinToString("") { hidden("item", it) } + hidden("files", dialog.files.toString()) +
+                dialog.items.zip(dialog.files).joinToString("") { (item, files) -> hidden("item", item) + hidden("files", files) } +
                 dialog.selection?.let { hidden("sel", it) }.orEmpty() +
                 actions("Delete", "Deleting…", true, true, null) + "</form>"
         }
