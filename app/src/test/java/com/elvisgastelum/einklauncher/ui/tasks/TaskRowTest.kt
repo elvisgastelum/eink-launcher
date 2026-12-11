@@ -128,6 +128,10 @@ class TaskRowTest {
         barRows.forEach { y -> assertTrue("bar no wider than the title at y=$y", !dark(titleRight + px(8.dp), y)) }
     }
 
+    /** At 420 dpi 8 dp is 21 px but 4 dp is 11 px, so the underline's gap must be taken from the padding in whole pixels. */
+    @Config(qualifiers = "420dpi")
+    @Test fun underliningKeepsTheRowHeightAt420Dpi() = underliningKeepsTheRowHeightPagingMeasured()
+
     @Test fun greyAndStruckRowsStillShowTheirText() {
         show { TaskRow("Old task", "Done today", checked = true, onToggle = {}, grey = true, struck = true) }
         compose.onNodeWithText("Old task").assertExists()

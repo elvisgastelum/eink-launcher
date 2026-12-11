@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -102,6 +103,7 @@ class TasksRouteTest {
     private val job = Job()
     private lateinit var repository: TasksRepository
     private var closes = 0
+    private var callerBacks = 0
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
     private var greyColour = Color.Unspecified
@@ -118,12 +120,16 @@ class TasksRouteTest {
         runBlocking { job.cancelAndJoin() }
     }
 
-    private fun show() {
+    /** Shows the route in touch mode, as on a phone after a tap, unless [touch] is false (a hardware keyboard or D-pad). */
+    private fun show(touch: Boolean = true) {
         compose.setContent {
             EInkTheme {
                 contentColour = EInkTheme.colors.content
                 greyColour = EInkTheme.colors.divider
                 valueStyle = EInkTheme.typography.value
+                // Back on the Tasks list is left to the caller, as the app shell does; registered first, so it loses
+                // to every handler the route and its pop-ups add.
+                BackHandler { callerBacks++ }
                 PopUpHost {
                     if (visible) {
                         TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
@@ -132,7 +138,7 @@ class TasksRouteTest {
             }
         }
         waitForText("Tasks")
-        enterTouchMode()
+        if (touch) enterTouchMode()
     }
 
     /**
@@ -299,6 +305,48 @@ class TasksRouteTest {
         assertNotAdding()
         assertEquals("Buy milk", stored().first().text)
         assertEquals("Half", stored().last().text)
+    }
+
+    @Test
+    fun outsideTouchModeNothingHidesAndBackIsLeftToTheCaller() {
+        show(touch = false)
+        focusField()
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsFocused()
+        assertTrue(tabsExist() && exists("Close") && barExists())
+        type("Buy milk")
+        action("Add").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertTrue(tabsExist() && exists("Close") && barExists())
+        pressBack()
+        compose.waitUntil(timeoutMillis = 5_000) { callerBacks == 1 }
+        assertTrue(tabsExist() && exists("Close") && barExists())
+    }
+
+    @Test
+    fun startingAnotherAddStopsFollowingTheLastNewTask() {
+        for (n in 1..30) seed("Task %02d".format(n))
+        show()
+        waitForText("Task 01")
+        type("Zebra")
+        action("Add").performClick()
+        waitForText("Zebra")
+        // Back to the first page, which always starts with Task 01 however the rows split.
+        repeat(10) {
+            if (!exists("Task 01")) {
+                compose.onNodeWithTag("pagedScreen").performTouchInput {
+                    swipe(Offset(width / 2f, height * 0.3f), Offset(width / 2f, height * 0.7f), durationMillis = 200)
+                }
+                compose.waitForIdle()
+            }
+        }
+        waitForText("Task 01")
+        // Adding makes the list taller, so the rows split again; the list must not jump back to the new task's page.
+        focusField()
+        assertAdding()
+        assertTrue(exists("Task 01") && !exists("Zebra"))
+        pressBack()
+        assertNotAdding()
+        assertTrue(exists("Task 01") && !exists("Zebra"))
     }
 
     @Test
