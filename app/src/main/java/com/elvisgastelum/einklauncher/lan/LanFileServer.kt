@@ -180,8 +180,11 @@ class LanFileServer(
                 timeouts.checkEveryMillis,
                 TimeUnit.MILLISECONDS,
             )
-            Thread(::acceptLoop, "lan-accept").apply { isDaemon = true }.start()
+            acceptThread = Thread(::acceptLoop, "lan-accept").apply { isDaemon = true }.also { it.start() }
         }
+
+        @Volatile
+        private var acceptThread: Thread? = null
 
         private fun acceptLoop() {
             while (active) {
@@ -264,6 +267,9 @@ class LanFileServer(
             connections.toList().forEach(::drop)
             workers.shutdownNow()
             watchdog.shutdownNow()
+            // On Linux a listening socket stays open until the thread blocked in accept() wakes up, so wait
+            // for it: otherwise the port still answers after stop(), and an immediate start() finds it busy.
+            acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
         }
     }
 
@@ -283,6 +289,7 @@ class LanFileServer(
         const val DEFAULT_PAGE_TITLE = "HiBreak storage"
         const val MAX_CONNECTIONS = 16
         private const val BACKLOG = 32
+        private const val ACCEPT_EXIT_TIMEOUT_MILLIS = 2_000L
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val IDLE_WORKER_SECONDS = 30L
         private const val OUTPUT_BUFFER_BYTES = 64 * 1024
