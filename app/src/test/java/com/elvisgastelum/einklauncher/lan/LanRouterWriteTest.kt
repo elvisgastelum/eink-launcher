@@ -607,7 +607,7 @@ class LanRouterWriteTest {
             assumeFalse("Needs a user that folder permissions apply to", Files.isWritable(books.toPath()))
             val emptied = follow(post("/delete?path=Books", "item" to "Calibre", "files" to "2")).bodyText()
             assertTrue(emptied, emptied.contains("Deleted 2 files in Calibre, but Android didn&#39;t allow deleting the folder."))
-            val both = follow(post("/delete?path=Books", "item" to "Calibre", "item" to "Empty", "files" to "0")).bodyText()
+            val both = follow(post("/delete?path=Books", "item" to "Calibre", "item" to "Empty", "files" to "0", "files" to "0")).bodyText()
             assertTrue(both, both.contains("Android didn&#39;t allow deleting Calibre and Empty."))
             assertEquals(setOf("Calibre", "Dune.epub", "Empty"), names("Books"))
         } finally {
