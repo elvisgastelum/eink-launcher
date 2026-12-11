@@ -13,6 +13,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -55,6 +58,11 @@ private const val SEPARATOR = " · "
  * none the line renders nothing and takes no space. It reads only state, so it never triggers a refresh by
  * itself. Any spacing it needs goes inside itself. Tapping the task count calls [onOpenTasks] with the
  * Tasks tab it opens. [now] is a seam for tests.
+ *
+ * Nothing on the line is cut. The segments flow like words: one that does not fit beside the segment before it
+ * starts a second line at the left edge, in the same order and without its separator (at text size XL on a phone
+ * the date stays whole and the rest goes below it). A segment wraps inside itself only when it alone is wider than
+ * the line.
  */
 @Composable
 fun HomeStatusLine(
@@ -78,10 +86,8 @@ fun HomeStatusLine(
 
     val style = EInkTheme.typography.body
     val color = EInkTheme.colors.content
-    // One row, one text line high whichever segments show; when space runs out the date gives way first, then the
-    // task count ellipsizes.
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (showDate) StatusDate(now, style, color, Modifier.weight(1f, fill = false))
+    StatusLineFlow(modifier) {
+        if (showDate) StatusDate(now, style, color)
         if (batteryText != null) {
             if (showDate) Separator(style, color)
             Text(
@@ -113,9 +119,6 @@ fun HomeStatusLine(
                 tasksText,
                 style = style,
                 color = color,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .testTag(HOME_STATUS_TASKS_TAG)
                     .noMotionClickable(onClickLabel = "Open Tasks", role = Role.Button) { onOpenTasks(period.tab) }
@@ -182,24 +185,93 @@ internal fun rememberNotificationTotal(): State<Int> {
     }
 }
 
-/** The dot between segments; silent for TalkBack. */
+/** The dot between segments; silent for TalkBack. It is dropped where its segment starts a new line. */
 @Composable
 private fun Separator(style: TextStyle, color: Color) {
-    Text(SEPARATOR, style = style, color = color, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
+    Text(
+        SEPARATOR,
+        style = style,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.layoutId(SeparatorSlot).clearAndSetSemantics {},
+    )
 }
 
-/** The date; composed only while Date is on, so the minute receiver is held only then. */
+/** Marks a [Separator] for [StatusLineFlow]: it belongs to the segment after it. */
+private object SeparatorSlot
+
+/**
+ * Lays the status line's segments out in reading order, each after its separator, on as many lines as they need
+ * (one at text size M on a phone): a segment that does not fit beside the one before it starts the next line at the
+ * left edge and its separator is left out. Items on a line are centred on it. As wide as its longest line.
+ */
 @Composable
-private fun StatusDate(now: () -> ZonedDateTime, style: TextStyle, color: Color, modifier: Modifier) {
+private fun StatusLineFlow(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        // Each segment with the separator measured just before it (none for the first).
+        val pieces = mutableListOf<Pair<Placeable?, Placeable>>()
+        var separator: Placeable? = null
+        measurables.forEach { measurable ->
+            val placeable = measurable.measure(loose)
+            if (measurable.layoutId == SeparatorSlot) {
+                separator = placeable
+            } else {
+                pieces += separator to placeable
+                separator = null
+            }
+        }
+        // Lines of (separator shown or null, segment).
+        val lines = mutableListOf<MutableList<Pair<Placeable?, Placeable>>>()
+        var lineWidth = 0
+        pieces.forEach { (before, segment) ->
+            val line = lines.lastOrNull()
+            val joined = lineWidth + (before?.width ?: 0) + segment.width
+            if (line != null && joined <= constraints.maxWidth) {
+                line += before to segment
+                lineWidth = joined
+            } else {
+                lines += mutableListOf<Pair<Placeable?, Placeable>>(null to segment)
+                lineWidth = segment.width
+            }
+        }
+        val heights = lines.map { line -> line.maxOf { (before, segment) -> maxOf(before?.height ?: 0, segment.height) } }
+        val widths = lines.map { line -> line.sumOf { (before, segment) -> (before?.width ?: 0) + segment.width } }
+        val width = (widths.maxOrNull() ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = heights.sum().coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            var y = 0
+            lines.forEachIndexed { index, line ->
+                val lineHeight = heights[index]
+                var x = 0
+                line.forEach { (before, segment) ->
+                    if (before != null) {
+                        before.place(x, y + (lineHeight - before.height) / 2)
+                        x += before.width
+                    }
+                    segment.place(x, y + (lineHeight - segment.height) / 2)
+                    x += segment.width
+                }
+                y += lineHeight
+            }
+        }
+    }
+}
+
+/**
+ * The date; composed only while Date is on, so the minute receiver is held only then. Never cut: it wraps inside
+ * itself only if it alone is wider than the line.
+ */
+@Composable
+private fun StatusDate(now: () -> ZonedDateTime, style: TextStyle, color: Color) {
     val reading = rememberClockReading(now)
     val locale = LocalConfiguration.current.locales[0]
     Text(
         formatClockDate(reading.time, locale),
         style = style,
         color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.testTag(HOME_STATUS_DATE_TAG),
+        modifier = Modifier.testTag(HOME_STATUS_DATE_TAG),
     )
 }
 
