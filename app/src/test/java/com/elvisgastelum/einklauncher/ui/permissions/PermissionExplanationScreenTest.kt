@@ -9,12 +9,16 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -73,6 +77,16 @@ class PermissionExplanationScreenTest {
 
     private fun clickable(text: String) = hasText(text, substring = true) and hasClickAction()
 
+    private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Swipes up on the paged screen (next page), as a person pages through the sections. */
+    private fun swipeToNextSection() {
+        compose.onNodeWithTag("pagedScreen").performTouchInput { swipeUp() }
+        settle()
+    }
+
+    private fun dotCount() = compose.onAllNodes(hasContentDescription("Page ", substring = true)).fetchSemanticsNodes().size
+
     private fun click(text: String) {
         compose.onNode(clickable(text)).performClick()
         settle()
@@ -96,7 +110,7 @@ class PermissionExplanationScreenTest {
             compose.onNode(hasText(heading) and !hasClickAction()).assertIsDisplayed()
             compose.onNode(hasText(bodies[index], substring = true)).assertIsDisplayed()
             compose.onNode(clickable(open)).assertIsDisplayed()
-            if (index < headings.lastIndex) click("Next")
+            if (index < headings.lastIndex) swipeToNextSection()
         }
     }
 
@@ -161,7 +175,7 @@ class PermissionExplanationScreenTest {
                 failures += "CLIPPED \"$heading\" ($service): last line bottom $lastLineBottom > $limit"
             }
             if (layout.size.height < layout.multiParagraph.height) failures += "SHORT \"$heading\" ($service)"
-            if (index < HEADINGS.lastIndex) click("Next")
+            if (index < HEADINGS.lastIndex) swipeToNextSection()
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
@@ -181,6 +195,23 @@ class PermissionExplanationScreenTest {
         "Accessibility service",
         "Open accessibility settings",
     )
+
+    @Test
+    fun pagesBySwipeAndDotsWithoutPreviousNextOrIndicator() {
+        show(OptInService.NOTIFICATION_LISTENER)
+        assertFalse(exists("Previous"))
+        assertFalse(exists("Next"))
+        assertFalse(compose.onAllNodes(hasText(" / ", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(HEADINGS.size, dotCount())
+        compose.onNode(hasContentDescription("Page 3 of 5")).performClick()
+        settle()
+        compose.onNode(hasText(HEADINGS[2]) and !hasClickAction()).assertIsDisplayed()
+        swipeToNextSection()
+        compose.onNode(hasText(HEADINGS[3]) and !hasClickAction()).assertIsDisplayed()
+        compose.onNodeWithTag("pagedScreen").performTouchInput { swipeDown() }
+        settle()
+        compose.onNode(hasText(HEADINGS[2]) and !hasClickAction()).assertIsDisplayed()
+    }
 
     @Test
     fun openRowPassesTheMatchingService() {

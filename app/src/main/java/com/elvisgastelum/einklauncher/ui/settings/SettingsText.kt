@@ -1,7 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.settings
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,11 +17,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
-import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
@@ -44,25 +40,6 @@ internal fun SettingsStatus(text: String) {
         color = EInkTheme.colors.content,
         modifier = Modifier.padding(vertical = EInkTheme.spacing.S),
     )
-}
-
-/** An inert, non-clickable row the height of an AppRow, for paging controls with nowhere to go. */
-@Composable
-internal fun SettingsDisabledRow(label: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-            .padding(vertical = EInkTheme.spacing.S),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = label,
-            style = EInkTheme.typography.title,
-            color = EInkTheme.colors.content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /**
@@ -138,48 +115,6 @@ internal fun settingsPages(heightsPx: List<Int>, areaHeightPx: Int): List<List<I
     }
     if (page.isNotEmpty()) pages += page
     return pages
-}
-
-/**
- * The paging and exit controls at the top of a settings screen: "Previous" and "Next" when there is more
- * than one page (inert at either end), then [exitLabel]. They share one line when every label fits its
- * share of the width on a single line, otherwise each takes a full-width line, so no label is ever cut off.
- */
-@Composable
-internal fun SettingsHeader(
-    pageCount: Int,
-    current: Int,
-    onPageChange: (Int) -> Unit,
-    exitLabel: String,
-    onExit: () -> Unit,
-) {
-    val labels = if (pageCount > 1) listOf("Previous", "Next", exitLabel) else listOf(exitLabel)
-    val measurer = rememberTextMeasurer()
-    val style = EInkTheme.typography.title
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val slotPx = constraints.maxWidth / labels.size
-        val oneLine = labels.all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= slotPx }
-        val controls: @Composable (Modifier) -> Unit = { slot ->
-            if (pageCount > 1) {
-                if (current > 0) {
-                    AppRow(label = "Previous", onClick = { onPageChange(current - 1) }, modifier = slot)
-                } else {
-                    SettingsDisabledRow("Previous", slot)
-                }
-                if (current < pageCount - 1) {
-                    AppRow(label = "Next", onClick = { onPageChange(current + 1) }, modifier = slot)
-                } else {
-                    SettingsDisabledRow("Next", slot)
-                }
-            }
-            AppRow(label = exitLabel, onClick = onExit, modifier = slot)
-        }
-        if (oneLine) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { controls(Modifier.weight(1f)) }
-        } else {
-            Column(Modifier.fillMaxWidth()) { controls(Modifier.fillMaxWidth()) }
-        }
-    }
 }
 
 /**
