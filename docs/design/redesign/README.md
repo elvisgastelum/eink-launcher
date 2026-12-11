@@ -109,7 +109,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | --- | --- | --- | --- |
 | A · Tasks · All | [png](png/A-tasks-all.png) | MVP-83 | All open tasks, dated or not. High tasks come first, then Medium, then Low in grey. Overdue tasks keep their priority place and say "Overdue". |
 | A2 · Tasks · Today | [png](png/A2-tasks-today.png) | MVP-83 | **Today** shows tasks due today plus overdue ones. A task added on this tab gets today's date. |
-| A3 · Tasks · This week | [png](png/A3-tasks-this-week.png) | MVP-83 | **This week** shows overdue tasks and those due by the end of the week (Sunday, or as your phone's calendar sets it). A task added here has no date. The tab you last used is remembered. |
+| A3 · Tasks · This week | [png](png/A3-tasks-this-week.png) | MVP-83 | **This week** shows overdue tasks and those due by the end of the week (Sunday, or as your phone's calendar sets it). A task added here is due on the week's last day, so it stays on This week. The tab you last used is remembered. |
 | B · Adding a task | [png](png/B-adding-a-task.png) | MVP-83 | **Add** turns black once there is text, and stays grey while the field is empty or only spaces. It never moves the list. |
 | C · Task menu (long-press) | [png](png/C-task-menu-long-press.png) | MVP-84 | **Edit** puts the text back in the field, and the Add button reads Save. **Move** works like moving a favorite (C1). **Set date** and **Priority** open pop-ups (C2, C4). **Delete** asks first. |
 | C1 · Moving a task | [png](png/C1-moving-a-task.png) | MVP-84 | The task being moved is underlined. The field and the Completed bar hide until **Done**. |
