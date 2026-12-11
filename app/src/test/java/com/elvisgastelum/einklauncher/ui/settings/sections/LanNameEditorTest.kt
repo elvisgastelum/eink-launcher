@@ -1,0 +1,229 @@
+package com.elvisgastelum.einklauncher.ui.settings.sections
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
+import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
+import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class LanNameEditorTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private var job = Job()
+    private lateinit var repository: SettingsRepository
+    private var backs = 0
+
+    @Before
+    fun setUp() {
+        compose.mainClock.autoAdvance = false
+        repository = SettingsRepository(
+            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { job.cancelAndJoin() }
+    }
+
+    private fun settle() {
+        repeat(4) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    /** Shows the editor with [name] stored, inside the theme and a pop-up host as in the settings pages. */
+    private fun render(name: String = "hibreak") {
+        compose.setContent {
+            EInkTheme {
+                PopUpHost {
+                    LanNameEditor(
+                        repository = repository,
+                        settings = LauncherSettings(lanName = name),
+                        onBack = { backs++ },
+                    )
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun click(text: String) {
+        compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
+        settle()
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertTrue("expected state not reached within 5s", condition())
+    }
+
+    private fun stored() = runBlocking { repository.settings.first() }
+
+    private fun field() = compose.onNode(hasContentDescription("Name"))
+
+    private fun type(text: String) {
+        field().performTextReplacement(text)
+        settle()
+    }
+
+    private fun save() = compose.onAllNodes(hasText("Save") and hasClickAction()).onFirst()
+
+    private fun hint() = compose.onNodeWithTag(LAN_NAME_HINT_TAG, useUnmergedTree = true)
+
+    @Test
+    fun fieldIsPrefilledWithTheStoredName() {
+        render("kitchen")
+        field().assertTextEquals("kitchen", includeEditableText = true)
+    }
+
+    @Test
+    fun aValidNameKeepsSaveOnAndShowsTheGreyHint() {
+        render()
+        save().assertIsEnabled()
+        hint().assertTextEquals("Letters, numbers and hyphens.")
+        compose.onNodeWithTag(LAN_NAME_RULE_TAG, useUnmergedTree = true).assertExists()
+        assertTrue(compose.onAllNodes(hasText(".local")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun aBadCharacterTurnsSaveOffAndSaysWhy() {
+        render()
+        type("hi break")
+        save().assertIsNotEnabled()
+        hint().assertTextEquals("Use only letters a to z, numbers and hyphens.")
+    }
+
+    @Test
+    fun aHyphenAtTheEdgeTurnsSaveOffAndSaysWhy() {
+        render()
+        type("-x")
+        save().assertIsNotEnabled()
+        hint().assertTextEquals("A name can't start or end with a hyphen.")
+    }
+
+    @Test
+    fun anEmptyNameTurnsSaveOffAndAsksForOne() {
+        render()
+        type("")
+        save().assertIsNotEnabled()
+        hint().assertTextEquals("Type a name.")
+    }
+
+    @Test
+    fun sixtyFourLettersAreTooLong() {
+        render()
+        type("a".repeat(64))
+        save().assertIsNotEnabled()
+        hint().assertTextEquals("Use 63 characters or fewer.")
+    }
+
+    @Test
+    fun resetPutsHibreakBackAndSaveIsOnAgain() {
+        render("kitchen")
+        type("bad name")
+        save().assertIsNotEnabled()
+        click("Reset")
+        save().assertIsEnabled()
+        field().assertTextEquals("hibreak", includeEditableText = true)
+        assertEquals("hibreak", stored().lanName)
+        assertEquals(0, backs)
+    }
+
+    @Test
+    fun savingStoresTheNormalizedNameAndGoesBack() {
+        render()
+        type("My-Phone")
+        click("Save")
+        waitFor { stored().lanName == "my-phone" }
+        waitFor { backs == 1 }
+    }
+
+    @Test
+    fun aQuickSecondSaveGoesBackOnlyOnce() {
+        render()
+        type("kitchen")
+        save().performClick()
+        field().performImeAction()
+        save().performClick()
+        waitFor { stored().lanName == "kitchen" }
+        waitFor { backs >= 1 }
+        settle()
+        Thread.sleep(200)
+        settle()
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun backDiscardsTheTypedName() {
+        render()
+        type("kitchen")
+        click("Back")
+        assertEquals("hibreak", stored().lanName)
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun imeDoneWithAnInvalidNameStoresNothing() {
+        render()
+        type("bad name")
+        field().performImeAction()
+        settle()
+        Thread.sleep(200)
+        settle()
+        assertEquals("hibreak", stored().lanName)
+        assertEquals(0, backs)
+    }
+
+    @Test
+    fun imeDoneWithAValidNameSavesAndGoesBack() {
+        render()
+        type("kitchen")
+        field().performImeAction()
+        settle()
+        waitFor { stored().lanName == "kitchen" }
+        waitFor { backs == 1 }
+    }
+}

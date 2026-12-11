@@ -117,6 +117,8 @@ data class LauncherSettings(
     val showNotificationCount: Boolean = true,
     val showNotificationBadges: Boolean = true,
     val tasksOnHome: TasksOnHome = TasksOnHome.DEFAULT,
+    /** Always valid and lowercase (see [LanName]); the LAN page answers as `<lanName>.local`. */
+    val lanName: String = LanName.DEFAULT,
     val actionBindings: Map<ActionBinding, LauncherAction> = DEFAULT_ACTION_BINDINGS,
 ) {
     fun action(binding: ActionBinding): LauncherAction = actionBindings[binding] ?: binding.default
