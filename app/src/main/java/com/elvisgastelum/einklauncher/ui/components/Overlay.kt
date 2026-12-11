@@ -60,10 +60,11 @@ fun Overlay(
                 .pointerInput(Unit) {}
                 .imeFinalAndNavigationBarsPadding(),
         ) {
+            // Screen 5's heavy top rule: as heavy as a pop-up's border.
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(EInkTheme.sizes.Hairline)
+                    .height(HeavyLine)
                     .background(colors.content),
             )
             Column(Modifier.fillMaxWidth().padding(EInkTheme.spacing.M)) {

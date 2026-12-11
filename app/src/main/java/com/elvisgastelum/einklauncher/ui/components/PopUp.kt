@@ -49,8 +49,8 @@ const val POP_UP_VEIL_TAG = "pop_up_veil"
 /** The most options a choice pop-up lists; longer lists open as a page. */
 const val MAX_POP_UP_CHOICES = 6
 
-/** The pop-up's heavy border and the underline under the current choice, as in the design. */
-private val HeavyLine = 4.dp
+/** The design's heavy line: the pop-up's border, the sheet's top rule and the underline under the current choice. */
+internal val HeavyLine = 4.dp
 
 /** How much of the background colour the veil behind a pop-up or a dimmed [Overlay] lays over the screen. */
 internal const val VEIL_ALPHA = 0.55f

@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -44,15 +45,35 @@ class OverlayTest {
         return compose.onRoot().captureToImage().toPixelMap()[4, 4]
     }
 
-    // The app menu (ActionSheet) uses the default: the screen beneath is hidden, as before.
     @Test
     fun theDefaultVeilHidesTheScreenBeneath() {
         val pixel = veilPixel(dimmed = false)
         assertEquals(background, pixel)
     }
 
+    // The app menu (ActionSheet passes dimmed = true) uses the faded background, as screens 5 and 5b show.
     @Test
     fun aDimmedVeilLetsTheScreenBeneathShowThroughFaded() = assertFaded(veilPixel(dimmed = true))
+
+    // Screen 5: the sheet's heavy top rule weighs as much as a pop-up's border.
+    @Test
+    fun theTopRuleIsAsHeavyAsAPopUpBorder() {
+        var rule = Color.Unspecified
+        var heavyPx = 0
+        compose.setContent {
+            EInkTheme {
+                rule = EInkTheme.colors.content
+                heavyPx = with(LocalDensity.current) { HeavyLine.roundToPx() }
+                Overlay(visible = true, onDismissRequest = {}) { Text("Panel") }
+            }
+        }
+        compose.waitForIdle()
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        // The right edge: the panel's padding keeps the text away, so only the rule is drawn there.
+        val x = pixels.width - 1
+        val ruleRows = (0 until pixels.height).count { y -> pixels[x, y] == rule }
+        assertEquals(heavyPx, ruleRows)
+    }
 
     @Test
     fun aSheetPopUpDimsTheScreenBeneath() {
