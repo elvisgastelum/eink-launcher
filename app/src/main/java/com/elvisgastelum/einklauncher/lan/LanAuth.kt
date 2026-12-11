@@ -11,11 +11,20 @@ sealed interface PinCheck {
     /** The PIN was right; [sessionToken] goes in the session cookie. */
     data class Accepted(val sessionToken: String) : PinCheck
 
-    /** The PIN was wrong; [triesLeft] more wrong PINs are allowed before a new one is made. */
-    data class Wrong(val triesLeft: Int) : PinCheck
+    /**
+     * The PIN was wrong; after [triesLeft] more wrong PINs a new PIN is made or, when [stopsSharing], sharing
+     * stops.
+     */
+    data class Wrong(val triesLeft: Int, val stopsSharing: Boolean = false) : PinCheck
 
     /** The PIN was wrong for the last time; a new PIN was made and reported to the phone. */
     data object PinRenewed : PinCheck
+
+    /**
+     * Like [PinRenewed], but the new PIN gets fewer than a full row of tries: [untilStop] more wrong PINs
+     * stop sharing.
+     */
+    data class PinRenewedNearStop(val untilStop: Int) : PinCheck
 
     /** The entry was not 6 digits; no try was used. */
     data object Malformed : PinCheck
@@ -24,8 +33,9 @@ sealed interface PinCheck {
     data object TooSoon : PinCheck
 
     /**
-     * Too many wrong PINs in this sharing session: instead of a third new PIN, every check is refused from
-     * now on, every browser is signed out, and the server stops sharing.
+     * The [LanAuth.MAX_WRONG_PINS_PER_SESSION]th wrong PIN of this sharing session, counted whatever right
+     * PINs came in between: every check is refused from now on, every browser is signed out, and the server
+     * stops sharing.
      */
     data object TooManyWrongPins : PinCheck
 }
@@ -34,12 +44,13 @@ sealed interface PinCheck {
  * The PIN and the signed-in browsers for one sharing session. A new instance (a new PIN, no sessions) is
  * made every time sharing starts, and [endAllSessions] runs when it stops.
  *
- * Guessing is slowed three ways: [MAX_WRONG_PINS] wrong PINs make a new PIN, PIN checks from all
- * browsers together run at most once per [MIN_CHECK_INTERVAL_NANOS], and the [MAX_NEW_PINS]th new PIN
- * is never made: sharing stops instead ([PinCheck.TooManyWrongPins], reported to [onTooManyWrongPins]),
- * so one browser cannot keep the owner out by renewing the PIN every few seconds. A check that comes too
- * early waits for its turn, unless another check is already waiting, so a person typing never sees a
- * refusal.
+ * Guessing is slowed three ways: [MAX_WRONG_PINS] wrong PINs in a row make a new PIN, PIN checks from
+ * all browsers together run at most once per [MIN_CHECK_INTERVAL_NANOS], and the
+ * [MAX_WRONG_PINS_PER_SESSION]th wrong PIN since sharing started stops sharing ([PinCheck.TooManyWrongPins],
+ * reported to [onTooManyWrongPins]), so at most two new PINs are ever made and one browser cannot keep the
+ * owner out by renewing the PIN every few seconds. A right PIN starts a new row for the PIN, but never
+ * lowers the count since sharing started. A check that comes too early waits for its turn, unless another
+ * check is already waiting, so a person typing never sees a refusal.
  */
 class LanAuth(
     private val random: SecureRandom,
@@ -59,15 +70,15 @@ class LanAuth(
     var pin: String = newPin(avoid = null)
         private set
 
-    /** Wrong PINs still allowed before a new PIN is made. */
+    /** Wrong PINs in a row still allowed before a new PIN is made; a right PIN starts a new row. */
     @Volatile
     var triesLeft: Int = MAX_WRONG_PINS
         private set
 
-    /** New PINs made in this sharing session; a right PIN does not reset it. Guarded by [lock]. */
-    private var newPins = 0
+    /** Wrong PINs entered since sharing started; a right PIN never lowers it. Guarded by [lock]. */
+    private var wrongPins = 0
 
-    /** True once [MAX_WRONG_PINS] × [MAX_NEW_PINS] wrong PINs were entered; it never turns back. */
+    /** True once [MAX_WRONG_PINS_PER_SESSION] wrong PINs were entered; it never turns back. */
     @Volatile
     var isTooManyWrongPins: Boolean = false
         private set
@@ -98,20 +109,24 @@ class LanAuth(
             } else if (MessageDigest.isEqual(digits.toByteArray(Charsets.US_ASCII), pin.toByteArray(Charsets.US_ASCII))) {
                 triesLeft = MAX_WRONG_PINS
                 PinCheck.Accepted(newSessionToken().also { sessions += it })
-            } else if (triesLeft > 1) {
-                triesLeft -= 1
-                PinCheck.Wrong(triesLeft)
-            } else if (newPins + 1 < MAX_NEW_PINS) {
-                pin = newPin(avoid = pin)
-                newPins += 1
-                triesLeft = MAX_WRONG_PINS
-                renewedPin = pin
-                PinCheck.PinRenewed
             } else {
-                isTooManyWrongPins = true
-                triesLeft = 0
-                sessions.clear()
-                PinCheck.TooManyWrongPins
+                wrongPins += 1
+                val untilStop = MAX_WRONG_PINS_PER_SESSION - wrongPins
+                if (untilStop <= 0) {
+                    isTooManyWrongPins = true
+                    triesLeft = 0
+                    sessions.clear()
+                    PinCheck.TooManyWrongPins
+                } else if (triesLeft > 1) {
+                    triesLeft -= 1
+                    // Whichever comes first: a new PIN, or the end of sharing.
+                    if (untilStop <= triesLeft) PinCheck.Wrong(untilStop, stopsSharing = true) else PinCheck.Wrong(triesLeft)
+                } else {
+                    pin = newPin(avoid = pin)
+                    triesLeft = MAX_WRONG_PINS
+                    renewedPin = pin
+                    if (untilStop < MAX_WRONG_PINS) PinCheck.PinRenewedNearStop(untilStop) else PinCheck.PinRenewed
+                }
             }
         }
         // Outside the lock, so the listeners may take their own locks.
@@ -146,8 +161,11 @@ class LanAuth(
         const val PIN_LENGTH = 6
         const val MAX_WRONG_PINS = 5
 
-        /** The PIN would be renewed for the third time at the 15th wrong PIN: sharing stops instead. */
-        const val MAX_NEW_PINS = 3
+        /**
+         * The wrong PIN that stops sharing, counted since sharing started whatever right PINs came in
+         * between. 15 wrong PINs in a row make two new PINs, and the 15th stops sharing instead of a third.
+         */
+        const val MAX_WRONG_PINS_PER_SESSION = 15
         const val MIN_CHECK_INTERVAL_NANOS = 1_000_000_000L
         private const val PIN_SPACE = 1_000_000
 

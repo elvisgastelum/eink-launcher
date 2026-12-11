@@ -179,8 +179,51 @@ class LanAuthTest {
     fun tooManyWrongPinsSignsEveryoneOut() {
         val auth = auth(SequenceRandom(482913, 105726, 333333))
         val token = (auth.checkPin("482913") as PinCheck.Accepted).sessionToken
-        repeat(LanAuth.MAX_WRONG_PINS * LanAuth.MAX_NEW_PINS) { auth.checkPin("000000") }
+        repeat(LanAuth.MAX_WRONG_PINS_PER_SESSION) { auth.checkPin("000000") }
         assertTrue(auth.isTooManyWrongPins)
         assertFalse(auth.isSignedIn(listOf(token)))
     }
+
+    @Test
+    fun rightPinsInBetweenNeverResetTheWrongPinTotal() {
+        // No new PIN is made here: SequenceRandom fails if one is asked for.
+        val auth = auth(SequenceRandom(482913))
+        repeat(3) {
+            repeat(LanAuth.MAX_WRONG_PINS - 1) { assertTrue(auth.checkPin("000000") is PinCheck.Wrong) }
+            assertTrue(auth.checkPin("482913") is PinCheck.Accepted)
+        }
+        repeat(2) { assertTrue(auth.checkPin("000000") is PinCheck.Wrong) }
+
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("000000"))
+        assertEquals(1, lockouts)
+    }
+
+
+    @Test
+    fun theLastRowOfWrongPinsSaysItStopsSharingInsteadOfMakingANewPin() {
+        val auth = auth(SequenceRandom(482913, 105726, 333333))
+        repeat(2 * LanAuth.MAX_WRONG_PINS) { auth.checkPin("000000") }
+        assertEquals(PinCheck.Wrong(4, stopsSharing = true), auth.checkPin("000000"))
+        // Earlier rows end in a new PIN, and say only the tries left.
+        val fresh = auth(SequenceRandom(482913, 105726))
+        assertEquals(PinCheck.Wrong(4), fresh.checkPin("000000"))
+    }
+
+
+    @Test
+    fun aNewPinThatGetsLessThanAFullRowSaysHowManyWrongPinsAreLeft() {
+        val auth = auth(SequenceRandom(482913, 105726))
+        repeat(2) {
+            repeat(LanAuth.MAX_WRONG_PINS - 1) { auth.checkPin("000000") }
+            assertTrue(auth.checkPin("482913") is PinCheck.Accepted)
+        }
+        auth.checkPin("000000")
+        assertTrue(auth.checkPin("482913") is PinCheck.Accepted)
+        repeat(LanAuth.MAX_WRONG_PINS - 1) { assertTrue(auth.checkPin("000000") is PinCheck.Wrong) }
+
+        assertEquals(PinCheck.PinRenewedNearStop(1), auth.checkPin("000000"))
+        assertEquals(listOf("105726"), renewedPins)
+        assertEquals(PinCheck.TooManyWrongPins, auth.checkPin("000000"))
+    }
+
 }

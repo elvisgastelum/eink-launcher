@@ -84,8 +84,8 @@ class LanRouter(
             "/new-folder" -> if (isGet) actions.newFolderPage(request) else writeAction(request) { actions.createFolder(request) }
             "/rename" -> if (isGet) actions.renamePage(request) else writeAction(request) { actions.rename(request) }
             "/move" -> if (isGet) actions.movePage(request) else writeAction(request) { actions.move(request) }
-            "/delete" -> if (isGet) actions.deletePage(request) else writeAction(request) { actions.delete(request, keepAlive) }
-            "/upload" -> writeAction(request) { actions.upload(request) }
+            "/delete" -> if (isGet) actions.deletePage(request, keepAlive) else writeAction(request) { actions.delete(request, keepAlive) }
+            "/upload" -> writeAction(request) { actions.upload(request, keepAlive) }
             else -> message(404, "Page not found.", emptyList())
         }
     }
@@ -129,8 +129,9 @@ class LanRouter(
         if (signedIn) return HttpResponse.redirect(next)
         return when (val check = auth.checkPin(form["pin"].orEmpty())) {
             is PinCheck.Accepted -> HttpResponse.redirect(next, "Set-Cookie" to sessionCookie(check.sessionToken))
-            is PinCheck.Wrong -> withNotice(next, "$NOTICE_WRONG${check.triesLeft}")
+            is PinCheck.Wrong -> withNotice(next, (if (check.stopsSharing) NOTICE_LAST else NOTICE_WRONG) + check.triesLeft)
             PinCheck.PinRenewed -> withNotice(next, NOTICE_RENEWED)
+            is PinCheck.PinRenewedNearStop -> withNotice(next, NOTICE_RENEWED_LAST + check.untilStop)
             PinCheck.Malformed -> withNotice(next, NOTICE_FORMAT)
             PinCheck.TooSoon -> withNotice(next, NOTICE_WAIT)
             // Shown in place: the server stops right after this answer, so a redirect would lead nowhere.
@@ -242,7 +243,9 @@ class LanRouter(
         private const val FORM_TYPE = "application/x-www-form-urlencoded"
         private const val MAX_FORM_BYTES = 1024L
         private const val NOTICE_WRONG = "wrong-"
+        private const val NOTICE_LAST = "last-"
         private const val NOTICE_RENEWED = "renewed"
+        private const val NOTICE_RENEWED_LAST = "renewed-last-"
         private const val NOTICE_FORMAT = "format"
         private const val NOTICE_WAIT = "wait"
         private const val NOTICE_SIGNED_OUT = "signedout"
@@ -252,8 +255,8 @@ class LanRouter(
         private val WRITE_ROUTES = DIALOG_ROUTES + "/upload"
         private const val CLEAR_NOTICE = "$NOTICE_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
         private const val NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"
-        private const val TOO_MANY_WRONG_PINS =
-            "Too many wrong PINs. Sharing stopped on the phone. Start it again there to get a new PIN."
+        private const val TOO_MANY_WRONG_PINS = "Too many wrong PINs. Sharing stopped on the phone after " +
+            "${LanAuth.MAX_WRONG_PINS_PER_SESSION} wrong PINs, counted since sharing started. Start it again there to get a new PIN."
 
         /** No Max-Age or Expires: the browser drops it when it closes, and the server forgets it on stop. */
         private fun sessionCookie(token: String) = "$SESSION_COOKIE=$token; Path=/; HttpOnly; SameSite=Strict"
@@ -288,6 +291,19 @@ class LanRouter(
                 ?.toIntOrNull()
                 ?.takeIf { it in 1 until LanAuth.MAX_WRONG_PINS }
                 ?.let { if (it == 1) "Wrong PIN. 1 try left." else "Wrong PIN. $it tries left." }
+            value.startsWith(NOTICE_RENEWED_LAST) -> value.removePrefix(NOTICE_RENEWED_LAST)
+                .takeIf { it.length == 1 }
+                ?.toIntOrNull()
+                ?.takeIf { it in 1 until LanAuth.MAX_WRONG_PINS }
+                ?.let {
+                    val stop = if (it == 1) "1 more wrong PIN stops sharing." else "$it more wrong PINs stop sharing."
+                    "Wrong PIN. The phone now shows a new PIN. $stop"
+                }
+            value.startsWith(NOTICE_LAST) -> value.removePrefix(NOTICE_LAST)
+                .takeIf { it.length == 1 }
+                ?.toIntOrNull()
+                ?.takeIf { it in 1 until LanAuth.MAX_WRONG_PINS }
+                ?.let { if (it == 1) "Wrong PIN. 1 more wrong PIN stops sharing." else "Wrong PIN. $it more wrong PINs stop sharing." }
             else -> null
         }
 

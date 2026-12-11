@@ -322,7 +322,7 @@ class LanFileServerTest {
         // The first PIN, two renewed ones, then the PIN of the restart at the end.
         val server = server(listOf(port), random = SequenceRandom(482913, 105726, 333333, 271828))
         server.start()
-        repeat(LanAuth.MAX_WRONG_PINS * LanAuth.MAX_NEW_PINS - 1) { postPin(port, "000000") }
+        repeat(LanAuth.MAX_WRONG_PINS_PER_SESSION - 1) { postPin(port, "000000") }
         assertTrue(server.state.value is LanServerState.Running)
 
         val last = postPin(port, "000000")

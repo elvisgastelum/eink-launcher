@@ -207,6 +207,41 @@ class LanRouterTest {
     }
 
     @Test
+    fun rightPinsBetweenWrongOnesNeverResetTheCountThatStopsSharing() {
+        repeat(3) {
+            repeat(LanAuth.MAX_WRONG_PINS - 1) { postPin("111111") }
+            assertTrue(cookieNamed(postPin("482913"), LanRouter.SESSION_COOKIE) != null)
+        }
+        // 12 wrong PINs and never a new one: the 15th stops sharing, and the page says so before it comes.
+        val thirteenth = follow(postPin("111111")).bodyText()
+        assertTrue(thirteenth, thirteenth.contains("Wrong PIN. 2 more wrong PINs stop sharing."))
+        val fourteenth = follow(postPin("111111")).bodyText()
+        assertTrue(fourteenth, fourteenth.contains("Wrong PIN. 1 more wrong PIN stops sharing."))
+
+        val last = postPin("111111")
+        assertEquals(403, last.status)
+        assertTrue(
+            last.bodyText(),
+            last.bodyText().contains("Too many wrong PINs. Sharing stopped on the phone after 15 wrong PINs, counted since sharing started."),
+        )
+    }
+
+    @Test
+    fun aNewPinMadeJustBeforeTheStopSaysSo() {
+        repeat(2) {
+            repeat(LanAuth.MAX_WRONG_PINS - 1) { postPin("111111") }
+            assertTrue(cookieNamed(postPin("482913"), LanRouter.SESSION_COOKIE) != null)
+        }
+        postPin("111111")
+        assertTrue(cookieNamed(postPin("482913"), LanRouter.SESSION_COOKIE) != null)
+        // 9 wrong PINs so far; a row of 5 more makes a new PIN at the 14th, one before the stop.
+        repeat(LanAuth.MAX_WRONG_PINS - 1) { postPin("111111") }
+        val renewed = follow(postPin("111111")).bodyText()
+        assertTrue(renewed, renewed.contains("Wrong PIN. The phone now shows a new PIN. 1 more wrong PIN stops sharing."))
+        assertEquals(403, postPin("111111").status)
+    }
+
+    @Test
     fun oneTryLeftIsSingular() {
         repeat(3) { postPin("111111") }
         assertTrue(follow(postPin("111111")).bodyText().contains("Wrong PIN. 1 try left."))

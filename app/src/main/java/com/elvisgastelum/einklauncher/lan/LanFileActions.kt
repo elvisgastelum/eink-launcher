@@ -134,12 +134,12 @@ internal class LanFileActions(
         return notices.redirect(place.href, Notice("Moved $moved of ${names.size} items to ${destination.name}.", problems))
     }
 
-    fun deletePage(request: HttpRequest): HttpResponse {
+    fun deletePage(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse {
         val path = request.query["path"].orEmpty()
         val place = place(path) ?: return missingFolder(path)
         val name = request.query["item"]?.takeIf(::isItemName) ?: return badItem()
         val item = storage.item(place.pathTo(name)) ?: return gone(place, name)
-        return dialogPage(place, deleteDialog(listOf(item)))
+        return dialogPage(place, deleteDialog(listOf(item), keepAlive = keepAlive))
     }
 
     /**
@@ -156,28 +156,36 @@ internal class LanFileActions(
         // Already gone, for example a second click: the folder is as the person wanted.
         if (items.isEmpty()) return HttpResponse.redirect(place.href)
         val confirmed = form.single("files")?.toIntOrNull()
-        val files = items.sumOf { storage.countFiles(it) }
+        val files = items.sumOf { storage.countFiles(it, onProgress = keepAlive) }
         if (confirmed == null || files > confirmed) {
             val now = if (items.size == 1) "${items.single().name} now has ${countText(files)}." else "These items now hold ${countText(files)}."
-            return dialogPage(place, deleteDialog(items, error = now), 409)
+            return dialogPage(place, deleteDialog(items, error = now, keepAlive = keepAlive), 409)
         }
         var deleted = 0
         var left = 0
+        val kept = mutableListOf<StorageItem>()
         for (item in items) {
             try {
                 val outcome = storage.delete(item, keepAlive)
                 deleted += outcome.filesDeleted
                 left += outcome.filesLeft
+                if (!outcome.isGone) kept += item
             } catch (e: IOException) {
                 left += 1
+                kept += item
             }
         }
-        if (left == 0) return HttpResponse.redirect(place.href)
+        if (left == 0 && kept.isEmpty()) return HttpResponse.redirect(place.href)
         val single = items.singleOrNull()
         val text = when {
             single != null && !single.isFolder -> "Android didn't allow deleting ${single.name}."
-            single != null -> "Deleted $deleted of ${deleted + left} files in ${single.name}. Android didn't allow the other $left."
-            else -> "Deleted $deleted of ${deleted + left} files. Android didn't allow the other $left."
+            single != null && left > 0 -> "Deleted $deleted of ${deleted + left} files in ${single.name}. Android didn't allow the other $left."
+            // Every file went, but Android keeps the folder itself, such as a protected one.
+            single != null && deleted == 0 -> "Android didn't allow deleting ${single.name}."
+            single != null -> "Deleted ${exactFiles(deleted)} in ${single.name}, but Android didn't allow deleting the folder."
+            left > 0 -> "Deleted $deleted of ${deleted + left} files. Android didn't allow the other $left."
+            deleted == 0 -> "Android didn't allow deleting ${joinNames(kept.map { it.name })}."
+            else -> "Deleted ${exactFiles(deleted)}, but Android didn't allow deleting ${joinNames(kept.map { it.name })}."
         }
         return notices.redirect(place.href, Notice(text))
     }
@@ -188,7 +196,7 @@ internal class LanFileActions(
      * answer is always a 303 back to the folder (a refresh never sends the files again), with a notice
      * when any file was not saved.
      */
-    fun upload(request: HttpRequest): HttpResponse {
+    fun upload(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse {
         val path = request.query["path"].orEmpty()
         val place = place(path)
             ?: return if (SharedStorage.isValidRelativePath(path)) {
@@ -218,7 +226,7 @@ internal class LanFileActions(
                 }
                 // Other fields, and an empty file input, carry no file.
                 if (part.name != UPLOAD_FIELD || name.isNullOrEmpty()) continue
-                when (val result = storage.saveUpload(place.file, name, part.body)) {
+                when (val result = storage.saveUpload(place.file, name, part.body, keepAlive)) {
                     WriteResult.Done -> saved++
                     else -> problems += "$name: ${uploadProblem(result, place, name)}"
                 }
@@ -268,8 +276,8 @@ internal class LanFileActions(
         return Dialog.Move(item.name, browse.segments, folders, blocked, error)
     }
 
-    private fun deleteDialog(items: List<StorageItem>, error: String? = null): Dialog.Delete {
-        val files = items.sumOf { storage.countFiles(it) }
+    private fun deleteDialog(items: List<StorageItem>, error: String? = null, keepAlive: () -> Unit = {}): Dialog.Delete {
+        val files = items.sumOf { storage.countFiles(it, onProgress = keepAlive) }
         val single = items.singleOrNull()
         val message = when {
             single != null && !single.isFolder -> "${single.name} will be deleted from the phone."
@@ -382,6 +390,10 @@ internal class LanFileActions(
         private fun lastName(path: String): String = path.substringAfterLast('/').ifEmpty { ROOT_NAME }
 
         private fun kindOf(file: File): String = if (file.isDirectory) "folder" else "file"
+
+        /** A count that was not capped, such as the files a delete removed. */
+        private fun exactFiles(files: Int): String =
+            if (files == 1) "1 file" else String.format(Locale.ROOT, "%,d files", files)
 
         private fun countText(files: Int): String {
             val number = String.format(Locale.ROOT, "%,d", files)
