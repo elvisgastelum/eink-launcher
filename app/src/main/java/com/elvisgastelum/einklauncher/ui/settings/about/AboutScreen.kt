@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.isSpecified
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
@@ -121,7 +120,6 @@ fun AboutScreen(
             pageCount = if (licence == null) listPageCount else licencePageCount,
             currentPage = if (licence == null) listPage else licencePage,
             onPageChange = { if (licence == null) listPage = it else licencePage = it },
-            modifier = Modifier.systemBarsAndImeFinalPadding(),
         ) { page ->
             if (licence == null) {
                 AboutMain(

@@ -111,6 +111,48 @@ class NoMotionSourceScanTest {
         assertEquals(1, findMotion("Ch.kt", ch).size)
     }
 
+    /**
+     * Window-inset padding: only the safe-area helpers in `ui/nomotion/` and the app shell (LauncherNavHost) may pad
+     * by insets, so no screen is padded twice.
+     */
+    private val insetPadding = Regex(
+        """\bwindowInsetsPadding\b|\bWindowInsets\.|\bsafeAreaAndImeFinalPadding\b|""" +
+            """\b(?:systemBars|statusBars|navigationBars|captionBar|displayCutout|safeDrawing|safeGestures|safeContent|""" +
+            """systemGestures|mandatorySystemGestures|waterfall)Padding\b""",
+    )
+
+    private fun findInsetPadding(name: String, text: String): List<String> =
+        stripComments(text).lines().flatMapIndexed { index, line ->
+            insetPadding.findAll(line).map { "$name:${index + 1}: ${it.value}" }.toList()
+        }
+
+    @Test
+    fun onlyTheSafeAreaHelpersPadByWindowInsets() {
+        val root = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
+        val source = File(root, "java/com/elvisgastelum/einklauncher/ui")
+        val helpers = File(source, "nomotion").absoluteFile
+        val shell = File(source, "navigation/LauncherNavHost.kt").absoluteFile
+        val files = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.absoluteFile.startsWith(helpers) || it.absoluteFile == shell }
+            .toList()
+        assertTrue("no source files scanned under ${root.absolutePath}", files.isNotEmpty())
+        val hits = files.flatMap { findInsetPadding(it.path, it.readText()) }
+        assertTrue("window-inset padding outside ui/nomotion and the shell:\n" + hits.joinToString("\n"), hits.isEmpty())
+    }
+
+    @Test
+    fun insetDetectorReportsEveryPaddingForm() {
+        val samples = listOf(
+            "Modifier.windowInsetsPadding(x)", "WindowInsets.systemGestures", "Modifier.systemBarsPadding()",
+            "Modifier.navigationBarsPadding()", "Modifier.safeDrawingPadding()", "Modifier.safeAreaAndImeFinalPadding()",
+        )
+        samples.forEach { token ->
+            assertEquals("expected one hit for $token", 1, findInsetPadding("Sample.kt", "val m = $token").size)
+        }
+        assertTrue(findInsetPadding("Clean.kt", "// windowInsetsPadding\nval m = Modifier.imeFinalAndNavigationBarsPadding()").isEmpty())
+    }
+
     @Test
     fun detectorIgnoresCleanCodeCommentsAndFinalInsetApi() {
         val clean = """

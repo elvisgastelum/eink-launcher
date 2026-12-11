@@ -15,8 +15,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -26,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -160,11 +163,8 @@ class LetterIndexBarTest {
     }
 
     @Test
-    fun staysInsideSystemGestureInsets() {
+    fun ignoresSystemGestureInsets() {
         val letters = ('A'..'Z').toList() + '#'
-        val top = 40
-        val bottom = 40
-        val right = 30
         compose.activityRule.scenario.onActivity { WindowCompat.setDecorFitsSystemWindows(it.window, false) }
         compose.setContent {
             EInkTheme {
@@ -176,16 +176,18 @@ class LetterIndexBarTest {
         compose.waitForIdle()
         compose.runOnUiThread {
             val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.systemGestures(), Insets.of(0, top, right, bottom))
+                .setInsets(WindowInsetsCompat.Type.systemGestures(), Insets.of(51, 60, 51, 55))
                 .build()
             ViewCompat.dispatchApplyWindowInsets(compose.activity.window.decorView, insets)
         }
         compose.waitForIdle()
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val first = compose.onNode(jump('A')).fetchSemanticsNode().boundsInRoot
-        val last = compose.onNode(jump('#')).fetchSemanticsNode().boundsInRoot
-        assertTrue("first slot top ${first.top} < $top", first.top >= top - 0.5f)
-        assertTrue("last slot bottom ${last.bottom} > ${root.height - bottom}", last.bottom <= root.height - bottom + 0.5f)
-        assertTrue("strip right ${first.right} > ${root.width - right}", first.right <= root.width - right + 0.5f)
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val first = compose.onNode(jump('A')).getUnclippedBoundsInRoot()
+        val last = compose.onNode(jump('#')).getUnclippedBoundsInRoot()
+        val density = compose.density
+        fun gap(a: Dp, b: Dp) = with(density) { abs(a.roundToPx() - b.roundToPx()) }
+        assertTrue("first slot top is ${gap(root.top, first.top)} px off", gap(root.top, first.top) <= 1)
+        assertTrue("first slot right is ${gap(root.right, first.right)} px off", gap(root.right, first.right) <= 1)
+        assertTrue("last slot bottom is ${gap(root.bottom, last.bottom)} px off", gap(root.bottom, last.bottom) <= 1)
     }
 }
