@@ -46,7 +46,8 @@ interface WifiWatcher {
  * counts once it is known to be Wi-Fi (not mobile data, not a VPN) and has at least one address. Not thread-safe.
  */
 internal class WifiNetworks {
-    private class Entry(var wifi: Boolean? = null, var name: String? = null, var addresses: Set<String> = emptySet())
+    /** A null [wifi] or [addresses] means that part is not known yet. */
+    private class Entry(var wifi: Boolean? = null, var name: String? = null, var addresses: Set<String>? = null)
 
     private val entries = LinkedHashMap<Any, Entry>()
 
@@ -69,20 +70,27 @@ internal class WifiNetworks {
     }
 
     /**
-     * Adds what was read for [network] outside the callbacks, unless a callback already reported it (that is newer) or
-     * reported it lost.
+     * Adds what was read for [network] outside the callbacks. It fills only the parts no callback has reported yet
+     * (a callback is newer), so a seed that lands between a network's two callbacks completes it instead of being lost.
+     * A network reported lost stays lost. Null [addresses] means they could not be read.
      */
-    fun seed(network: Any, wifi: Boolean, name: String?, addresses: Set<String>) {
-        if (network in entries || network in gone) return
-        entries[network] = Entry(wifi, name, addresses)
+    fun seed(network: Any, wifi: Boolean, name: String?, addresses: Set<String>?) {
+        if (network in gone) return
+        val entry = entries.getOrPut(network, ::Entry)
+        if (entry.wifi == null) {
+            entry.wifi = wifi
+            entry.name = name
+        }
+        if (entry.addresses == null) entry.addresses = addresses
     }
 
     fun state(): WifiState? {
-        val usable = entries.filterValues { it.wifi == true && it.addresses.isNotEmpty() }
+        val usable = entries.filterValues { it.wifi == true && !it.addresses.isNullOrEmpty() }
         if (usable.isEmpty()) return null
         // The newest network is the one the phone is moving to, so its name wins.
         val name = usable.values.lastOrNull { it.name != null }?.name
-        return WifiState(name, usable.entries.associate { (network, entry) -> network.toString() to entry.addresses })
+        val addresses = usable.entries.associate { (network, entry) -> network.toString() to entry.addresses.orEmpty() }
+        return WifiState(name, addresses)
     }
 }
 
@@ -152,7 +160,7 @@ class AndroidWifiWatcher(context: Context) : WifiWatcher {
         @Suppress("DEPRECATION") // No replacement lists every network without registering a callback.
         for (network in connectivity.allNetworks) {
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
-            val addresses = connectivity.getLinkProperties(network)?.ipv4Addresses().orEmpty()
+            val addresses = connectivity.getLinkProperties(network)?.ipv4Addresses()
             networks.seed(network, capabilities.isWifi(), capabilities.wifiName(), addresses)
         }
     }
