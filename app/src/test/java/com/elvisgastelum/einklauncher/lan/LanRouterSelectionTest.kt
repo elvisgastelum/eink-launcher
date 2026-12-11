@@ -455,6 +455,34 @@ class LanRouterSelectionTest {
     }
 
     @Test
+    fun aSelectionToDeleteLeavesRoomForTheCountsItsConfirmSends() {
+        // Names that fill the form near its limit. The Delete confirm sends them again with one count each.
+        val all = (1..640).map { "${"n".repeat(196)}${"%03d".format(it)}.txt" }
+        all.forEach { File(root, "Books/$it").writeText("x") }
+        fun open(count: Int) = post("/selection?path=Books", *(all.take(count).map { "item" to it } + ("do" to "delete")).toTypedArray())
+        val opens = { count: Int -> open(count).header("Location")!!.startsWith("/delete?") }
+        assertTrue(opens(1))
+        assertFalse("640 names are over the limit", opens(640))
+        // The most names that still open the dialog.
+        var low = 1
+        var high = 640
+        while (high - low > 1) {
+            val middle = (low + high) / 2
+            if (opens(middle)) low = middle else high = middle
+        }
+        val refused = follow(open(low + 1)).bodyText()
+        assertTrue(refused, refused.contains("The selected names are too long to send at once. Select fewer items. Nothing changed."))
+
+        // That dialog's confirm, as a browser sends it from the hidden fields, still fits and deletes.
+        val dialog = get(open(low).header("Location")!!).bodyText()
+        val fields = Regex("""<input type="hidden" name="(item|files|sel)" value="([^"]*)">""").findAll(dialog)
+            .map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals(low, fields.count { it.first == "files" })
+        assertRedirectsTo("/?path=Books", post("/delete?path=Books", *fields.toTypedArray()))
+        assertEquals(all.drop(low).toSet() + setOf("Calibre", "Dune.epub"), names("Books"))
+    }
+
+    @Test
     fun aSelectionFormOverTheSizeLimitIsRefusedAndNothingChanges() {
         // 400 names of 40 Chinese characters: well under 1,000 items, but each name is about 360 bytes once encoded.
         val long = (1..400).map { "item" to "${"書".repeat(40)} $it.epub" }
