@@ -44,7 +44,4 @@ object Paging {
     /** The current page after the row count changes, clamped to the new range. */
     fun recomputePage(currentPage: Int, newRowsPerPage: Int, appCount: Int): Int =
         clampPage(currentPage, pageCount(appCount, newRowsPerPage))
-
-    /** Human-readable page indicator, e.g. "2 / 7". */
-    fun indicatorText(currentPage: Int, pageCount: Int): String = "${currentPage + 1} / $pageCount"
 }
