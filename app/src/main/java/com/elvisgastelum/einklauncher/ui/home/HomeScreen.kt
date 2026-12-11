@@ -188,13 +188,16 @@ fun HomeScreen(
                                 onMinuteChange = onClockMinute,
                                 modifier = Modifier.weight(1f),
                             )
+                            // Screen 5a: the icon hides during a move, but its slot stays so the clock keeps its size.
                             Box(Modifier.width(topRightIconSlot), contentAlignment = Alignment.TopEnd) {
-                                IconAction(
-                                    contentDescription = LAN_SHARING_ICON_DESCRIPTION,
-                                    onClick = onOpenLanSharing,
-                                    modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
-                                ) {
-                                    LanSharingIcon()
+                                if (moving == null) {
+                                    IconAction(
+                                        contentDescription = LAN_SHARING_ICON_DESCRIPTION,
+                                        onClick = onOpenLanSharing,
+                                        modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
+                                    ) {
+                                        LanSharingIcon()
+                                    }
                                 }
                             }
                         }

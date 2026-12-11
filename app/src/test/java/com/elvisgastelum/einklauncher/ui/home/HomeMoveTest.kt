@@ -22,6 +22,7 @@ import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
+import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
@@ -87,6 +88,8 @@ class HomeMoveTest {
 
     private fun isMoving() = host.exists("Moving ")
 
+    private fun clockBounds() = compose.onNodeWithTag(HOME_CLOCK_TIME_TAG, useUnmergedTree = true).getBoundsInRoot()
+
     private fun shownLabels() = host.appLabels().filterNot { it.startsWith("Moving") }
 
     /**
@@ -131,6 +134,7 @@ class HomeMoveTest {
         showHome("a", "b", "c")
         assertTrue(host.tagExists(HOME_FOOTER_TAG))
         assertTrue(host.tagExists(HOME_ACTION_BUTTON_TAG))
+        assertTrue(host.tagExists(HOME_LAN_SHARING_TAG))
         assertTrue(host.tagExists(HOME_STATUS_DATE_TAG))
 
         startMoving("App b")
@@ -140,6 +144,7 @@ class HomeMoveTest {
         assertFalse(selected("App a"))
         assertFalse(host.tagExists(HOME_FOOTER_TAG))
         assertFalse(host.tagExists(HOME_ACTION_BUTTON_TAG))
+        assertFalse("the top-right LAN sharing icon hides too", host.tagExists(HOME_LAN_SHARING_TAG))
         assertFalse(host.tagExists(HOME_STATUS_DATE_TAG))
         control("Up").assertIsEnabled().assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
         control("Down").assertIsEnabled().assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
@@ -182,7 +187,16 @@ class HomeMoveTest {
         assertFalse(selected("App b"))
         assertTrue(host.tagExists(HOME_FOOTER_TAG))
         assertTrue(host.tagExists(HOME_ACTION_BUTTON_TAG))
+        assertTrue(host.tagExists(HOME_LAN_SHARING_TAG))
         assertTrue(host.tagExists(HOME_STATUS_DATE_TAG))
+    }
+
+    @Test
+    fun theClockKeepsItsSizeWhenTheLanIconHides() {
+        showHome("a", "b", "c")
+        val before = clockBounds()
+        startMoving("App b")
+        assertEquals("the clock keeps its place and size", before, clockBounds())
     }
 
     @Test
