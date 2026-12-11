@@ -2,13 +2,21 @@ package com.elvisgastelum.einklauncher.lan
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import java.net.Inet4Address
 
 /**
  * Where the server listens: [address] on the Wi-Fi network [network] (its `android.net.Network` id, the same id
- * [WifiState.networks] uses), or null when the provider cannot tell the network.
+ * [WifiState.networks] uses), or null when the provider cannot tell the network. [prefixLength] is the length of
+ * the Wi-Fi subnet's prefix (24 for 192.168.1.0/24) and [androidNetwork] the network itself, so the `.local` name is
+ * answered only to computers on that subnet and through that network; both are null when not known.
  */
-data class WifiBinding(val address: Inet4Address, val network: String?)
+data class WifiBinding(
+    val address: Inet4Address,
+    val network: String?,
+    val prefixLength: Int? = null,
+    val androidNetwork: Network? = null,
+)
 
 /** Finds the address the server listens on. Tests use 127.0.0.1. */
 fun interface LanAddressProvider {
@@ -39,11 +47,11 @@ class AndroidWifiAddressProvider(context: Context) : LanAddressProvider {
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
             if (!request.canBeSatisfiedBy(capabilities) || !capabilities.isWifi()) continue
             val link = connectivity.getLinkProperties(network) ?: continue
-            link.linkAddresses
-                .map { it.address }
-                .filterIsInstance<Inet4Address>()
-                .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-                ?.let { return WifiBinding(it, network.toString()) }
+            for (linkAddress in link.linkAddresses) {
+                val address = linkAddress.address as? Inet4Address ?: continue
+                if (address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                return WifiBinding(address, network.toString(), linkAddress.prefixLength, network)
+            }
         }
         return null
     }

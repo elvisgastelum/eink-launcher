@@ -36,7 +36,15 @@ class AndroidWifiAddressProviderTest {
 
         val binding = provider.wifiBinding()
 
-        assertEquals(WifiBinding(InetAddress.getByName("192.168.1.5") as Inet4Address, wifi.toString()), binding)
+        assertEquals(
+            WifiBinding(
+                InetAddress.getByName("192.168.1.5") as Inet4Address,
+                wifi.toString(),
+                prefixLength = 24,
+                androidNetwork = wifi,
+            ),
+            binding,
+        )
         assertEquals(binding?.address, provider.wifiAddress())
     }
 

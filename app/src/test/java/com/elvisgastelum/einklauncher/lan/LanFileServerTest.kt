@@ -126,7 +126,18 @@ class LanFileServerTest {
         val port = freePort()
         val server = server(listOf(port))
         val state = server.start()
-        assertEquals(LanServerState.Running("http://127.0.0.1:$port", "127.0.0.1", port, "482913"), state)
+        // No announcer here, so the default name is tried and only the IP address works.
+        assertEquals(
+            LanServerState.Running(
+                "http://127.0.0.1:$port",
+                "127.0.0.1",
+                port,
+                "482913",
+                localHost = "hibreak.local",
+                nameStatus = LanNameStatus.Unavailable,
+            ),
+            state,
+        )
         assertEquals(state, server.state.value)
         assertEquals(InetSocketAddress(loopback, port), server.boundAddress)
         val response = get(port, "/")
@@ -156,29 +167,55 @@ class LanFileServerTest {
     }
 
     @Test
-    fun hostHeaderMustNameThePhone() {
-        listOf("192.168.1.5", "192.168.1.5:8080", "hibreak.local", "HiBreak.local:8080", "my-phone.local").forEach {
-            assertTrue(it, isLanHost(it, "192.168.1.5"))
+    fun hostHeaderMustNameThePhoneAsAnnouncedWithTheBoundPort() {
+        listOf("192.168.1.5:8080", "hibreak.local:8080", "HiBreak.LOCAL:8080").forEach {
+            assertTrue(it, isLanHost(it, "192.168.1.5", 8080, "hibreak.local"))
         }
         listOf(
             "",
-            "evil.example",
-            "192.168.1.50",
-            "192.168.1.5.evil.example",
-            "hibreak.local.evil.example",
-            ".local",
-            "bad host.local",
-            "192.168.1.5:80x",
+            ":8080",
+            "192.168.1.5",
+            "hibreak.local",
+            "192.168.1.5:80",
+            "hibreak.local:80",
+            "hibreak.local:08080",
+            "hibreak.local:",
+            "hibreak.local:8080x",
+            "my-phone.local:8080",
+            "other.local:8080",
+            "hibreak.local.evil.example:8080",
+            "evil.example:8080",
+            "192.168.1.50:8080",
+            "192.168.1.5.evil.example:8080",
+            ".local:8080",
+            "hibreak.local.:8080",
             "[::1]:8080",
-        ).forEach { assertFalse(it, isLanHost(it, "192.168.1.5")) }
+            // Unicode case rules match the Kelvin sign with k and the dotless i with I; a Host header never may.
+            "hibrea\u212A.local:8080",
+            "h\u0131break.local:8080",
+        ).forEach { assertFalse(it, isLanHost(it, "192.168.1.5", 8080, "hibreak.local")) }
     }
 
     @Test
-    fun aVeryLongLocalHostIsRefusedWithoutThrowing() {
-        // About 14 KB of labels used to overflow the regex stack before sign-in.
-        assertFalse(isLanHost("a.".repeat(7000) + "local", "192.168.1.5"))
-        assertFalse(isLanHost("a".repeat(64) + ".local", "192.168.1.5"))
-        assertTrue(isLanHost("a".repeat(63) + ".local", "192.168.1.5"))
+    fun onPort80TheHostMayLeaveThePortOut() {
+        listOf("192.168.1.5", "192.168.1.5:80", "hibreak.local", "HIBREAK.local:80").forEach {
+            assertTrue(it, isLanHost(it, "192.168.1.5", 80, "hibreak.local"))
+        }
+        listOf("192.168.1.5:8080", "hibreak.local:8080", "other.local").forEach {
+            assertFalse(it, isLanHost(it, "192.168.1.5", 80, "hibreak.local"))
+        }
+    }
+
+    @Test
+    fun withoutAnAnnouncedNameOnlyTheAddressIsAccepted() {
+        assertTrue(isLanHost("192.168.1.5:8080", "192.168.1.5", 8080, localHost = null))
+        assertFalse(isLanHost("hibreak.local:8080", "192.168.1.5", 8080, localHost = null))
+    }
+
+    @Test
+    fun aVeryLongHostIsRefusedWithoutThrowing() {
+        assertFalse(isLanHost("a.".repeat(7000) + "local", "192.168.1.5", 80, "hibreak.local"))
+        assertFalse(isLanHost("a".repeat(100_000) + ":8080", "192.168.1.5", 8080, "hibreak.local"))
     }
 
     @Test

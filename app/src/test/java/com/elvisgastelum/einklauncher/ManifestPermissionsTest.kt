@@ -53,6 +53,16 @@ class ManifestPermissionsTest {
         assertTrue(requestedPermissions().contains("android.permission.MANAGE_EXTERNAL_STORAGE"))
     }
 
+    /**
+     * The page's `<name>.local` (MVP-80) is answered with the launcher's own Multicast DNS responder, which needs a
+     * Wi-Fi multicast lock to hear computers ask for the name. A normal permission, granted at install, and the lock
+     * is held only while sharing runs; this deliberately extends the allowlist by that one permission.
+     */
+    @Test
+    fun requestsWifiMulticastForTheLanName() {
+        assertTrue(requestedPermissions().contains("android.permission.CHANGE_WIFI_MULTICAST_STATE"))
+    }
+
     @Test
     fun doesNotRequestQueryAllPackages() {
         assertFalse(requestedPermissions().contains("android.permission.QUERY_ALL_PACKAGES"))
@@ -120,6 +130,7 @@ class ManifestPermissionsTest {
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }

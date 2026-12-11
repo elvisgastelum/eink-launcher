@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- LAN sharing: answer for the page's <name>.local name. The Wi-Fi drops the Multicast DNS questions
+         computers send unless the launcher holds a multicast lock, which it does only while sharing runs.
+         A normal permission. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
     <!-- LAN sharing: the owner chose to share all of shared storage, read and write, so the file page needs
          All files access. It is a special access the owner turns on in Android's settings from the LAN sharing
          screen; the launcher reads no files until then, and serves them only while that screen is sharing. -->

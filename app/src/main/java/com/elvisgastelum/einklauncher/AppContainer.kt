@@ -19,6 +19,8 @@ import com.elvisgastelum.einklauncher.lan.WifiWatcher
 import com.elvisgastelum.einklauncher.lan.asControl
 import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatusSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /**
  * Manual dependency wiring; no DI framework. [EinkLauncherApplication] creates exactly one
@@ -52,8 +54,13 @@ class AppContainer(val context: Context) {
     /** Global actions through the accessibility service; connected while the user keeps the service on. */
     val systemActions: SystemActions by lazy { AccessibilitySystemActions() }
 
-    /** The LAN file server for all of shared storage. It listens only while [lanSharing] has started it. */
-    val lanFileServer: LanFileServer by lazy { LanFileServer.forDevice(context) }
+    /**
+     * The LAN file server for all of shared storage. It listens only while [lanSharing] has started it, announced as
+     * the `<name>.local` stored in settings when it starts (read on the sharing worker thread, never the main one).
+     */
+    val lanFileServer: LanFileServer by lazy {
+        LanFileServer.forDevice(context) { runBlocking { settingsRepository.settings.first().lanName } }
+    }
 
     /** The phone's Wi-Fi, for the LAN sharing screen and for stopping sharing when the Wi-Fi goes or changes. */
     val wifiWatcher: WifiWatcher by lazy { AndroidWifiWatcher(context) }

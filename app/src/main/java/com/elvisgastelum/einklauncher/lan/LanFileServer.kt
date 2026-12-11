@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.lan
 
 import android.content.Context
 import android.os.Environment
+import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.lan.http.HttpParser
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
 import com.elvisgastelum.einklauncher.lan.http.ParseResult
@@ -38,9 +39,11 @@ sealed interface LanServerState {
     data class Stopped(val failure: LanFailure? = null) : LanServerState
 
     /**
-     * Listening on [host]:[port]. [address] is what to type in the browser, with the port unless it is
+     * Listening on [host]:[port]. [address] is the IP address to type in the browser, with the port unless it is
      * 80 (for example `http://192.168.1.5:8080`). [pin] is the current PIN; it changes after 5 wrong tries.
      * [network] is the Wi-Fi network [host] belongs to ([WifiBinding.network]), or null when it is not known.
+     * [localHost] is the `<name>.local` the phone tried to announce when sharing started (null when the stored
+     * name could not be used) and [nameStatus] how that went.
      */
     data class Running(
         val address: String,
@@ -48,7 +51,13 @@ sealed interface LanServerState {
         val port: Int,
         val pin: String,
         val network: String? = null,
-    ) : LanServerState
+        val localHost: String? = null,
+        val nameStatus: LanNameStatus = LanNameStatus.Unavailable,
+    ) : LanServerState {
+        /** `http://<name>.local`, with the port unless it is 80, while the name is announced; otherwise null. */
+        val localAddress: String?
+            get() = localHost?.takeIf { nameStatus == LanNameStatus.Announced }?.let { lanAddress(it, port) }
+    }
 }
 
 enum class LanFailure {
@@ -105,7 +114,12 @@ data class LanTimeouts(
  * computer cannot take every slot. A connection that stalls past [timeouts] is closed. After too many
  * wrong PINs sharing stops with [LanFailure.TooManyWrongPins].
  *
- * [start] binds a socket, so call it off the main thread. [state] can be collected from anywhere.
+ * While it runs, [announcer] makes `<name>.local` lead to it, with the name [name] gives when it starts (the one
+ * stored in settings), and the Host check lets in only that name and the IP address, each with the bound port.
+ * A rename takes effect on the next start; stopping, however it happens, stops the announcement.
+ *
+ * [start] binds a socket and announces the name, which takes about a second, so call it off the main thread.
+ * [state] can be collected from anywhere.
  */
 class LanFileServer(
     private val storageRoot: File,
@@ -117,6 +131,8 @@ class LanFileServer(
     private val nanoTime: () -> Long = System::nanoTime,
     private val sleep: (nanos: Long) -> Unit = { Thread.sleep(it / 1_000_000, (it % 1_000_000).toInt()) },
     private val timeouts: LanTimeouts = LanTimeouts(),
+    private val name: () -> String = { LanName.DEFAULT },
+    private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -139,13 +155,44 @@ class LanFileServer(
         val binding = addressProvider.wifiBinding() ?: return stopped(LanFailure.NoWifi)
         val address = binding.address
         val serverSocket = bindFirstOpenPort(address) ?: return stopped(LanFailure.PortUnavailable)
-        val started = Session(serverSocket)
+        val localName = storedName()
+        val announcement = localName?.let { announce(it, binding) } ?: LanAnnouncement(LanNameStatus.Unavailable)
+        val localHost = localName?.let { it + LanName.SUFFIX }
+        val started = try {
+            Session(serverSocket, localHost.takeIf { announcement.status == LanNameStatus.Announced }, announcement)
+        } catch (e: RuntimeException) {
+            announcement.close()
+            closeQuietly(serverSocket)
+            throw e
+        }
         session = started
         val host = address.hostAddress.orEmpty()
         val port = serverSocket.localPort
-        mutableState.value = LanServerState.Running(lanAddress(host, port), host, port, started.auth.pin, binding.network)
+        mutableState.value = LanServerState.Running(
+            lanAddress(host, port),
+            host,
+            port,
+            started.auth.pin,
+            binding.network,
+            localHost,
+            announcement.status,
+        )
         started.acceptInBackground()
         return mutableState.value
+    }
+
+    /** The stored name, lowercase, or null when it cannot be read or is not a valid name. */
+    private fun storedName(): String? = try {
+        LanName.validOrNull(name())
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    /** Announces [localName] on [binding]'s Wi-Fi; an announcer that throws announces nothing. */
+    private fun announce(localName: String, binding: WifiBinding): LanAnnouncement = try {
+        announcer.announce(localName, binding)
+    } catch (e: RuntimeException) {
+        LanAnnouncement(LanNameStatus.Unavailable)
     }
 
     /** Stops sharing: closes the socket and every connection and signs every browser out. */
@@ -183,8 +230,15 @@ class LanFileServer(
         fun isPastDeadline(now: Long = System.nanoTime()): Boolean = now - deadlineNanos > 0
     }
 
-    /** One run of the server, from start to stop. */
-    private inner class Session(val serverSocket: ServerSocket) {
+    /**
+     * One run of the server, from start to stop. [localHost] is the announced `<name>.local`, or null while no name
+     * is announced; [announcement] is closed with the session.
+     */
+    private inner class Session(
+        val serverSocket: ServerSocket,
+        localHost: String?,
+        private val announcement: LanAnnouncement,
+    ) {
         @Volatile
         private var active = true
         val connections: MutableSet<Connection> = ConcurrentHashMap.newKeySet()
@@ -195,7 +249,7 @@ class LanFileServer(
             auth,
             LanPages(pageTitle, clock),
             random,
-        ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty()) }
+        ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, localHost) }
         private val workers = ThreadPoolExecutor(
             0,
             MAX_CONNECTIONS,
@@ -348,6 +402,12 @@ class LanFileServer(
             connections.toList().forEach(::drop)
             workers.shutdownNow()
             watchdog.shutdownNow()
+            // After the page is gone: saying goodbye and waiting for the responder takes a moment.
+            try {
+                announcement.close()
+            } catch (e: RuntimeException) {
+                // Its socket and lock are released on every path; nothing else is left to stop.
+            }
             // On Linux a listening socket stays open until the thread blocked in accept() wakes up, so wait
             // for it: otherwise the port still answers after stop(), and an immediate start() finds it busy.
             acceptThread?.takeIf { it !== Thread.currentThread() }?.join(ACCEPT_EXIT_TIMEOUT_MILLIS)
@@ -379,12 +439,21 @@ class LanFileServer(
         private const val OUTPUT_BUFFER_BYTES = 64 * 1024
         private const val LINGER_BUFFER_BYTES = 16 * 1024
 
-        /** The server for this phone: all of shared storage, on the Wi-Fi address. */
-        fun forDevice(context: Context): LanFileServer {
+        /**
+         * The server for this phone: all of shared storage, on the Wi-Fi address, announced as the `<name>.local`
+         * that [name] reads from settings at each start.
+         */
+        fun forDevice(context: Context, name: () -> String): LanFileServer {
             // The root of shared storage; reading it needs All files access, which MVP-79 asks for.
             @Suppress("DEPRECATION")
             val root = Environment.getExternalStorageDirectory()
-            return LanFileServer(root, AndroidWifiAddressProvider(context.applicationContext))
+            val appContext = context.applicationContext
+            return LanFileServer(
+                root,
+                AndroidWifiAddressProvider(appContext),
+                name = name,
+                announcer = MdnsNameAnnouncer(appContext),
+            )
         }
     }
 }
@@ -459,35 +528,31 @@ private class ProgressOutputStream(out: OutputStream, private val onProgress: ()
 internal fun lanAddress(host: String, port: Int): String = if (port == 80) "http://$host" else "http://$host:$port"
 
 /**
- * True when a Host header names this phone: its IP address, or a `.local` name (the page is announced as
- * `<name>.local` in MVP-80). Anything else is a page that pointed its own name at the phone.
+ * True when a Host header names this phone the way the browser reached it: the bound IP address [boundHost] or the
+ * announced [localHost] (`<name>.local`, ignoring ASCII case; null while no name is announced), followed by exactly
+ * [boundPort], which may be left out only when it is 80. Anything else, other `.local` names included, is a page that
+ * pointed its own name at the phone.
  */
-internal fun isLanHost(hostHeader: String, boundHost: String): Boolean {
+internal fun isLanHost(hostHeader: String, boundHost: String, boundPort: Int, localHost: String?): Boolean {
     val colon = hostHeader.lastIndexOf(':')
     val name = if (colon >= 0) {
-        val port = hostHeader.substring(colon + 1)
-        if (port.isEmpty() || port.length > 5 || port.any { it !in '0'..'9' }) return false
+        if (hostHeader.substring(colon + 1) != boundPort.toString()) return false
         hostHeader.substring(0, colon)
     } else {
+        if (boundPort != 80) return false
         hostHeader
     }
-    if (name.isNotEmpty() && name.equals(boundHost, ignoreCase = true)) return true
-    if (name.length > MAX_HOST_NAME_LENGTH || !name.endsWith(LOCAL_SUFFIX, ignoreCase = true)) return false
-    // Checked label by label: a regex with a repeated group overflows the stack on a long Host header.
-    val labels = name.dropLast(LOCAL_SUFFIX.length).split('.')
-    return labels.all(::isDnsLabel)
+    if (name.isEmpty()) return false
+    return name == boundHost || (localHost != null && equalsIgnoringAsciiCase(name, localHost))
 }
 
-private const val LOCAL_SUFFIX = ".local"
-
-/** The longest DNS name; a longer Host header is never this phone. */
-private const val MAX_HOST_NAME_LENGTH = 253
-
-private fun isDnsLabel(label: String): Boolean =
-    label.length in 1..63 &&
-        label.first() != '-' &&
-        label.last() != '-' &&
-        label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+/** Compares [text] with the lowercase [lowercase], folding only A to Z: other characters never match a letter. */
+private fun equalsIgnoringAsciiCase(text: String, lowercase: String): Boolean =
+    text.length == lowercase.length &&
+        text.indices.all { i ->
+            val c = text[i]
+            (if (c in 'A'..'Z') c + ('a' - 'A') else c) == lowercase[i]
+        }
 
 private fun closeQuietly(closeable: Closeable) {
     try {
