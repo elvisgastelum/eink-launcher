@@ -1,13 +1,11 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,9 +41,6 @@ import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
-
-/** Test tag of the heavy rule under the name field. */
-internal const val LAN_NAME_RULE_TAG = "lan_name_rule"
 
 /** Test tag of the line under the field: the rule for a valid name, the reason for an invalid one. */
 internal const val LAN_NAME_HINT_TAG = "lan_name_hint"
@@ -105,18 +100,11 @@ internal fun LanNameEditor(
                     ),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                 )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(EInkTheme.sizes.Hairline)
-                        .background(EInkTheme.colors.content)
-                        .testTag(LAN_NAME_RULE_TAG),
-                )
             }
             Box(Modifier.heightIn(min = EInkTheme.sizes.MinTouchTarget), contentAlignment = Alignment.CenterStart) {
                 Text(
                     text = LanName.SUFFIX,
-                    style = EInkTheme.typography.body,
+                    style = EInkTheme.typography.field,
                     color = EInkTheme.colors.content,
                 )
             }

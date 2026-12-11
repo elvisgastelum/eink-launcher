@@ -1,6 +1,11 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
@@ -8,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -17,9 +23,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.ui.components.HeavyLine
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import com.elvisgastelum.einklauncher.ui.components.underlineRowsBelow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +44,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -76,12 +85,15 @@ class FooterNoteEditorTest {
     private fun render(note: String = "") {
         compose.setContent {
             EInkTheme {
-                PopUpHost {
-                    FooterNoteEditor(
-                        repository = repository,
-                        settings = LauncherSettings(footerNote = note),
-                        onBack = { backs++ },
-                    )
+                // The screen paints its own background; the test paints it too so the pixels under the field are the background.
+                Box(Modifier.fillMaxSize().background(EInkTheme.colors.background)) {
+                    PopUpHost {
+                        FooterNoteEditor(
+                            repository = repository,
+                            settings = LauncherSettings(footerNote = note),
+                            onBack = { backs++ },
+                        )
+                    }
                 }
             }
         }
@@ -125,9 +137,12 @@ class FooterNoteEditorTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun heavyRuleIsDrawnUnderTheField() {
         render()
-        compose.onNodeWithTag(FOOTER_NOTE_RULE_TAG, useUnmergedTree = true).assertExists()
+        val heavyPx = with(compose.density) { HeavyLine.roundToPx() }
+        val field = compose.onNodeWithContentDescription("Footer note")
+        assertEquals(heavyPx, field.underlineRowsBelow(compose.onRoot(), Color.White))
     }
 
     @Test

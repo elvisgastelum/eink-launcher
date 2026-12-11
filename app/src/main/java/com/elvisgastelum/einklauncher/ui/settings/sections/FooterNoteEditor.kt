@@ -1,13 +1,10 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -36,9 +32,6 @@ import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
-
-/** Test tag of the heavy rule under the footer note field. */
-internal const val FOOTER_NOTE_RULE_TAG = "footer_note_rule"
 
 /**
  * The one-line note at the bottom of home: a focused field prefilled with the current note, Clear to empty
@@ -82,13 +75,6 @@ internal fun FooterNoteEditor(
             placeholder = "Empty",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { save() }),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(EInkTheme.sizes.Hairline)
-                .background(EInkTheme.colors.content)
-                .testTag(FOOTER_NOTE_RULE_TAG),
         )
         Row(
             Modifier
