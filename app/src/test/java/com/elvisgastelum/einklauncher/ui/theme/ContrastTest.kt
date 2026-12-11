@@ -46,6 +46,15 @@ class ContrastTest {
     }
 
     @Test
+    fun dividerGreyIsReadableAsText() {
+        // Hints and notes draw text in the divider grey, so it must meet the 4.5:1 text minimum too.
+        ThemeMode.entries.forEach { mode ->
+            val c = einkColors(mode)
+            assertAtLeast("$mode divider as text", contrastRatio(c.divider, c.background), 4.5)
+        }
+    }
+
+    @Test
     fun everyTextRoleIsSolidBlackOrWhite() {
         ThemeMode.entries.forEach { mode ->
             val c = einkColors(mode)

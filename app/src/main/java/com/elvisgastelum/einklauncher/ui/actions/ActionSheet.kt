@@ -124,7 +124,7 @@ fun ActionSheet(
                 text = RENAME_HINT,
                 modifier = Modifier.padding(top = EInkTheme.spacing.S),
                 style = EInkTheme.typography.body,
-                color = EInkTheme.colors.secondaryContent,
+                color = EInkTheme.colors.divider,
             )
             Row(
                 Modifier

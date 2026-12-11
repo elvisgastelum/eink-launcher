@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.datastore.core.DataStore
@@ -33,6 +34,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.HeavyLine
@@ -41,6 +43,7 @@ import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.components.underlineRowsBelow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import com.elvisgastelum.einklauncher.ui.theme.einkColors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +55,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -128,10 +132,17 @@ class ActionSheetTest {
         AppEntry(key, label = "App A", isSystemApp = system, isHidden = false)
 
     private var moves = 0
+    private var bodyStyle: TextStyle? = null
 
-    private fun show(target: AppEntry = target(), isFavorite: Boolean = false, onMove: (() -> Unit)? = null) {
+    private fun show(
+        target: AppEntry = target(),
+        isFavorite: Boolean = false,
+        onMove: (() -> Unit)? = null,
+        theme: ThemeMode = ThemeMode.DEFAULT,
+    ) {
         compose.setContent {
-            EInkTheme {
+            EInkTheme(theme = theme) {
+                bodyStyle = EInkTheme.typography.body
                 ActionSheet(target, isFavorite, repository, onDismiss = { dismissed++ }, systemActions = fake, onMove = onMove)
             }
         }
@@ -293,6 +304,22 @@ class ActionSheetTest {
         assertEquals(0, dismissed)
     }
 
+    private fun assertRenameHintIsGrey(mode: ThemeMode) {
+        show(theme = mode)
+        click("Rename")
+        val style = laidOutStyle("Leave empty to use the app's own name.")
+        assertEquals("$mode hint colour", einkColors(mode).divider, style.color)
+        assertNotEquals("$mode hint must not be the solid text colour", einkColors(mode).content, style.color)
+        assertEquals(bodyStyle!!.fontSize, style.fontSize)
+        assertEquals(bodyStyle!!.fontWeight, style.fontWeight)
+    }
+
+    @Test
+    fun renameHintIsGreyAtTheBodySizeInTheLightTheme() = assertRenameHintIsGrey(ThemeMode.LIGHT)
+
+    @Test
+    fun renameHintIsGreyAtTheBodySizeInTheDarkTheme() = assertRenameHintIsGrey(ThemeMode.DARK)
+
     private fun assertStyle(text: String, style: TextActionStyle) {
         compose.onNode(hasText(text) and hasClickAction())
             .assert(SemanticsMatcher.expectValue(TextActionStyleKey, style))
@@ -318,13 +345,17 @@ class ActionSheetTest {
     private fun clickableBounds(text: String) =
         compose.onNode(hasText(text) and hasClickAction()).getBoundsInRoot()
 
+    private fun laidOutStyle(text: String): TextStyle {
+        val node = compose.onNode(hasText(text)).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.first().layoutInput.style
+    }
+
     @Test
     fun menuItemsUseTheAppListRoleAndAreOnlyAsWideAsTheirText() {
         show()
-        val node = compose.onNode(hasText("Rename")).fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        val style = results.first().layoutInput.style
+        val style = laidOutStyle("Rename")
         assertEquals(28.sp, style.fontSize)
         assertEquals(FontWeight.Bold, style.fontWeight)
         val sheet = sheetBounds()
