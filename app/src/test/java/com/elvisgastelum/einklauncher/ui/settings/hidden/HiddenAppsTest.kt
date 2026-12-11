@@ -2,8 +2,14 @@ package com.elvisgastelum.einklauncher.ui.settings.hidden
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -14,7 +20,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
@@ -34,6 +44,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -134,6 +145,104 @@ class HiddenAppsTest {
         host.await { hiddenApps.first().isEmpty() }
         assertTrue(host.hidden().isEmpty())
         host.awaitUi { !host.exists("not installed") }
+    }
+
+    /** Real text measuring (native graphics) on a phone-sized screen, so the long name actually wraps. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp")
+    fun longNameAndUnhideShareOneLine() {
+        val long = AppEntry(
+            key("long"),
+            label = "A very long hidden application name that has to wrap onto several lines on a small screen",
+            isSystemApp = false,
+            isHidden = false,
+        )
+        host.stop()
+        host = SettingsFlowHarness(compose, tmp.root, listOf(long))
+        host.start()
+        host.show { setHidden(long.key, true) }
+        host.openSettingsScreen("Hidden apps")
+        val name = compose.onNodeWithText(long.label).fetchSemanticsNode().boundsInRoot
+        val unhide = unhideButtons()[0].fetchSemanticsNode().boundsInRoot
+        // The name wraps in the width left of Unhide, and Unhide stays beside it on the same line, vertically centred.
+        assertTrue("the name should wrap onto several lines", name.height > unhide.height)
+        assertTrue("Unhide should sit right of the name's column", unhide.left >= name.right - 1f)
+        val unhideCentre = (unhide.top + unhide.bottom) / 2
+        assertTrue("Unhide should be beside the name, not below it", unhideCentre > name.top && unhideCentre < name.bottom)
+    }
+
+    /** Each text under [tag] (unmerged tree) with whether its layout overflowed its height, i.e. a line was cut. */
+    private fun textOverflows(tag: String): List<Pair<String, Boolean>> = compose.onAllNodes(
+        hasAnyAncestor(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().map { node ->
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+        layout.layoutInput.text.text to layout.didOverflowHeight
+    }
+
+    /** Renders the Hidden apps screen alone at [size] (the harness host always uses the default size). */
+    private fun showAlone(size: TextSize, apps: List<AppEntry>, hiddenKeys: List<AppKey>) {
+        host.stop()
+        host = SettingsFlowHarness(compose, tmp.root, apps)
+        host.start()
+        kotlinx.coroutines.runBlocking { hiddenKeys.forEach { host.repository.setHidden(it, true) } }
+        compose.setContent {
+            EInkTheme(textSize = size) {
+                PopUpHost { HiddenAppsScreen(repository = host.repository, apps = apps, onBack = {}) }
+            }
+        }
+        host.settle()
+        repeat(10) { Thread.sleep(20); host.settle() }
+    }
+
+    /**
+     * A name too long to share a line with Unhide on a page at the largest size and a short screen: the name takes
+     * the full width, shown whole inside the rows area, with Unhide under it at the right.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp")
+    fun nameTooLongToShareALineWithUnhideStacksUnhideBelowIt() {
+        val long = AppEntry(
+            key("huge"),
+            label = "Elongated " + "hidden application name ".repeat(3).trim(),
+            isSystemApp = false,
+            isHidden = false,
+        )
+        // A short app after it: if the stacked height were measured short, it would share the page and squeeze the name.
+        val next = AppEntry(key("zed"), label = "Zed", isSystemApp = false, isHidden = false)
+        showAlone(TextSize.XL, listOf(long, next), listOf(long.key, next.key))
+        val area = compose.onNodeWithTag(SETTINGS_ROWS_TAG).fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithText(long.label).fetchSemanticsNode().boundsInRoot
+        val unhide = unhideButtons()[0].fetchSemanticsNode().boundsInRoot
+        assertTrue("name inside the rows area: $name in $area", name.top >= area.top - 0.5f && name.bottom <= area.bottom + 0.5f)
+        // The bounds alone cannot show a cut: the column squeezes the name, so its layout must not overflow.
+        val overflows = textOverflows(SETTINGS_ROWS_TAG)
+        assertTrue("name text laid out", overflows.any { it.first == long.label })
+        assertTrue("cut text ${overflows.filter { it.second }}", overflows.none { it.second })
+        assertTrue("name keeps the full width: $name", name.width > area.width * 0.9f)
+        assertTrue("Unhide below the name: $unhide vs $name", unhide.top >= name.bottom - 0.5f)
+        assertTrue("Unhide inside the area: $unhide in $area", unhide.bottom <= area.bottom + 0.5f)
+        assertTrue("Unhide at the right: $unhide in $area", unhide.right >= area.right - 1f && unhide.left > area.center.x)
+    }
+
+    @Test
+    fun notInstalledSuffixIsSmallAndGreyWhileTheNameKeepsItsStyle() {
+        val gone = AppKey("com.gone.app/.Main", 0)
+        showAlone(TextSize.DEFAULT, emptyList(), listOf(gone))
+        val label = "com.gone.app (not installed)"
+        val text = compose.onNode(hasText(label)).fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.Text)!!.single()
+        val suffix = " (not installed)"
+        val start = label.length - suffix.length
+        val styled = text.spanStyles.filter { it.start == start && it.end == label.length }
+        assertEquals("one span exactly over the suffix: ${text.spanStyles}", 1, styled.size)
+        assertEquals(Color(0xFF767676), styled.single().item.color)
+        assertEquals("the value role's size at the default text size", 20.sp, styled.single().item.fontSize)
+        assertTrue("no span over the name: ${text.spanStyles}", text.spanStyles.none { it.start < start })
     }
 
     @Test

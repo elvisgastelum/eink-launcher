@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,13 +18,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
@@ -34,18 +33,22 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.isSpecified
+import com.elvisgastelum.einklauncher.R
 import com.elvisgastelum.einklauncher.domain.paging.Paging
-import com.elvisgastelum.einklauncher.ui.components.AppRow
-import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
-import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
-import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
+import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
+import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
+import com.elvisgastelum.einklauncher.ui.settings.actions.PickerRow
+import com.elvisgastelum.einklauncher.ui.settings.actions.pickerRowHeightPx
+import com.elvisgastelum.einklauncher.ui.settings.settingsHeaderHeightPx
+import com.elvisgastelum.einklauncher.ui.settings.settingsPages
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
-import kotlin.math.ceil
 
 /** Test tag of the About & licences root. */
 const val ABOUT_SCREEN_TAG = "about_screen"
+
+/** Test tag of the paged list area of the About main view. */
+internal const val ABOUT_LIST_AREA_TAG = "about_list_area"
 
 /** Test tag of the licence text area. */
 const val LICENCE_TEXT_AREA_TAG = "licence_text_area"
@@ -82,22 +85,23 @@ internal const val PRIVACY_TEXT =
 internal val PRIVACY = Licence("Privacy", "Privacy", "privacy", PRIVACY_TEXT)
 
 internal val LICENCES = listOf(
-    Licence("Apache-2.0 (this app)", "Apache-2.0 licence", "Apache-2.0.txt"),
-    Licence("Inter font (OFL)", "Inter font licence", "inter-OFL.txt"),
-    Licence("Public Sans font (OFL)", "Public Sans font licence", "public-sans-OFL.txt"),
-    Licence("Atkinson Hyperlegible font (OFL)", "Atkinson Hyperlegible font licence", "atkinson-hyperlegible-OFL.txt"),
+    Licence("E-Ink Launcher \u00B7 Apache-2.0", "Apache-2.0 licence", "Apache-2.0.txt"),
+    Licence("Inter \u00B7 OFL", "Inter font licence", "inter-OFL.txt"),
+    Licence("Public Sans \u00B7 OFL", "Public Sans font licence", "public-sans-OFL.txt"),
+    Licence("Atkinson Hyperlegible \u00B7 OFL", "Atkinson Hyperlegible font licence", "atkinson-hyperlegible-OFL.txt"),
 )
 
 /** The About rows in order: Privacy first, then the licences. */
 private val ABOUT_ENTRIES = listOf(PRIVACY) + LICENCES
 
 /**
- * About & licences: app version, the no-network and no-analytics statements, the Privacy text and the
- * bundled licence texts read from assets/licenses. Opens from the settings screen; [onBack] returns to
- * it. Opening Privacy or a licence shows its text paged by measured lines; Back (system or row) goes
- * text -> about -> settings.
- * Both views page by swipe up/down and the page dots of [PagedScreen]. Text only, no scrolling and no
- * animations.
+ * About (screens 16 and 17): a top bar "About" with Back, the "E-Ink Launcher · Version x" line, the
+ * no-network and no-analytics statement, then the sections Read (Privacy) and Licences (the bundled texts
+ * read from assets/licenses). Opens from the settings screen; [onBack] returns to it. Opening Privacy or a
+ * licence shows its text paged by measured lines under a top bar with the document title and Back; Back
+ * (system or on screen) goes text -> about -> settings.
+ * Both views page by swipe up/down and the page dots of [PagedScreen]; the list is paged by measured row
+ * heights, a section header always with its first row. Text only, no scrolling and no animations.
  */
 @Composable
 fun AboutScreen(
@@ -107,7 +111,8 @@ fun AboutScreen(
     var openLicence by rememberSaveable { mutableStateOf<String?>(null) }
     var licencePage by rememberSaveable { mutableIntStateOf(0) }
     var listPage by rememberSaveable { mutableIntStateOf(0) }
-    // Measured inside the page content (the area depends on the dots column), reported up for the dots.
+    // Measured inside the page content, which lays out the rows and the text, and reported up for the dots. The
+    // content keeps the full width whatever the count: the dots are drawn in its right margin.
     var listPageCount by remember { mutableIntStateOf(1) }
     var licencePageCount by remember { mutableIntStateOf(1) }
     // Composed after SettingsNavigation's handler, so it wins while a licence is open.
@@ -144,13 +149,8 @@ fun AboutScreen(
     }
 }
 
-/** The Back action at the start of a page. */
-@Composable
-private fun BackHeader(onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextAction("Back", onClick = onBack)
-    }
-}
+/** A section header with the rows under it; the header always travels on the page of its first row. */
+private data class AboutUnit(val header: String?, val entry: Licence)
 
 @Composable
 private fun AboutMain(
@@ -161,44 +161,64 @@ private fun AboutMain(
 ) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
-    var areaHeightPx by remember { mutableIntStateOf(0) }
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val measurer = rememberTextMeasurer()
+    val typography = EInkTheme.typography
+    val colors = EInkTheme.colors
 
-    val titleStyle = EInkTheme.typography.title
-    val density = LocalDensity.current
-    val lineHeightPx = with(density) {
-        if (titleStyle.lineHeight.isSpecified) titleStyle.lineHeight.toPx() else titleStyle.fontSize.toPx() * 1.25f
+    // Read: Privacy; Licences: the licence rows. A header is paged together with its first row.
+    val units = remember {
+        ABOUT_ENTRIES.mapIndexed { index, entry ->
+            AboutUnit(
+                header = when (index) {
+                    0 -> "Read"
+                    1 -> "Licences"
+                    else -> null
+                },
+                entry = entry,
+            )
+        }
     }
-    // Same height AppRow lays out: at least the touch target, else one text line plus vertical padding.
-    val rowHeightPx = with(density) {
-        maxOf(
-            EInkTheme.sizes.MinTouchTarget.roundToPx(),
-            ceil(lineHeightPx).toInt() + 2 * EInkTheme.spacing.S.roundToPx(),
-        )
+    val heights = units.map { unit ->
+        val row = pickerRowHeightPx(measurer, unit.entry.label, null, area.width)
+        row + (unit.header?.let { settingsHeaderHeightPx(measurer, it, area.width) } ?: 0)
     }
-
-    val rows = Paging.rowsPerPage(areaHeightPx, rowHeightPx)
-    val pages = ABOUT_ENTRIES.chunked(rows)
-    val fitsRow = areaHeightPx >= rowHeightPx
+    val fitsRow = area.width > 0 && area.height >= (heights.minOrNull() ?: 0)
+    val pages = settingsPages(heights, area.height)
     val pageCount = if (fitsRow) maxOf(1, pages.size) else 1
     val current = Paging.clampPage(page, pageCount)
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
     SideEffect { onPageCount(pageCount) }
 
     Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
-        BackHeader(onBack)
-        SettingsTitle("About & licences")
-        SettingsStatus("Version $version")
-        SettingsStatus("No network access. No analytics or crash reporting.")
+        SettingsTopBar("About", "Back", onBack)
+        Text(
+            text = "${stringResource(R.string.app_name)} \u00B7 Version $version",
+            style = typography.value,
+            color = colors.content,
+            modifier = Modifier.padding(top = EInkTheme.spacing.S),
+        )
+        Text(
+            text = "No network access. No analytics or crash reporting.",
+            style = typography.body,
+            color = colors.divider,
+            modifier = Modifier.padding(vertical = EInkTheme.spacing.S),
+        )
 
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
-                .onSizeChanged { areaHeightPx = it.height },
+                .testTag(ABOUT_LIST_AREA_TAG)
+                .onSizeChanged { area = it },
         ) {
             Column {
-                visible.forEach { AppRow(label = it.label, onClick = { onOpen(it) }) }
+                visible.forEach { index ->
+                    val unit = units[index]
+                    unit.header?.let { SettingsHeader(it) }
+                    PickerRow(label = unit.entry.label, onClick = { onOpen(unit.entry) })
+                }
             }
         }
     }
@@ -232,9 +252,17 @@ private fun LicenceTextView(
     val layout = remember(text, style, area.width, density) {
         if (area.width > 0) measurer.measure(text, style, constraints = Constraints(maxWidth = area.width)) else null
     }
-    val ranges = remember(layout, area.height) {
+    // A page is drawn on its own, so its first and last lines get the edge spacing (font padding and line-height
+    // trim) that the same lines have only at the very start and end of the full text. Page to the area minus that
+    // spacing, or a full page would come out a few pixels taller than the area and lose its last line.
+    val edgePx = remember(style, density) {
+        val one = measurer.measure("A", style).size.height
+        val three = measurer.measure("A\nA\nA", style).size.height
+        ((3 * one - three) / 2).coerceAtLeast(0)
+    }
+    val ranges = remember(layout, area.height, edgePx) {
         layout?.let {
-            pageLineRanges(it.lineCount, it::getLineTop, it::getLineBottom, area.height.toFloat())
+            pageLineRanges(it.lineCount, it::getLineTop, it::getLineBottom, (area.height - edgePx).toFloat())
         }.orEmpty()
     }
     val pageCount = maxOf(1, ranges.size)
@@ -252,8 +280,7 @@ private fun LicenceTextView(
     var overflowed by remember(pageText, style, area) { mutableStateOf<Boolean?>(null) }
 
     Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
-        BackHeader(onBack)
-        SettingsTitle(licence.title)
+        SettingsTopBar(licence.title, "Back", onBack)
         Box(
             Modifier
                 .weight(1f)

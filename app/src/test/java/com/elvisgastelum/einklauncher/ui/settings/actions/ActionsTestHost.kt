@@ -186,8 +186,9 @@ internal class ActionsTestHost(
         settle()
     }
 
-    fun swipeLeftOn(tag: String) {
-        compose.onNodeWithTag(tag).performTouchInput { swipeLeft() }
+    /** Swipes right to left across [tag], starting at [startFraction] of its width (1 = its right edge). */
+    fun swipeLeftOn(tag: String, startFraction: Float = 1f) {
+        compose.onNodeWithTag(tag).performTouchInput { swipeLeft(startX = right * startFraction, endX = left) }
         settle()
     }
 

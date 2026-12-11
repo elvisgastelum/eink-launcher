@@ -431,6 +431,8 @@ class SettingsScreenTest {
         compose.onNode(row("About & licences")).performClick()
         settle()
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+        // The screen's title is "About"; "About & licences" is only the settings row's name.
+        compose.onNodeWithText("About").assertIsDisplayed()
         pressBack()
         compose.onNodeWithText("About & licences").assertIsDisplayed()
     }

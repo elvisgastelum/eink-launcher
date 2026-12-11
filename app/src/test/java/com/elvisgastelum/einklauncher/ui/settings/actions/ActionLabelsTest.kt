@@ -23,7 +23,7 @@ class ActionLabelsTest {
         assertEquals(
             listOf(
                 "Refresh screen", "App list", "Search", "Settings", "Tasks", "Recent apps",
-                "Open notifications panel", "Lock screen", "Nothing",
+                "Notifications panel", "Lock screen", "Nothing",
             ),
             LauncherAction.SIMPLE.map { it.displayName(apps) },
         )
