@@ -115,6 +115,7 @@ private fun NeedsAccess(unavailable: Boolean) {
 private fun Ready(state: LanScreenState.Ready) {
     Body("Share this phone's storage with a computer on the same Wi-Fi.")
     Field(header = "Wi-Fi", value = state.wifiName ?: "Connected")
+    state.localHost?.let { Field(header = "Name", value = it) }
     state.reason?.let { Note(it.message()) }
     Note("Nothing listens on the network until you tap Start sharing.")
 }
@@ -128,6 +129,10 @@ private fun Sharing(state: LanScreenState.Sharing) {
         minFontSize = EInkTheme.typography.value.fontSize,
         modifier = Modifier.testTag(LAN_ADDRESS_TAG),
     )
+    state.otherAddress?.let {
+        Text(text = "or $it", style = EInkTheme.typography.value, color = EInkTheme.colors.content)
+    }
+    state.nameNote?.let { Note(it) }
     Spacer(Modifier.height(EInkTheme.spacing.S))
     SectionHeader("PIN")
     val clock = EInkTheme.typography.clock

@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
+import com.elvisgastelum.einklauncher.lan.LanNameStatus
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanStopReason
 import com.elvisgastelum.einklauncher.lan.WifiState
@@ -9,11 +10,29 @@ sealed interface LanScreenState {
     /** 21: All files access is off. */
     data object NeedsAccess : LanScreenState
 
-    /** 22: on Wi-Fi and not sharing. [wifiName] is null when Android hides it; [reason] says why sharing last stopped. */
-    data class Ready(val wifiName: String?, val reason: LanStopReason?, val busy: Boolean) : LanScreenState
+    /**
+     * 22: on Wi-Fi and not sharing. [wifiName] is null when Android hides it; [reason] says why sharing last stopped.
+     * [localHost] is the `<name>.local` sharing will announce, or null until the stored name is read.
+     */
+    data class Ready(
+        val wifiName: String?,
+        val reason: LanStopReason?,
+        val busy: Boolean,
+        val localHost: String? = null,
+    ) : LanScreenState
 
-    /** 23: sharing on [address] (with the port unless it is 80) with [pin]. */
-    data class Sharing(val address: String, val pin: String, val busy: Boolean) : LanScreenState
+    /**
+     * 23: sharing on [address] (with the port unless it is 80) with [pin]. [address] is `http://<name>.local` while
+     * the name is announced, with the IP address as [otherAddress]; otherwise it is the IP address, and [nameNote]
+     * says why the name does not work.
+     */
+    data class Sharing(
+        val address: String,
+        val pin: String,
+        val busy: Boolean,
+        val otherAddress: String? = null,
+        val nameNote: String? = null,
+    ) : LanScreenState
 
     /** 24: not on Wi-Fi. [reason] says why sharing last stopped. */
     data class NoWifi(val reason: LanStopReason?) : LanScreenState
@@ -21,7 +40,8 @@ sealed interface LanScreenState {
 
 /**
  * The screen for the current inputs. Access comes first: without it nothing may be shared. A running server always
- * shows its address and PIN (the controller stops it when its Wi-Fi goes), then no Wi-Fi, then ready.
+ * shows its address and PIN (the controller stops it when its Wi-Fi goes), then no Wi-Fi, then ready. [localHost] is
+ * the stored `<name>.local`, which Ready shows.
  */
 fun lanScreenState(
     hasAccess: Boolean,
@@ -29,11 +49,31 @@ fun lanScreenState(
     server: LanServerState,
     reason: LanStopReason?,
     busy: Boolean,
+    localHost: String? = null,
 ): LanScreenState = when {
     !hasAccess -> LanScreenState.NeedsAccess
-    server is LanServerState.Running -> LanScreenState.Sharing(server.address, server.pin, busy)
+    server is LanServerState.Running -> sharing(server, busy)
     wifi == null -> LanScreenState.NoWifi(reason)
-    else -> LanScreenState.Ready(wifi.name, reason, busy)
+    else -> LanScreenState.Ready(wifi.name, reason, busy, localHost)
+}
+
+private fun sharing(server: LanServerState.Running, busy: Boolean): LanScreenState.Sharing {
+    val localAddress = server.localAddress
+    return if (localAddress != null) {
+        LanScreenState.Sharing(localAddress, server.pin, busy, otherAddress = server.address)
+    } else {
+        LanScreenState.Sharing(server.address, server.pin, busy, nameNote = server.nameNote())
+    }
+}
+
+/** Why the `.local` name does not lead to the phone, or null when it does or none was tried. */
+private fun LanServerState.Running.nameNote(): String? {
+    val name = localHost ?: return null
+    return when (nameStatus) {
+        LanNameStatus.Announced -> null
+        LanNameStatus.InUse -> "Another device on this Wi-Fi already uses $name. You can change the name in Settings."
+        LanNameStatus.Unavailable -> "The phone could not announce $name on this Wi-Fi."
+    }
 }
 
 /** The line that says why sharing stopped. */
