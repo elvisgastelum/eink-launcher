@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -60,17 +58,13 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
-    // Last measured page count; the paged root and the clamp below read it.
-    val pageCountState = remember { mutableIntStateOf(1) }
+    // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
+    val pageCountState = rememberSaveable { mutableIntStateOf(1) }
     val pageCount = pageCountState.intValue
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
     // Gap between favorite rows, as in the reference home; it keeps 4 to 6 rows per page at text size M.
     val rowGap = EInkTheme.spacing.L
-
-    LaunchedEffect(pageCount) {
-        page = Paging.clampPage(page, pageCount)
-    }
 
     PagedScreen(
         pageCount = pageCount,
@@ -127,7 +121,11 @@ fun HomeScreen(
                 // n rows need n * rowHeight + (n - 1) * rowGap.
                 val rows = maxOf(Paging.rowsPerPage(available + rowGapPx, rowHeight + rowGapPx), 1)
                 val count = favoritePageCount(favorites.size, rows)
-                if (pageCountState.intValue != count) pageCountState.intValue = count
+                if (pageCountState.intValue != count) {
+                    pageCountState.intValue = count
+                    // Keep the saved page in range so a later growth does not jump back without a page flip.
+                    if (page > count - 1) page = count - 1
+                }
                 val current = Paging.clampPage(page, count)
 
                 val rowsPlaceables = subcompose(ROWS_SLOT) {
