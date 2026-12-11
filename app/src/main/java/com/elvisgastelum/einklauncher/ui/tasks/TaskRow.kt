@@ -18,8 +18,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -76,28 +79,51 @@ internal fun TaskRow(
  * (next to the checkbox and the gap) plus the vertical padding, at least the touch target.
  */
 @Composable
-internal fun taskRowHeightPx(measurer: TextMeasurer, title: String, subtitle: String?, widthPx: Int): Int {
-    val density = LocalDensity.current
-    return with(density) {
-        val textWidth = (widthPx - TASK_CHECKBOX_SIZE.roundToPx() - EInkTheme.spacing.M.roundToPx()).coerceAtLeast(0)
-        val constraints = Constraints(maxWidth = textWidth)
-        val titleHeight = measurer.measure(
-            text = title,
-            style = EInkTheme.typography.appRow,
+internal fun taskRowHeightPx(measurer: TextMeasurer, title: String, subtitle: String?, widthPx: Int): Int =
+    taskRowHeightPx(
+        measurer = measurer,
+        density = LocalDensity.current,
+        titleStyle = EInkTheme.typography.appRow,
+        subtitleStyle = EInkTheme.typography.value,
+        gap = EInkTheme.spacing.M,
+        verticalPadding = EInkTheme.spacing.S,
+        minHeight = EInkTheme.sizes.MinTouchTarget,
+        title = title,
+        subtitle = subtitle,
+        widthPx = widthPx,
+    )
+
+/** The measuring behind [taskRowHeightPx], with every theme input passed in so callers can remember it. */
+internal fun taskRowHeightPx(
+    measurer: TextMeasurer,
+    density: Density,
+    titleStyle: TextStyle,
+    subtitleStyle: TextStyle,
+    gap: Dp,
+    verticalPadding: Dp,
+    minHeight: Dp,
+    title: String,
+    subtitle: String?,
+    widthPx: Int,
+): Int = with(density) {
+    val textWidth = (widthPx - TASK_CHECKBOX_SIZE.roundToPx() - gap.roundToPx()).coerceAtLeast(0)
+    val constraints = Constraints(maxWidth = textWidth)
+    val titleHeight = measurer.measure(
+        text = title,
+        style = titleStyle,
+        constraints = constraints,
+        density = density,
+    ).size.height
+    val subtitleHeight = if (subtitle == null) {
+        0
+    } else {
+        measurer.measure(
+            text = subtitle,
+            style = subtitleStyle,
             constraints = constraints,
             density = density,
         ).size.height
-        val subtitleHeight = if (subtitle == null) {
-            0
-        } else {
-            measurer.measure(
-                text = subtitle,
-                style = EInkTheme.typography.value,
-                constraints = constraints,
-                density = density,
-            ).size.height
-        }
-        val content = maxOf(TASK_CHECKBOX_SIZE.roundToPx(), titleHeight + subtitleHeight)
-        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), content + 2 * EInkTheme.spacing.S.roundToPx())
     }
+    val content = maxOf(TASK_CHECKBOX_SIZE.roundToPx(), titleHeight + subtitleHeight)
+    maxOf(minHeight.roundToPx(), content + 2 * verticalPadding.roundToPx())
 }

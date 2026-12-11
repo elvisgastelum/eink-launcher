@@ -204,6 +204,7 @@ private fun CompletedBar(doneCount: Int, onOpen: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = EInkTheme.spacing.M)
             .height(EInkTheme.sizes.FocusBorder)
             .background(EInkTheme.colors.content),
     )

@@ -12,12 +12,16 @@ class EinkLauncherApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** The auto clear started by [onCreate]; tests join it before seeding data. */
+    internal var startupAutoClear: Job? = null
+        private set
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(applicationContext)
-        clearOldDoneTasks()
+        startupAutoClear = clearOldDoneTasks()
     }
 
     /**

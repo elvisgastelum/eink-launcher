@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -82,6 +85,33 @@ class TaskRowTest {
         show { TaskRow("Old task", "Done today", checked = true, onToggle = {}, grey = true, struck = true) }
         compose.onNodeWithText("Old task").assertExists()
         compose.onNodeWithText("Done today").assertExists()
+    }
+
+    private fun textColorOf(text: String): Color {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single().layoutInput.style.color
+    }
+
+    @Test fun greyRowDrawsItsTextInTheDividerGrey() {
+        var grey = Color.Unspecified
+        show {
+            grey = EInkTheme.colors.divider
+            TaskRow("Low task", "Today", checked = false, onToggle = {}, grey = true)
+        }
+        assertEquals(grey, textColorOf("Low task"))
+        assertEquals(grey, textColorOf("Today"))
+    }
+
+    @Test fun normalRowDrawsItsTextInContent() {
+        var content = Color.Unspecified
+        show {
+            content = EInkTheme.colors.content
+            TaskRow("Normal task", "Today", checked = false, onToggle = {})
+        }
+        assertEquals(content, textColorOf("Normal task"))
+        assertEquals(content, textColorOf("Today"))
     }
 
     private val longTitle = "Renew the passport and book the appointment at the embassy before the trip"

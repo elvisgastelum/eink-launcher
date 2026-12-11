@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
@@ -43,7 +44,26 @@ internal fun TaskPagedList(
 ) {
     val measurer = rememberTextMeasurer()
     var area by remember { mutableStateOf(IntSize.Zero) }
-    val heights = tasks.map { taskRowHeightPx(measurer, title(it), subtitle(it), area.width) }
+    val density = LocalDensity.current
+    val titleStyle = EInkTheme.typography.appRow
+    val subtitleStyle = EInkTheme.typography.value
+    val gap = EInkTheme.spacing.M
+    val verticalPadding = EInkTheme.spacing.S
+    val minHeight = EInkTheme.sizes.MinTouchTarget
+    // Measuring is costly, so it reruns only when a task, the width or a style it reads changes. The
+    // title/subtitle lambdas are keyed through the strings they give, not by identity.
+    val titles = tasks.map(title)
+    val subtitles = tasks.map(subtitle)
+    val heights = remember(
+        tasks, titles, subtitles, area.width, measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
+    ) {
+        tasks.indices.map {
+            taskRowHeightPx(
+                measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
+                titles[it], subtitles[it], area.width,
+            )
+        }
+    }
     val pages = taskPages(heights, area.height)
     val current = Paging.clampPage(page, pages.size)
     PagedScreen(pages.size, current, onPageChange, modifier) { shown ->

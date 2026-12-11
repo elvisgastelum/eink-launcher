@@ -33,6 +33,7 @@ class EinkLauncherApplicationTest {
     @Test
     fun startingTheAppClearsOldDoneTasksAndKeepsOpenOnes() = runBlocking {
         withTimeout(30_000) {
+            app.startupAutoClear?.join()
             val repository = app.container.tasksRepository
             repository.setAutoClearDelay(AutoClearDelay.ONE_DAY)
             val old = Task(id = 1, text = "Old", order = 1, doneAt = Instant.now().minus(3, ChronoUnit.DAYS))
