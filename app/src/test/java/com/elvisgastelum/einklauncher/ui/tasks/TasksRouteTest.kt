@@ -248,6 +248,19 @@ class TasksRouteTest {
     }
 
     @Test
+    fun unsentTextSurvivesOpeningAndClosingTheCompletedPage() {
+        show()
+        waitForText("Completed · 0")
+        type("Half written")
+        compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
+        waitForText("Back")
+        action("Back").performClick()
+        waitForText("Tasks")
+        compose.onNodeWithTag(TASK_FIELD_TAG).assert(hasText("Half written"))
+        action("Add").assertIsEnabled()
+    }
+
+    @Test
     fun systemBackLeavesTheCompletedPage() {
         show()
         waitForText("Completed · 0")

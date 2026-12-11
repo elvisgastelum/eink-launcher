@@ -41,6 +41,8 @@ fun TasksRoute(
     val allTasks by repository.tasks.collectAsState(initial = null)
     val currentCalendar by repository.calendars.collectAsState(initial = null)
     var chosenTab by rememberSaveable { mutableStateOf<String?>(null) }
+    // Lives here, not in TasksScreen, so unsent text survives a visit to the Completed page.
+    var fieldText by rememberSaveable { mutableStateOf("") }
     var showingCompleted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = showingCompleted) { showingCompleted = false }
@@ -70,6 +72,8 @@ fun TasksRoute(
                 chosenTab = next.storageId
                 scope.launch { repository.setLastTab(next) }
             },
+            text = fieldText,
+            onTextChange = { fieldText = it },
             tasks = calendar.openTasks(all, tab),
             doneCount = all.count { it.isDone },
             calendar = calendar,

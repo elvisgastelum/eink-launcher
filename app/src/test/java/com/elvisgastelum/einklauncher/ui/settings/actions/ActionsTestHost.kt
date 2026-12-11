@@ -38,6 +38,7 @@ import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.permissions.OptInServices
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,7 @@ internal class ActionsTestHost(
     val repository = SettingsRepository(
         SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(storageDir, "settings.preferences_pb")),
     )
+    private val tasksRepository = testTasksRepository(job, storageDir)
     private val installed = mutableStateOf(apps)
 
     fun start() {
@@ -111,6 +113,7 @@ internal class ActionsTestHost(
                         apps = shown,
                         favorites = favorites,
                         repository = repository,
+                        tasksRepository = tasksRepository,
                         onLaunch = {},
                         onRefreshEvent = {},
                     )

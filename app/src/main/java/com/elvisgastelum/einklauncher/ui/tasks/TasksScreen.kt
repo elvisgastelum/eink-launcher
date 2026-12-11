@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,13 +75,15 @@ internal fun TasksTitleRow(title: String, actionLabel: String, onAction: () -> U
 /**
  * The Tasks screen: title with Close, the add field with its Add action, the [TASK_TABS] tabs, the open
  * [tasks] of [tab] (list order) in pages, and the Completed bar showing [doneCount]. Tapping a row calls
- * [onToggleDone]; [onTaskLongPress] is the hook for the open-task menu (MVP-84). The typed text is kept
- * across rotation, and the page returns to the first one when [tab] changes.
+ * [onToggleDone]; [onTaskLongPress] is the hook for the open-task menu (MVP-84). The typed [text] is owned by the caller
+ * (so it can outlive this screen), and the page returns to the first one when [tab] changes.
  */
 @Composable
 internal fun TasksScreen(
     tab: TaskFilter,
     onTabChange: (TaskFilter) -> Unit,
+    text: String,
+    onTextChange: (String) -> Unit,
     tasks: List<Task>,
     doneCount: Int,
     calendar: TaskCalendar,
@@ -103,7 +104,7 @@ internal fun TasksScreen(
             .padding(top = space, bottom = space),
     ) {
         TasksTitleRow("Tasks", "Close", onClose)
-        AddTaskRow(onAdd, Modifier.padding(horizontal = space))
+        AddTaskRow(text, onTextChange, onAdd, Modifier.padding(horizontal = space))
         TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
         TaskPagedList(
             tasks = tasks,
@@ -132,12 +133,16 @@ internal fun TasksScreen(
 
 /** The one-line field with its Add action; Add and the keyboard's Done share one submit and keep the keyboard open. */
 @Composable
-private fun AddTaskRow(onAdd: (String) -> Unit, modifier: Modifier = Modifier) {
-    var text by rememberSaveable { mutableStateOf("") }
+private fun AddTaskRow(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onAdd: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val submit = {
         if (text.isNotBlank()) {
             onAdd(text)
-            text = ""
+            onTextChange("")
         }
     }
     val underline = EInkTheme.colors.content
@@ -145,7 +150,7 @@ private fun AddTaskRow(onAdd: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         NoMotionTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = onTextChange,
             modifier = Modifier
                 .weight(1f)
                 .testTag(TASK_FIELD_TAG)

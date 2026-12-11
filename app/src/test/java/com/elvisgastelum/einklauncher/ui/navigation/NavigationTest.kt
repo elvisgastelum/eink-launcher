@@ -41,6 +41,9 @@ import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
+import com.elvisgastelum.einklauncher.ui.tasks.TASKS_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,7 @@ class NavigationTest {
 
     private val job = Job()
     private lateinit var repository: SettingsRepository
+    private lateinit var tasksRepository: TasksRepository
 
     private var swaps = 0
     private var flashes = 0
@@ -85,6 +89,7 @@ class NavigationTest {
         repository = SettingsRepository(
             SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
         )
+        tasksRepository = testTasksRepository(job, tmp.root)
         navigator = LauncherNavigator(SavedStateHandle(), onScreenSwap = { swaps++ })
     }
 
@@ -113,6 +118,7 @@ class NavigationTest {
                     apps = apps,
                     favorites = favorites,
                     repository = repository,
+                    tasksRepository = tasksRepository,
                     onLaunch = { launched += it },
                     onRefreshEvent = { events += it },
                     onFlash = { flashes++ },
@@ -247,12 +253,47 @@ class NavigationTest {
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
     }
 
+    private fun waitForTasksLoaded() {
+        // The clock is manual, so poll by stepping frames until the stored tasks have loaded.
+        var guard = 0
+        while (!tagText("Completed · 0") && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        compose.onNodeWithTag(TASKS_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    private fun openTasksFromHome() {
+        show()
+        swipeRightOn(HOME_SCREEN_TAG)
+        waitForTasksLoaded()
+    }
+
     @Test
     fun defaultLeftToRightOnHomeOpensTasks() {
         show()
         swipeRightOn(HOME_SCREEN_TAG)
-        // The Tasks screen is not built yet, so check the destination.
+        waitForTasksLoaded()
+        compose.onNodeWithText("Tasks").assertIsDisplayed()
         assertEquals(Destination.TASKS, navigator.destination.value)
+        assertFalse(tagExists(HOME_SCREEN_TAG))
+    }
+
+    @Test
+    fun systemBackOnTasksReturnsHome() {
+        openTasksFromHome()
+        pressBack()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(TASKS_SCREEN_TAG))
+    }
+
+    @Test
+    fun closeOnTasksReturnsHome() {
+        openTasksFromHome()
+        compose.onNodeWithText("Close").performClick()
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(TASKS_SCREEN_TAG))
     }
 
     @Test
