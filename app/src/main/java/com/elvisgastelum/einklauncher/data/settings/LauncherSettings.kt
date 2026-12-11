@@ -55,15 +55,20 @@ enum class ClockFormat(val storageId: String) {
 }
 
 enum class AppRowLayout(val storageId: String) {
-    /** Left aligned with letter circles. */
-    LEFT_WITH_CIRCLES("left_circles"),
+    /** Left aligned. */
+    LEFT("left"),
 
-    /** Centered without circles. */
+    /** Centered. */
     CENTERED("centered");
 
     companion object {
-        val DEFAULT = LEFT_WITH_CIRCLES
-        fun fromStorageId(id: String?): AppRowLayout = entries.firstOrNull { it.storageId == id } ?: DEFAULT
+        val DEFAULT = LEFT
+
+        /** What builds before the redesign stored for "Left with circles"; it loads as [LEFT]. */
+        private const val LEGACY_LEFT_WITH_CIRCLES = "left_circles"
+
+        fun fromStorageId(id: String?): AppRowLayout =
+            if (id == LEGACY_LEFT_WITH_CIRCLES) LEFT else entries.firstOrNull { it.storageId == id } ?: DEFAULT
     }
 }
 

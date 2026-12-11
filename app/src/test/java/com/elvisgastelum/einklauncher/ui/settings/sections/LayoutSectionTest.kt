@@ -124,28 +124,28 @@ class LayoutSectionTest {
     }
 
     @Test
-    fun defaultShowsLeftWithCirclesAndStoresIt() {
+    fun defaultShowsLeftAndStoresIt() {
         show()
-        reveal("Layout: Left with circles")
-        compose.onNodeWithText("Layout: Left with circles").assertIsDisplayed()
-        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, current().appRowLayout)
+        reveal("Layout: Left")
+        compose.onNodeWithText("Layout: Left").assertIsDisplayed()
+        assertEquals(AppRowLayout.LEFT, current().appRowLayout)
     }
 
     @Test
     fun tapCyclesBetweenLayoutsAndUpdatesRowAtOnce() {
         show()
-        tap("Layout: Left with circles") { it.appRowLayout == AppRowLayout.CENTERED }
+        tap("Layout: Left") { it.appRowLayout == AppRowLayout.CENTERED }
         compose.onNodeWithText("Layout: Centered").assertIsDisplayed()
         assertEquals(AppRowLayout.CENTERED, current().appRowLayout)
-        tap("Layout: Centered") { it.appRowLayout == AppRowLayout.LEFT_WITH_CIRCLES }
-        compose.onNodeWithText("Layout: Left with circles").assertIsDisplayed()
-        assertEquals(AppRowLayout.LEFT_WITH_CIRCLES, current().appRowLayout)
+        tap("Layout: Centered") { it.appRowLayout == AppRowLayout.LEFT }
+        compose.onNodeWithText("Layout: Left").assertIsDisplayed()
+        assertEquals(AppRowLayout.LEFT, current().appRowLayout)
     }
 
     @Test
     fun centeredPersistsAcrossRepositoryRestart() {
         show()
-        tap("Layout: Left with circles") { it.appRowLayout == AppRowLayout.CENTERED }
+        tap("Layout: Left") { it.appRowLayout == AppRowLayout.CENTERED }
         runBlocking { job.cancelAndJoin() }
         val restarted = newRepository(extraJob)
         assertEquals(AppRowLayout.CENTERED, runBlocking { restarted.settings.first() }.appRowLayout)

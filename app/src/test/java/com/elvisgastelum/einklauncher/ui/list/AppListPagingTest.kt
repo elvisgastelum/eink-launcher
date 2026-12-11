@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.TextSize
-import com.elvisgastelum.einklauncher.ui.components.LAUNCHER_APP_ROW_MONOGRAM_TAG
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
@@ -326,7 +325,8 @@ class AppListPagingTest {
         val expected = pagesFor(20, rows)
         assertTrue(expected < total)
         assertTrue(exists("Settings"))
-        assertTrue(exists("App 19"))
+        // The clamped page is the new last page: the apps after its first row, then Settings.
+        assertEquals(List(20) { "App %02d".format(it) }.drop((expected - 1) * rows), shownLabels())
         assertEquals(total - 1, flips)
     }
 
@@ -466,17 +466,23 @@ class AppListPagingTest {
         assertFalse(tagExists(APP_LIST_PAGE_DOTS_TAG))
     }
 
+    private fun rowAndLabel(text: String): Pair<androidx.compose.ui.geometry.Rect, androidx.compose.ui.geometry.Rect> =
+        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot to
+            compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
     @Test
-    fun rowsFollowAlignmentSetting() {
-        show(settings = LauncherSettings(appRowLayout = AppRowLayout.LEFT_WITH_CIRCLES))
-        assertTrue(tagExists(LAUNCHER_APP_ROW_MONOGRAM_TAG))
+    fun leftRowsStartTheLabelAtTheRowStart() {
+        show(settings = LauncherSettings(appRowLayout = AppRowLayout.LEFT))
+        val (row, label) = rowAndLabel("App 00")
+        assertEquals(row.left, label.left, 1f)
     }
 
     @Test
-    fun centeredRowsHaveNoMonogram() {
+    fun centeredRowsCentreTheLabel() {
         show(settings = LauncherSettings(appRowLayout = AppRowLayout.CENTERED))
         assertTrue(exists("App 00"))
-        assertFalse(tagExists(LAUNCHER_APP_ROW_MONOGRAM_TAG))
+        val (row, label) = rowAndLabel("App 00")
+        assertEquals(row.center.x, label.center.x, 1f)
     }
 
     @Test

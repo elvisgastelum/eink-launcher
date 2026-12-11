@@ -35,6 +35,10 @@ import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,6 +63,7 @@ class HomeScreenTest {
     private var pageFlips = 0
     private var doubleTaps = 0
     private var settings by mutableStateOf(LauncherSettings())
+    private var favoritesRole: TextStyle? = null
 
     @Before
     fun setUp() {
@@ -90,6 +95,7 @@ class HomeScreenTest {
         val actions = if (bindDoubleTap) LauncherGestureActions(onDoubleTap = { doubleTaps++ }) else LauncherGestureActions()
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
+                favoritesRole = EInkTheme.typography.favorites
                 ProvideLauncherGestures(actions) {
                     HomeScreen(
                         favorites = favorites,
@@ -159,14 +165,54 @@ class HomeScreenTest {
         for (i in boxes.indices) for (j in i + 1 until boxes.size) {
             assertFalse("$size: ${boxes[i]} overlaps ${boxes[j]}", overlap(boxes[i].second, boxes[j].second))
         }
+        checkCorners(size, root, rowBoxes)
+    }
+
+    /**
+     * The home button sits in the bottom-right corner of the content below every row; the clock leaves the top right
+     * free. With a second page the page dots take a column at the right edge and the content ends before it.
+     */
+    private fun checkCorners(size: TextSize, root: DpRect, rows: List<DpRect>) {
+        val margin = 16.dp
+        val contentRight = if (hasDots()) compose.onNodeWithTag("pageDots").getUnclippedBoundsInRoot().left else root.right
+        val button = compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).getUnclippedBoundsInRoot()
+        assertEquals("$size: button at the right margin", (contentRight - margin).value, button.right.value, 0.5f)
+        assertEquals("$size: button at the bottom margin", (root.bottom - margin).value, button.bottom.value, 0.5f)
+        rows.forEach { assertTrue("$size: row $it above the button $button", it.bottom <= button.top) }
+        compose.onAllNodesWithTag(HOME_FOOTER_TAG).fetchSemanticsNodes().firstOrNull()?.let {
+            val footer = compose.onNodeWithTag(HOME_FOOTER_TAG).getUnclippedBoundsInRoot()
+            assertEquals("$size: footer at the left margin", (root.left + margin).value, footer.left.value, 0.5f)
+            assertTrue("$size: footer $footer left of the button $button", footer.right <= button.left)
+        }
+        val clock = compose.onNodeWithTag(HOME_CLOCK_TIME_TAG).getUnclippedBoundsInRoot()
+        val freeCorner = contentRight - margin - 56.dp
+        assertTrue("$size: clock $clock leaves the top right free from $freeCorner", clock.right <= freeCorner + 0.5.dp)
     }
 
     @Test
-    fun `text size M shows between 4 and 6 rows on page 1 with the page dots`() {
-        show(favorites(24))
+    @Config(qualifiers = "w417dp-h768dp")
+    fun `text size M shows about 10 rows on the HiBreak's safe area with a footer note`() {
+        // 720 x 1440 px at 276 dpi is 417 x 835 dp; the shell takes the 60 px status bar and the 55 px gesture strip.
+        show(favorites(24), footerNote = LONG_NOTE)
         val rows = visibleLabels().size
-        assertTrue("rows=$rows", rows in 4..6)
+        assertTrue("rows=$rows", rows in 10..11)
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("App 01", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val style = results.single().layoutInput.style
+        assertEquals("favorites are in the 32 Bold role", favoritesRole!!.fontSize, style.fontSize)
+        assertEquals(FontWeight.Bold, style.fontWeight)
         assertTrue(hasDots())
+        checkPageLayout(TextSize.M)
+    }
+
+    @Test
+    fun `page dots show only when there is a second page`() {
+        show(favorites(3), footerNote = LONG_NOTE)
+        assertEquals(3, visibleLabels().size)
+        assertFalse(hasDots())
+        val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+        checkCorners(TextSize.M, root, rowNodes().map { it.getUnclippedBoundsInRoot() })
     }
 
     @Test
@@ -298,7 +344,7 @@ class HomeScreenTest {
 
     @Test
     fun `tap launches once and long press opens the action menu for both layouts`() {
-        for (layout in listOf(AppRowLayout.LEFT_WITH_CIRCLES, AppRowLayout.CENTERED)) {
+        for (layout in listOf(AppRowLayout.LEFT, AppRowLayout.CENTERED)) {
             launched.clear()
             longPressed.clear()
             openSettings = 0
@@ -322,6 +368,7 @@ class HomeScreenTest {
     fun `empty favorites show the hint without swipe up text or page dots`() {
         show(emptyList())
         compose.onNodeWithText("No favorites yet").assertExists()
+        compose.onNodeWithText("Long-press an app in the list to add one.").assertExists()
         assertTrue(compose.onAllNodes(hasText("Swipe up", substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
         assertFalse(hasDots())
     }

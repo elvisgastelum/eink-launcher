@@ -4,7 +4,7 @@ import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** App row layout: left aligned with monogram circles (default) or centered without circles. */
+/** App row layout for home and the app list: Left (default) or Centered, in [AppRowLayout.entries] order. */
 val layoutSection = SettingsSection(
     id = "layout",
     rows = {
@@ -17,7 +17,7 @@ val layoutSection = SettingsSection(
 )
 
 private fun AppRowLayout.display() = when (this) {
-    AppRowLayout.LEFT_WITH_CIRCLES -> "Left with circles"
+    AppRowLayout.LEFT -> "Left"
     AppRowLayout.CENTERED -> "Centered"
 }
 
