@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
@@ -7,6 +8,13 @@
          and find the phone's Wi-Fi address (ACCESS_NETWORK_STATE). Both are normal permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- LAN sharing: the owner chose to share all of shared storage, read and write, so the file page needs
+         All files access. It is a special access the owner turns on in Android's settings from the LAN sharing
+         screen; the launcher reads no files until then, and serves them only while that screen is sharing. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <!-- LauncherApps results are filtered by package visibility; this makes every launchable
          app visible without QUERY_ALL_PACKAGES. -->
