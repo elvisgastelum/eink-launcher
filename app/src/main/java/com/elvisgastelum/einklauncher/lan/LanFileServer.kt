@@ -341,10 +341,22 @@ internal fun isLanHost(hostHeader: String, boundHost: String): Boolean {
         hostHeader
     }
     if (name.isNotEmpty() && name.equals(boundHost, ignoreCase = true)) return true
-    return name.endsWith(".local", ignoreCase = true) && LOCAL_NAME.matches(name)
+    if (name.length > MAX_HOST_NAME_LENGTH || !name.endsWith(LOCAL_SUFFIX, ignoreCase = true)) return false
+    // Checked label by label: a regex with a repeated group overflows the stack on a long Host header.
+    val labels = name.dropLast(LOCAL_SUFFIX.length).split('.')
+    return labels.all(::isDnsLabel)
 }
 
-private val LOCAL_NAME = Regex("""([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+local""", RegexOption.IGNORE_CASE)
+private const val LOCAL_SUFFIX = ".local"
+
+/** The longest DNS name; a longer Host header is never this phone. */
+private const val MAX_HOST_NAME_LENGTH = 253
+
+private fun isDnsLabel(label: String): Boolean =
+    label.length in 1..63 &&
+        label.first() != '-' &&
+        label.last() != '-' &&
+        label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
 private fun closeQuietly(closeable: Closeable) {
     try {
