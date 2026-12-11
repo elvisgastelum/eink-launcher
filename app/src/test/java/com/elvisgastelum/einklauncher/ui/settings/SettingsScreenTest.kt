@@ -454,6 +454,7 @@ class SettingsScreenTest {
         compose.waitForIdle()
         val expected = listOf(
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every N", "Layout",
+            "Double tap", "Swipe left to right", "Swipe right to left",
             "Favorites order", "Hidden apps", "About & licences",
         )
         assertEquals(expected.size, labels.size)
