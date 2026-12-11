@@ -8,7 +8,7 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlin.math.ceil
 
-/** Pixel height of one single-line row, the same one AppRow lays out. */
+/** Pixel height of one single-line settings row: one title line plus S padding above and below, at least the touch target. */
 @Composable
 internal fun settingsRowHeightPx(): Int {
     val titleStyle = EInkTheme.typography.title

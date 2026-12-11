@@ -53,7 +53,7 @@ internal fun SettingsStatus(text: String) {
 
 /**
  * A full-width settings row whose [label] wraps onto as many lines as it needs, so a name and its value
- * are never cut off. Tappable like an AppRow when [onClick] is set, inert otherwise. Its height is
+ * are never cut off. Tappable when [onClick] is set, inert otherwise. Its height is
  * [settingsWrappedRowHeightPx], which the paging uses.
  */
 @Composable
