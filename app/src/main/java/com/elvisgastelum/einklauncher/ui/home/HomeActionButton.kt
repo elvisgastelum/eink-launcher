@@ -1,14 +1,94 @@
 package com.elvisgastelum.einklauncher.ui.home
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
+import com.elvisgastelum.einklauncher.domain.action.ActionBinding
+import com.elvisgastelum.einklauncher.domain.action.LauncherAction
+import com.elvisgastelum.einklauncher.ui.components.RoundButton
+import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
+import com.elvisgastelum.einklauncher.ui.settings.actions.displayName
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+
+const val HOME_ACTION_BUTTON_TAG = "home_action_button"
 
 /**
- * The top-right outlined round button of home. Placeholder that renders nothing and takes no space; MVP-58
- * fills it with a button running a configured action. Any spacing it needs goes inside itself.
+ * The top-right outlined round button of home. It runs the action bound to the home button through
+ * [LocalLauncherActionRunner]; with Do nothing it renders nothing and takes no space. Its start padding
+ * keeps it off the clock and lives inside itself.
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun HomeActionButton(settings: LauncherSettings, modifier: Modifier = Modifier) {
+    val action = settings.action(ActionBinding.HOME_BUTTON)
+    if (action == LauncherAction.DoNothing) return
+
+    val runner = LocalLauncherActionRunner.current
+    val packageManager = LocalContext.current.packageManager
+    // Home has no app list, so an Open app target is named by its installed label, or spoken generically
+    // when that cannot be resolved, rather than as a package name.
+    val name = remember(action) {
+        if (action is LauncherAction.OpenApp) {
+            val label = try {
+                val pkg = ComponentName.unflattenFromString(action.app.flattenedComponent)?.packageName
+                pkg?.let { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString() }
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
+            "Open ${label?.takeIf { it.isNotBlank() } ?: "app"}"
+        } else {
+            action.displayName(emptyList())
+        }
+    }
+    Box(modifier.padding(start = EInkTheme.spacing.S)) {
+        RoundButton(
+            contentDescription = "Home button: $name",
+            onClick = { runner.run(action) },
+            modifier = Modifier.testTag(HOME_ACTION_BUTTON_TAG),
+        ) {
+            TapIcon()
+        }
+    }
+}
+
+/** A small tap mark: a filled dot with two concentric arcs above it, about 22 dp, drawn in the content color. */
+@Composable
+private fun BoxScope.TapIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.align(Alignment.Center).size(22.dp)) {
+        val w = size.width
+        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        val center = Offset(w / 2f, w * 0.68f)
+        drawCircle(color, radius = w * 0.1f, center = center)
+        listOf(0.26f, 0.44f).forEach { r ->
+            val radius = w * r
+            drawArc(
+                color = color,
+                startAngle = 210f,
+                sweepAngle = 120f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2, radius * 2),
+                style = stroke,
+            )
+        }
+    }
 }
