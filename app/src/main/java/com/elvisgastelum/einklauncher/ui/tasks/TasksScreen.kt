@@ -29,15 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -259,8 +256,6 @@ private fun AddTaskRow(
         if (text.isNotBlank()) onSubmit(text) else onBlankDone()
     }
     DisposableEffect(Unit) { onDispose { onFocusChange(false) } }
-    val underline = EInkTheme.colors.content
-    val thickness = EInkTheme.sizes.FocusBorder
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         NoMotionTextField(
             value = text,
@@ -269,8 +264,7 @@ private fun AddTaskRow(
                 .weight(1f)
                 .focusRequester(focus)
                 .onFocusChanged { onFocusChange(it.isFocused) }
-                .testTag(TASK_FIELD_TAG)
-                .drawBehind { drawUnderline(underline, thickness.toPx()) },
+                .testTag(TASK_FIELD_TAG),
             placeholder = "Add a task",
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
@@ -283,10 +277,6 @@ private fun AddTaskRow(
         Spacer(Modifier.width(EInkTheme.spacing.M))
         TextAction(actionLabel, onClick = { submit() }, style = TextActionStyle.Main, enabled = text.isNotBlank())
     }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawUnderline(color: Color, thicknessPx: Float) {
-    drawRect(color, topLeft = Offset(0f, size.height - thicknessPx), size = Size(size.width, thicknessPx))
 }
 
 @Composable
