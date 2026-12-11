@@ -60,6 +60,9 @@ internal class SettingsFlowHarness(
 
     private val tasksRepository = testTasksRepository(job, storageDir)
 
+    /** Apps launched through the host, in order. */
+    val launched = mutableListOf<AppEntry>()
+
     fun start() {
         compose.mainClock.autoAdvance = false
     }
@@ -88,7 +91,7 @@ internal class SettingsFlowHarness(
                     favorites = favorites,
                     repository = repository,
                     tasksRepository = tasksRepository,
-                    onLaunch = {},
+                    onLaunch = { launched += it },
                     onRefreshEvent = {},
                 )
             }

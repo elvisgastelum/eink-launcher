@@ -44,6 +44,7 @@ const val HOME_STATUS_DATE_TAG = "home_status_date"
 const val HOME_STATUS_BATTERY_TAG = "home_status_battery"
 const val HOME_STATUS_NOTIFICATIONS_TAG = "home_status_notifications"
 const val HOME_STATUS_TASKS_TAG = "home_status_tasks"
+const val HOME_STATUS_MOVING_TAG = "home_status_moving"
 
 private const val SEPARATOR = " · "
 
@@ -122,6 +123,22 @@ fun HomeStatusLine(
             )
         }
     }
+}
+
+/**
+ * The status line while a favorite moves on home (screen 5a): "Moving <label>" in the status line's style,
+ * on one line, in place of every other segment.
+ */
+@Composable
+fun HomeMovingLine(label: String, modifier: Modifier = Modifier) {
+    Text(
+        "Moving $label",
+        style = EInkTheme.typography.body,
+        color = EInkTheme.colors.content,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.testTag(HOME_STATUS_MOVING_TAG),
+    )
 }
 
 /**
