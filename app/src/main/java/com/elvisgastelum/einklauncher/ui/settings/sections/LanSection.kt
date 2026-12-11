@@ -1,0 +1,49 @@
+package com.elvisgastelum.einklauncher.ui.settings.sections
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.elvisgastelum.einklauncher.ui.lan.LanSharingRoute
+import com.elvisgastelum.einklauncher.ui.lan.rememberLanSharingDeps
+
+/**
+ * LAN sharing: a row that opens its screen (it always reads Off, because sharing is only on while that screen is
+ * open) and the All files access state, which opens Android's own page where the switch is.
+ */
+val lanSection = SettingsSection(
+    id = "lan",
+    header = "LAN sharing",
+    rows = {
+        val deps = rememberLanSharingDeps()
+        val accessOn = rememberAllFilesAccess()
+        listOf(
+            SettingRow.Item("LAN sharing", "Off") { openSubPage("sharing") },
+            SettingRow.Item("All files access", if (accessOn) "On" else "Off") { deps.openAllFilesAccess() },
+        )
+    },
+    subPages = mapOf(
+        "sharing" to { LanSharingRoute(onBack = onBack, modifier = modifier) },
+    ),
+)
+
+/** Whether this app has All files access; read again on every resume. */
+@Composable
+private fun rememberAllFilesAccess(): Boolean {
+    val deps = rememberLanSharingDeps()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var enabled by remember { mutableStateOf(deps.hasAllFilesAccess()) }
+    DisposableEffect(lifecycleOwner, deps) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) enabled = deps.hasAllFilesAccess()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return enabled
+}

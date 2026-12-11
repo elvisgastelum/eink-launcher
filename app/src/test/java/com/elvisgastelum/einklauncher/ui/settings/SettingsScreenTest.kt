@@ -565,6 +565,7 @@ class SettingsScreenTest {
             "HOME" to "Layout",
             "GESTURES" to "Double tap",
             "NOTIFICATIONS" to "Notification access",
+            "LAN SHARING" to "LAN sharing",
             "MORE" to "Favorites order",
         )
         val seen = mutableMapOf<String, Int>()
@@ -652,6 +653,7 @@ class SettingsScreenTest {
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button", "Footer note",
             "Tasks on home", "Double tap", "Swipe left to right", "Swipe right to left", "Long-press \u00b7 Settings \u00b7 always",
             "Notification access", "Count on home", "Badges on favorites",
+            "LAN sharing", "All files access",
             "Favorites order", "Hidden apps", "About & licences",
         )
         assertEquals(expected, names)
@@ -661,7 +663,7 @@ class SettingsScreenTest {
         assertTrue(rows[names.indexOf("Flash every")] is SettingRow.Stepper)
         assertTrue(rows[names.indexOf("Long-press \u00b7 Settings \u00b7 always")] is SettingRow.Note)
         assertEquals(
-            listOf("Display", "Home", "Home", "Gestures", "Notifications", "More"),
+            listOf("Display", "Home", "Home", "Gestures", "Notifications", "LAN sharing", "More"),
             defaultSettingsSections.map { it.header },
         )
     }

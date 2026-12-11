@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * The launcher's screens. First run is not a destination: it covers everything until it is done.
  * [PERMISSION] explains one opt-in service; which one is [LauncherNavigator.permissionService].
+ * New destinations go at the end: saved back stacks store the names.
  */
-enum class Destination { HOME, LIST, SETTINGS, PERMISSION, TASKS }
+enum class Destination { HOME, LIST, SETTINGS, PERMISSION, TASKS, LAN_SHARING }
 
 /**
  * Navigation state of the single activity: a back stack of [Destination]s (HOME is always the
@@ -56,6 +57,9 @@ class LauncherNavigator(
     fun openSettings() = navigate(Destination.SETTINGS)
 
     fun openTasks() = navigate(Destination.TASKS)
+
+    /** Opens the LAN sharing screen. */
+    fun openLanSharing() = navigate(Destination.LAN_SHARING)
 
     /** Opens the list with its search field focused. */
     fun openSearch() {

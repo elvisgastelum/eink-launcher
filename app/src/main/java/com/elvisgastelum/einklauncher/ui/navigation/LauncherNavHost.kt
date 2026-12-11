@@ -35,6 +35,7 @@ import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
+import com.elvisgastelum.einklauncher.ui.lan.LanSharingRoute
 import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.NavigatingActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
@@ -147,6 +148,7 @@ fun LauncherNavHost(
                                         onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
                                         taskCounts = homeTaskCounts.value,
                                         onOpenTasks = { tab -> scope.launch { openTasksOn(tab, tasksRepository, navigator) } },
+                                        onOpenLanSharing = navigator::openLanSharing,
                                     )
                                 }
                                 Destination.LIST -> AppListScreen(
@@ -179,6 +181,7 @@ fun LauncherNavHost(
                                     )
                                     TasksRoute(repository = tasksRepository, onClose = { navigator.back() })
                                 }
+                                Destination.LAN_SHARING -> LanSharingRoute(onBack = { navigator.back() })
                             }
                         }
                     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +51,9 @@ import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.lan.FakeLanSharing
+import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
+import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
@@ -122,6 +126,7 @@ class NavigationTest {
         favorites: List<AppKey> = listOf(key("a"), key("b")),
         nav: LauncherNavigator = navigator,
         lifecycleOwner: LifecycleOwner? = null,
+        lan: FakeLanSharing? = null,
     ) {
         currentSettings = settings
         compose.setContent {
@@ -140,7 +145,10 @@ class NavigationTest {
                     )
                 }
             }
-            if (lifecycleOwner == null) host() else CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { host() }
+            val withLan = @androidx.compose.runtime.Composable {
+                if (lan == null) host() else CompositionLocalProvider(LocalLanSharing provides lan.deps) { host() }
+            }
+            if (lifecycleOwner == null) withLan() else CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { withLan() }
         }
         settle()
     }
@@ -738,5 +746,55 @@ class NavigationTest {
 
         openListFromHome()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assert(hasText("abc").not())
+    }
+
+    private fun withLanSharing(block: (FakeLanSharing) -> Unit) {
+        val lan = FakeLanSharing()
+        try {
+            block(lan)
+        } finally {
+            lan.close()
+        }
+    }
+
+    private fun openLanSharingFromHome(lan: FakeLanSharing) {
+        show(lan = lan)
+        compose.onNodeWithContentDescription("LAN sharing").performClick()
+        settle()
+        compose.onNodeWithTag(LAN_SHARING_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingTheHomeLanSharingIconOpensTheLanScreen() = withLanSharing { lan ->
+        openLanSharingFromHome(lan)
+        assertFalse(tagExists(HOME_SCREEN_TAG))
+        assertFalse("nothing listens until Start sharing", lan.server.isRunning)
+    }
+
+    @Test
+    fun homePressWhileSharingLeavesTheLanScreenAndStopsTheServer() = withLanSharing { lan ->
+        openLanSharingFromHome(lan)
+        compose.onNodeWithText("Start sharing").performClick()
+        settle()
+        assertTrue(lan.server.isRunning)
+
+        compose.runOnIdle { navigator.goHome() }
+        settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(LAN_SHARING_TAG))
+        assertFalse(lan.server.isRunning)
+    }
+
+    @Test
+    fun backWhileSharingLeavesTheLanScreenAndStopsTheServer() = withLanSharing { lan ->
+        openLanSharingFromHome(lan)
+        compose.onNodeWithText("Start sharing").performClick()
+        settle()
+        assertTrue(lan.server.isRunning)
+
+        pressBack()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(LAN_SHARING_TAG))
+        assertFalse(lan.server.isRunning)
     }
 }

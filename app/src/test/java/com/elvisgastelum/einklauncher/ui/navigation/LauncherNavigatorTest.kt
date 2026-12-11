@@ -37,6 +37,36 @@ class LauncherNavigatorTest {
     }
 
     @Test
+    fun openLanSharingPutsItOnTop() {
+        navigator.openLanSharing()
+        assertEquals(Destination.LAN_SHARING, navigator.destination.value)
+    }
+
+    @Test
+    fun backFromLanSharingReturnsToTheScreenThatOpenedIt() {
+        navigator.openSettings()
+        navigator.openLanSharing()
+        assertTrue(navigator.back())
+        assertEquals(Destination.SETTINGS, navigator.destination.value)
+    }
+
+    @Test
+    fun goHomeLeavesLanSharing() {
+        navigator.openLanSharing()
+        navigator.goHome()
+        assertEquals(Destination.HOME, navigator.destination.value)
+        assertFalse(navigator.back())
+    }
+
+    @Test
+    fun savedLanSharingStackRestoresWithItOnTop() {
+        val restored = LauncherNavigator(SavedStateHandle(mapOf("back_stack" to "HOME,LAN_SHARING")))
+        assertEquals(Destination.LAN_SHARING, restored.destination.value)
+        assertTrue(restored.back())
+        assertEquals(Destination.HOME, restored.destination.value)
+    }
+
+    @Test
     fun backFromSettingsReturnsToListWhenOpenedFromList() {
         navigator.openList()
         navigator.openSettings()
