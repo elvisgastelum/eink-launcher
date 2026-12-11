@@ -4,6 +4,7 @@ import com.elvisgastelum.einklauncher.lan.http.HttpRequest
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
 import com.elvisgastelum.einklauncher.lan.http.UrlCoding
+import java.security.SecureRandom
 
 /**
  * Answers every request of the LAN file site.
@@ -15,18 +16,28 @@ import com.elvisgastelum.einklauncher.lan.http.UrlCoding
  * - Sign-in is a same-origin POST that always answers with a redirect (POST-redirect-GET), so refreshing
  *   never re-sends a PIN. A failed try leaves a one-shot notice cookie that the next page shows once.
  * - Paths come only from `?path=` and go through [SharedStorage], which refuses anything outside.
+ * - A dialog opened while signed out shows the PIN page in place and returns to the dialog; a change sent
+ *   while signed out changes nothing and goes back to its folder, saying so.
  *
- * Routes that change files (MVP-77) go through [writeAction], which requires POST and the same origin.
+ * Routes that change files (new folder, rename, move, delete and upload, in [LanFileActions]) go through
+ * [writeAction], which requires POST and the same origin. Their dialogs are GET pages that change nothing.
  */
 class LanRouter(
     private val storage: SharedStorage,
     private val auth: LanAuth,
     private val pages: LanPages,
+    random: SecureRandom = SecureRandom(),
     private val isAllowedHost: (String) -> Boolean,
 ) {
+    private val notices = LanNotices(random)
+    private val actions = LanFileActions(storage, pages, notices)
 
-    fun handle(request: HttpRequest): HttpResponse {
-        val response = route(request)
+    /**
+     * Answers [request]. [keepAlive] tells the server the request is still being worked on, so a long job
+     * (deleting a big folder, sending a folder's .zip) is not taken for a stalled connection.
+     */
+    fun handle(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse {
+        val response = route(request, keepAlive)
         // A notice is shown once: whatever page the browser gets next clears it.
         val clearNotice = request.cookieValues(NOTICE_COOKIE).isNotEmpty() &&
             response.headerValues("Set-Cookie").none { it.startsWith("$NOTICE_COOKIE=") }
@@ -53,7 +64,7 @@ class LanRouter(
         }
     }
 
-    private fun route(request: HttpRequest): HttpResponse {
+    private fun route(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val host = request.header("host")
         if (host == null || !isAllowedHost(host)) return HttpResponse.text(400, "Unknown host.")
         if (request.method != "GET" && request.method != "POST") {
@@ -66,16 +77,22 @@ class LanRouter(
             return if (request.method == "POST") writeAction(request) { signIn(request, signedIn) } else HttpResponse.redirect("/")
         }
         if (!signedIn) return signedOut(request)
+        val isGet = request.method == "GET"
         return when (request.path) {
-            "/" -> if (request.method == "GET") folder(request) else getOnly()
-            "/download" -> if (request.method == "GET") download(request) else getOnly()
+            "/" -> if (isGet) folder(request) else getOnly()
+            "/download" -> if (isGet) download(request, keepAlive) else getOnly()
+            "/new-folder" -> if (isGet) actions.newFolderPage(request) else writeAction(request) { actions.createFolder(request) }
+            "/rename" -> if (isGet) actions.renamePage(request) else writeAction(request) { actions.rename(request) }
+            "/move" -> if (isGet) actions.movePage(request) else writeAction(request) { actions.move(request) }
+            "/delete" -> if (isGet) actions.deletePage(request) else writeAction(request) { actions.delete(request, keepAlive) }
+            "/upload" -> writeAction(request) { actions.upload(request) }
             else -> message(404, "Page not found.", emptyList())
         }
     }
 
     /**
      * Runs [action] only for a same-origin POST. Every route that changes something goes through here:
-     * sign-in now, and upload, new folder, rename, move and delete in MVP-77.
+     * sign-in, upload, new folder, rename, move and delete.
      */
     private inline fun writeAction(request: HttpRequest, action: () -> HttpResponse): HttpResponse = when {
         request.method != "POST" -> HttpResponse.text(405, "Method not allowed.", "Allow" to "POST")
@@ -90,6 +107,11 @@ class LanRouter(
             // A download link opened while signed out: show the PIN page (never the file) for its folder.
             request.method == "GET" && request.path == "/download" ->
                 pinPage(request, folderLink(path.substringBeforeLast('/', "")), status = 403)
+            // A dialog changes nothing by itself: sign in on the spot and come back to it.
+            request.method == "GET" && request.path in DIALOG_ROUTES -> pinPage(request, safeNext(targetOf(request)), status = 200)
+            // A change sent after the session ended: nothing changed; say so on the PIN page of its folder.
+            request.method == "POST" && request.path in WRITE_ROUTES && isSameOrigin(request) ->
+                withNotice(folderLink(path), NOTICE_SIGNED_OUT)
             else -> HttpResponse.redirect("/")
         }
     }
@@ -111,6 +133,8 @@ class LanRouter(
             PinCheck.PinRenewed -> withNotice(next, NOTICE_RENEWED)
             PinCheck.Malformed -> withNotice(next, NOTICE_FORMAT)
             PinCheck.TooSoon -> withNotice(next, NOTICE_WAIT)
+            // Shown in place: the server stops right after this answer, so a redirect would lead nowhere.
+            PinCheck.TooManyWrongPins -> HttpResponse.html(403, pages.messagePage(TOO_MANY_WRONG_PINS))
         }
     }
 
@@ -128,8 +152,15 @@ class LanRouter(
             StoragePath.Invalid -> message(400, "This address isn't a folder on the phone.", emptyList())
             StoragePath.Outside -> notFound("Folder not found.", path.split('/'))
             is StoragePath.Inside -> when {
-                resolved.file.isDirectory ->
-                    HttpResponse.html(200, pages.filesPage(resolved.segments, storage.list(resolved.file)))
+                resolved.file.isDirectory -> HttpResponse.html(
+                    200,
+                    pages.filesPage(
+                        resolved.segments,
+                        storage.list(resolved.file),
+                        freeBytes = actions.freeBytes(resolved.file),
+                        notice = notices.take(request.cookieValues(NOTICE_COOKIE)),
+                    ),
+                )
                 // A file's address opens the folder it is in.
                 resolved.file.isFile -> HttpResponse.redirect(LanPages.folderHref(resolved.segments.dropLast(1)))
                 else -> notFound("Folder not found.", resolved.segments)
@@ -137,7 +168,8 @@ class LanRouter(
         }
     }
 
-    private fun download(request: HttpRequest): HttpResponse {
+    /** A file as itself, a folder as a .zip streamed while it is made. */
+    private fun download(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val path = request.query["path"].orEmpty()
         if (path.isEmpty()) return notFound("File not found.", emptyList())
         return when (val resolved = storage.resolve(path)) {
@@ -145,7 +177,14 @@ class LanRouter(
             StoragePath.Outside -> notFound("File not found.", path.split('/'))
             is StoragePath.Inside -> {
                 val file = resolved.file
-                if (!file.isFile || !file.canRead()) {
+                val name = resolved.segments.last()
+                if (file.isDirectory) {
+                    HttpResponse(
+                        200,
+                        listOf("Content-Type" to "application/zip", "Content-Disposition" to contentDisposition("$name.zip")),
+                        HttpResponse.Body.Stream { out -> storage.writeZip(file, out, name, keepAlive) },
+                    )
+                } else if (!file.isFile || !file.canRead()) {
                     notFound("File not found.", resolved.segments)
                 } else {
                     HttpResponse(
@@ -206,8 +245,15 @@ class LanRouter(
         private const val NOTICE_RENEWED = "renewed"
         private const val NOTICE_FORMAT = "format"
         private const val NOTICE_WAIT = "wait"
+        private const val NOTICE_SIGNED_OUT = "signedout"
+
+        /** GET pages that only show a dialog; after sign-in the browser returns to them. */
+        private val DIALOG_ROUTES = setOf("/new-folder", "/rename", "/move", "/delete")
+        private val WRITE_ROUTES = DIALOG_ROUTES + "/upload"
         private const val CLEAR_NOTICE = "$NOTICE_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
         private const val NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"
+        private const val TOO_MANY_WRONG_PINS =
+            "Too many wrong PINs. Sharing stopped on the phone. Start it again there to get a new PIN."
 
         /** No Max-Age or Expires: the browser drops it when it closes, and the server forgets it on stop. */
         private fun sessionCookie(token: String) = "$SESSION_COOKIE=$token; Path=/; HttpOnly; SameSite=Strict"
@@ -216,14 +262,27 @@ class LanRouter(
         private fun folderLink(path: String): String =
             if (path.isNotEmpty() && SharedStorage.isValidRelativePath(path)) LanPages.folderHref(path.split('/')) else "/"
 
-        /** Only this site's own folder pages; never another host, a scheme or a header break. */
-        private fun safeNext(raw: String?): String =
-            if (raw != null && (raw == "/" || raw.startsWith("/?path=")) && raw.all { it.code in 0x21..0x7E }) raw else "/"
+        /**
+         * Only this site's own folder and dialog pages, which change nothing on a GET; never another host,
+         * a scheme or a header break.
+         */
+        private fun safeNext(raw: String?): String {
+            if (raw == null || raw.any { it.code !in 0x21..0x7E }) return "/"
+            val allowed = raw == "/" || raw.startsWith("/?path=") || DIALOG_ROUTES.any { raw.startsWith("$it?") }
+            return if (allowed) raw else "/"
+        }
+
+        /** The address of a GET request, rebuilt from its parsed query with every value encoded. */
+        private fun targetOf(request: HttpRequest): String =
+            request.path + request.query.entries.joinToString("&", prefix = "?") { (key, value) ->
+                UrlCoding.encode(key, keepSlash = false) + "=" + UrlCoding.encode(value)
+            }
 
         private fun noticeText(value: String): String? = when {
             value == NOTICE_RENEWED -> "Wrong PIN. The phone now shows a new PIN."
             value == NOTICE_FORMAT -> "Enter the 6 digits shown on the phone."
             value == NOTICE_WAIT -> "Not checked yet. Wait a second, then try again."
+            value == NOTICE_SIGNED_OUT -> "You were signed out, so nothing changed. Enter the PIN shown on the phone."
             value.startsWith(NOTICE_WRONG) -> value.removePrefix(NOTICE_WRONG)
                 .takeIf { it.length == 1 }
                 ?.toIntOrNull()

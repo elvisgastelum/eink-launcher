@@ -9,8 +9,10 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -24,6 +26,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,32 +53,49 @@ enum class LanFailure {
 
     /** The listening socket failed while sharing. */
     ServerError,
+
+    /**
+     * Sharing stopped after 15 wrong PINs, the third time the PIN would have been renewed, so one browser
+     * cannot keep the owner out by renewing the PIN every few seconds. Starting again makes a new PIN.
+     */
+    TooManyWrongPins,
 }
 
 /**
- * How long a browser may take. [requestMillis] bounds reading a whole request, head and body;
- * [writeIdleMillis] bounds a response write that makes no progress, such as a download nobody reads.
- * A watchdog checks every [checkEveryMillis] and closes connections past their limit. Tests shorten them.
+ * How long a browser may take. [headMillis] bounds sending the request line and headers, which a browser
+ * does at once, so a connection that only trickles bytes is closed quickly. [requestMillis] bounds the
+ * body, and the work done for it, while nothing moves: every further 64 KB of body, and every step of a
+ * long job such as deleting a big folder, gives it [requestMillis] again, so an upload that keeps moving is
+ * never cut off. [writeIdleMillis] bounds a response write that makes no progress, such as a download
+ * nobody reads. [lingerMillis] bounds reading and dropping the rest of a body nobody wanted, such as a
+ * refused upload, however much it keeps moving. A watchdog checks every [checkEveryMillis] and closes connections past their limit. Tests
+ * shorten them.
  */
 data class LanTimeouts(
     val requestMillis: Long = 30_000,
     val writeIdleMillis: Long = 30_000,
     val checkEveryMillis: Long = 1_000,
+    val headMillis: Long = 10_000,
+    val lingerMillis: Long = 120_000,
 ) {
     init {
-        require(requestMillis > 0 && writeIdleMillis > 0 && checkEveryMillis > 0) { "Timeouts must be positive: $this" }
+        require(requestMillis > 0 && writeIdleMillis > 0 && checkEveryMillis > 0 && headMillis > 0 && lingerMillis > 0) {
+            "Timeouts must be positive: $this"
+        }
     }
 }
 
 /**
- * The LAN file server: while it runs, a browser on the same Wi-Fi signs in with a PIN and browses and
- * downloads the phone's shared storage.
+ * The LAN file server: while it runs, a browser on the same Wi-Fi signs in with a PIN and manages the
+ * phone's shared storage: browse, download, upload, new folder, rename, move and delete.
  *
  * It listens only on the phone's Wi-Fi address and refuses to start without one. It tries [ports] in
  * order (port 80, then 8080 by default) and reports the one it got. Each start makes a new PIN and
  * forgets every session; [stop] closes the listening socket and every open connection. Each connection
- * carries one request, at most [MAX_CONNECTIONS] are served at once, and a connection that stalls past
- * [timeouts] is closed.
+ * carries one request, at most [MAX_CONNECTIONS] are served at once and at most
+ * [MAX_CONNECTIONS_PER_CLIENT] of them from one address (a browser opens up to 6 per site), so one
+ * computer cannot take every slot. A connection that stalls past [timeouts] is closed. After too many
+ * wrong PINs sharing stops with [LanFailure.TooManyWrongPins].
  *
  * [start] binds a socket, so call it off the main thread. [state] can be collected from anywhere.
  */
@@ -148,6 +168,8 @@ class LanFileServer(
 
     /** One open browser connection and the time the watchdog closes it, unless it moves on. */
     private class Connection(val socket: Socket, @Volatile var deadlineNanos: Long) {
+        val client: InetAddress? = socket.inetAddress
+
         fun isPastDeadline(now: Long = System.nanoTime()): Boolean = now - deadlineNanos > 0
     }
 
@@ -156,11 +178,13 @@ class LanFileServer(
         @Volatile
         private var active = true
         val connections: MutableSet<Connection> = ConcurrentHashMap.newKeySet()
+        private val lockoutStop = AtomicBoolean(false)
         val auth = LanAuth(random, nanoTime, sleep, onPinRenewed = ::pinRenewed)
         private val router = LanRouter(
-            SharedStorage(storageRoot),
+            SharedStorage(storageRoot, random),
             auth,
             LanPages(pageTitle, clock),
+            random,
         ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty()) }
         private val workers = ThreadPoolExecutor(
             0,
@@ -193,7 +217,13 @@ class LanFileServer(
                 } catch (e: Exception) {
                     break
                 }
-                val connection = Connection(socket, System.nanoTime() + millisToNanos(timeouts.requestMillis))
+                // Only this loop adds connections, so the count cannot grow between the check and the add.
+                val fromSameClient = connections.count { it.client == socket.inetAddress }
+                if (fromSameClient >= MAX_CONNECTIONS_PER_CLIENT) {
+                    closeQuietly(socket)
+                    continue
+                }
+                val connection = Connection(socket, System.nanoTime() + millisToNanos(timeouts.headMillis))
                 connections += connection
                 // Checked after adding, so close() either sees this connection or this loop sees it closing.
                 if (!active) {
@@ -206,7 +236,7 @@ class LanFileServer(
                     drop(connection)
                 }
             }
-            if (active) failed(this)
+            if (active) failed(this, LanFailure.ServerError)
         }
 
         private fun serve(connection: Connection) {
@@ -217,17 +247,26 @@ class LanFileServer(
                 val input = BufferedInputStream(socket.getInputStream())
                 val progress = ProgressOutputStream(socket.getOutputStream()) { extendForWriting(connection) }
                 val output = BufferedOutputStream(progress, OUTPUT_BUFFER_BYTES)
+                var body: ProgressInputStream? = null
+                var bodyLength = 0L
                 val response = when (val parsed = HttpParser.parse(input) { connection.isPastDeadline() }) {
                     ParseResult.Closed -> return
                     is ParseResult.Rejected -> router.rejected(parsed.status)
                     is ParseResult.Parsed -> try {
-                        router.handle(parsed.request)
+                        // The head is in: the body and the work for it get their own time, renewed as they move.
+                        keepAlive(connection)
+                        bodyLength = parsed.request.contentLength
+                        val progress = ProgressInputStream(parsed.request.body) { keepAlive(connection) }
+                        body = progress
+                        router.handle(parsed.request.withBody(progress)) { keepAlive(connection) }
                     } catch (e: RuntimeException) {
                         router.rejected(500)
                     }
                 }
                 extendForWriting(connection)
                 HttpWriter.write(response, output)
+                val unread = bodyLength - (body?.bytesRead ?: 0L)
+                if (unread > 0) linger(connection, input, unread)
             } catch (e: IOException) {
                 // The browser went away, or stop() or the watchdog closed the socket.
             } catch (e: InterruptedException) {
@@ -237,7 +276,39 @@ class LanFileServer(
                 // A bug must cost one connection, never the launcher's process.
             } finally {
                 drop(connection)
+                // After the answer that says so went out: stop sharing for good. Not on this worker: close()
+                // interrupts every worker, which would cut short its wait for the accept thread to free the port.
+                if (auth.isTooManyWrongPins && lockoutStop.compareAndSet(false, true)) {
+                    Thread({ failed(this, LanFailure.TooManyWrongPins) }, "lan-stop").apply { isDaemon = true }.start()
+                }
             }
+        }
+
+        /**
+         * The answer went out before the browser finished sending its body, such as an upload refused because
+         * the browser was signed out. Closing with [unread] body bytes still coming would reset the connection
+         * and the browser would show an error instead of the answer, so stop sending, read and drop the rest of
+         * the body, then close. Every 64 KB gives it [LanTimeouts.requestMillis] again, but never past
+         * [LanTimeouts.lingerMillis] in all: anyone on the Wi-Fi can send a body nobody reads, PIN or not, and
+         * a trickle must not hold a connection for as long as sharing lasts.
+         */
+        private fun linger(connection: Connection, input: InputStream, unread: Long) {
+            connection.socket.shutdownOutput()
+            val giveUpAt = System.nanoTime() + millisToNanos(timeouts.lingerMillis)
+            val renew = {
+                val next = System.nanoTime() + millisToNanos(timeouts.requestMillis)
+                connection.deadlineNanos = if (next - giveUpAt > 0) giveUpAt else next
+            }
+            renew()
+            val rest = ProgressInputStream(input, renew)
+            val sink = ByteArray(LINGER_BUFFER_BYTES)
+            while (rest.bytesRead < unread && !connection.isPastDeadline()) {
+                if (rest.read(sink, 0, minOf(sink.size.toLong(), unread - rest.bytesRead).toInt()) < 0) break
+            }
+        }
+
+        private fun keepAlive(connection: Connection) {
+            connection.deadlineNanos = System.nanoTime() + millisToNanos(timeouts.requestMillis)
         }
 
         private fun extendForWriting(connection: Connection) {
@@ -273,13 +344,13 @@ class LanFileServer(
         }
     }
 
-    /** The accept loop ended without stop(): report it and clean up. */
-    private fun failed(failedSession: Session) {
+    /** Sharing ended without stop(): the accept loop failed or too many PINs were wrong. */
+    private fun failed(failedSession: Session, failure: LanFailure) {
         synchronized(this) {
             if (session !== failedSession) return
             failedSession.close()
             session = null
-            mutableState.value = LanServerState.Stopped(LanFailure.ServerError)
+            mutableState.value = LanServerState.Stopped(failure)
         }
     }
 
@@ -288,11 +359,15 @@ class LanFileServer(
         val DEFAULT_PORTS = listOf(80, 8080)
         const val DEFAULT_PAGE_TITLE = "HiBreak storage"
         const val MAX_CONNECTIONS = 16
+
+        /** As many as a browser opens to one site; a 7th connection from the same address is closed. */
+        const val MAX_CONNECTIONS_PER_CLIENT = 6
         private const val BACKLOG = 32
         private const val ACCEPT_EXIT_TIMEOUT_MILLIS = 2_000L
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val IDLE_WORKER_SECONDS = 30L
         private const val OUTPUT_BUFFER_BYTES = 64 * 1024
+        private const val LINGER_BUFFER_BYTES = 16 * 1024
 
         /** The server for this phone: all of shared storage, on the Wi-Fi address. */
         fun forDevice(context: Context): LanFileServer {
@@ -305,6 +380,45 @@ class LanFileServer(
 }
 
 private fun millisToNanos(millis: Long): Long = TimeUnit.MILLISECONDS.toNanos(millis)
+
+/**
+ * Reports progress after every [PROGRESS_SLICE_BYTES] read, so a large upload that keeps moving is never
+ * cut off, while a small body (a form of a few bytes) never earns more time than its first deadline.
+ */
+private class ProgressInputStream(input: InputStream, private val onProgress: () -> Unit) : FilterInputStream(input) {
+    private var sinceProgress = 0L
+
+    /** Bytes of the body read so far. */
+    var bytesRead = 0L
+        private set
+
+    override fun read(): Int {
+        val b = super.read()
+        if (b >= 0) counted(1)
+        return b
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val n = super.read(b, off, len)
+        if (n > 0) counted(n.toLong())
+        return n
+    }
+
+    override fun skip(n: Long): Long = super.skip(n).also { if (it > 0) counted(it) }
+
+    private fun counted(bytes: Long) {
+        bytesRead += bytes
+        sinceProgress += bytes
+        if (sinceProgress >= PROGRESS_SLICE_BYTES) {
+            sinceProgress = 0
+            onProgress()
+        }
+    }
+
+    private companion object {
+        const val PROGRESS_SLICE_BYTES = 64 * 1024L
+    }
+}
 
 /**
  * Reports progress after every small slice written, so a slow download that keeps moving is never cut

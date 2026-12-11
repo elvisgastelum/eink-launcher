@@ -22,21 +22,31 @@ sealed interface PinCheck {
 
     /** Another check is already waiting its turn; this one was not checked and used no try. */
     data object TooSoon : PinCheck
+
+    /**
+     * Too many wrong PINs in this sharing session: instead of a third new PIN, every check is refused from
+     * now on, every browser is signed out, and the server stops sharing.
+     */
+    data object TooManyWrongPins : PinCheck
 }
 
 /**
  * The PIN and the signed-in browsers for one sharing session. A new instance (a new PIN, no sessions) is
  * made every time sharing starts, and [endAllSessions] runs when it stops.
  *
- * Guessing is slowed two ways: [MAX_WRONG_PINS] wrong PINs make a new PIN, and PIN checks from all
- * browsers together run at most once per [MIN_CHECK_INTERVAL_NANOS]. A check that comes too early waits
- * for its turn, unless another check is already waiting, so a person typing never sees a refusal.
+ * Guessing is slowed three ways: [MAX_WRONG_PINS] wrong PINs make a new PIN, PIN checks from all
+ * browsers together run at most once per [MIN_CHECK_INTERVAL_NANOS], and the [MAX_NEW_PINS]th new PIN
+ * is never made: sharing stops instead ([PinCheck.TooManyWrongPins], reported to [onTooManyWrongPins]),
+ * so one browser cannot keep the owner out by renewing the PIN every few seconds. A check that comes too
+ * early waits for its turn, unless another check is already waiting, so a person typing never sees a
+ * refusal.
  */
 class LanAuth(
     private val random: SecureRandom,
     private val nanoTime: () -> Long,
     private val sleep: (nanos: Long) -> Unit = ::sleepNanos,
     private val onPinRenewed: (pin: String) -> Unit = {},
+    private val onTooManyWrongPins: () -> Unit = {},
 ) {
     private val lock = Any()
     private val sessions: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -54,11 +64,20 @@ class LanAuth(
     var triesLeft: Int = MAX_WRONG_PINS
         private set
 
+    /** New PINs made in this sharing session; a right PIN does not reset it. Guarded by [lock]. */
+    private var newPins = 0
+
+    /** True once [MAX_WRONG_PINS] × [MAX_NEW_PINS] wrong PINs were entered; it never turns back. */
+    @Volatile
+    var isTooManyWrongPins: Boolean = false
+        private set
+
     /**
      * Checks [input] against the PIN. Everything but ASCII digits is dropped first, so a pasted
      * "482 913" or "482-913" counts as its digits. The comparison takes the same time for any 6 digits.
      */
     fun checkPin(input: String): PinCheck {
+        if (isTooManyWrongPins) return PinCheck.TooManyWrongPins
         val digits = input.filter { it in '0'..'9' }
         if (digits.length != PIN_LENGTH) return PinCheck.Malformed
 
@@ -73,26 +92,37 @@ class LanAuth(
 
         var renewedPin: String? = null
         val result = synchronized(lock) {
-            if (MessageDigest.isEqual(digits.toByteArray(Charsets.US_ASCII), pin.toByteArray(Charsets.US_ASCII))) {
+            if (isTooManyWrongPins) {
+                // Another check that waited its turn reached the limit first.
+                return PinCheck.TooManyWrongPins
+            } else if (MessageDigest.isEqual(digits.toByteArray(Charsets.US_ASCII), pin.toByteArray(Charsets.US_ASCII))) {
                 triesLeft = MAX_WRONG_PINS
                 PinCheck.Accepted(newSessionToken().also { sessions += it })
             } else if (triesLeft > 1) {
                 triesLeft -= 1
                 PinCheck.Wrong(triesLeft)
-            } else {
+            } else if (newPins + 1 < MAX_NEW_PINS) {
                 pin = newPin(avoid = pin)
+                newPins += 1
                 triesLeft = MAX_WRONG_PINS
                 renewedPin = pin
                 PinCheck.PinRenewed
+            } else {
+                isTooManyWrongPins = true
+                triesLeft = 0
+                sessions.clear()
+                PinCheck.TooManyWrongPins
             }
         }
-        // Outside the lock, so the listener may take its own locks.
+        // Outside the lock, so the listeners may take their own locks.
         renewedPin?.let(onPinRenewed)
+        if (result == PinCheck.TooManyWrongPins) onTooManyWrongPins()
         return result
     }
 
     /** True when any of [tokens] belongs to a signed-in browser. */
-    fun isSignedIn(tokens: List<String>): Boolean = tokens.any { it.length == TOKEN_CHARS && it in sessions }
+    fun isSignedIn(tokens: List<String>): Boolean =
+        !isTooManyWrongPins && tokens.any { it.length == TOKEN_CHARS && it in sessions }
 
     /** Signs every browser out; called when sharing stops. */
     fun endAllSessions() {
@@ -115,6 +145,9 @@ class LanAuth(
     companion object {
         const val PIN_LENGTH = 6
         const val MAX_WRONG_PINS = 5
+
+        /** The PIN would be renewed for the third time at the 15th wrong PIN: sharing stops instead. */
+        const val MAX_NEW_PINS = 3
         const val MIN_CHECK_INTERVAL_NANOS = 1_000_000_000L
         private const val PIN_SPACE = 1_000_000
 
