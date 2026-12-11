@@ -7,5 +7,6 @@ val defaultSettingsSections: List<SettingsSection> = listOf(
     homeSection,
     gestureSection,
     notificationSection,
+    lanSection,
     moreSection,
 )

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -60,6 +61,7 @@ class HomeScreenTest {
     private val launched = mutableListOf<AppEntry>()
     private val longPressed = mutableListOf<AppEntry>()
     private var openSettings = 0
+    private var openLanSharing = 0
     private var pageFlips = 0
     private var doubleTaps = 0
     private var settings by mutableStateOf(LauncherSettings())
@@ -105,6 +107,7 @@ class HomeScreenTest {
                         onOpenSettings = { openSettings++ },
                         onClockMinute = {},
                         onPageFlip = { pageFlips++ },
+                        onOpenLanSharing = { openLanSharing++ },
                     )
                 }
             }
@@ -187,6 +190,31 @@ class HomeScreenTest {
         val clock = compose.onNodeWithTag(HOME_CLOCK_TIME_TAG).getUnclippedBoundsInRoot()
         val freeCorner = contentRight - margin - 56.dp
         assertTrue("$size: clock $clock leaves the top right free from $freeCorner", clock.right <= freeCorner + 0.5.dp)
+    }
+
+    @Test
+    fun `the top-right icon is a 48 dp LAN sharing action in the top-right corner`() {
+        show(favorites(3))
+        val icon = compose.onNodeWithContentDescription("LAN sharing")
+        icon.assertExists()
+        val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+        val bounds = icon.getUnclippedBoundsInRoot()
+        assertEquals("right edge at the right margin", (root.right - 16.dp).value, bounds.right.value, 0.5f)
+        assertEquals("top at the top margin", (root.top + 16.dp).value, bounds.top.value, 0.5f)
+        assertTrue("at least 48 dp wide: $bounds", bounds.width.value >= 47.5f)
+        assertTrue("at least 48 dp high: $bounds", bounds.height.value >= 47.5f)
+        val firstRow = rowNodes().first().getUnclippedBoundsInRoot()
+        assertTrue("icon $bounds above the first favorite $firstRow", bounds.bottom <= firstRow.top)
+    }
+
+    @Test
+    fun `tapping the top-right icon opens LAN sharing once and nothing else`() {
+        show(favorites(3))
+        compose.onNodeWithTag(HOME_LAN_SHARING_TAG).performClick()
+        settle()
+        assertEquals(1, openLanSharing)
+        assertEquals(0, openSettings)
+        assertTrue(launched.isEmpty())
     }
 
     @Test

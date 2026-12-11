@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,12 +28,18 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.ui.clock.HomeClock
+import com.elvisgastelum.einklauncher.ui.components.IconAction
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
+import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_ICON_DESCRIPTION
+import com.elvisgastelum.einklauncher.ui.lan.LanSharingIcon
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Test tag of the home screen root. */
 const val HOME_SCREEN_TAG = "home_screen"
+
+/** Test tag of the LAN sharing icon in the top-right corner of home. */
+const val HOME_LAN_SHARING_TAG = "home_lan_sharing"
 
 private const val ROW_PROBE_SLOT = "rowProbe"
 private const val HEADER_SLOT = "header"
@@ -43,8 +48,8 @@ private const val FOOTER_SLOT = "footer"
 
 /**
  * Home: the clock with the status line below it, the paged favorites as rows, and a bottom row with the footer note
- * at the left and the home button icon at the right. The clock row keeps its top-right corner free for an icon (a
- * 48 dp touch target and its gap), so the clock shrinks to fit beside it when it must. The rows per page are
+ * at the left and the home button icon at the right. The clock row holds the LAN sharing icon in its top-right corner
+ * (a 48 dp touch target and its gap), so the clock shrinks to fit beside it when it must; a tap calls [onOpenLanSharing]. The rows per page are
  * measured so rows never overlap the header or the bottom row and are never cut off; the favorites split into pages
  * of that size. Swiping up shows the next page and swiping down the
  * previous one (it no longer opens the app list); [onPageFlip] is called once per real page change. A long press
@@ -65,6 +70,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     taskCounts: TaskCounts? = null,
     onOpenTasks: (TaskFilter) -> Unit = {},
+    onOpenLanSharing: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
@@ -77,7 +83,7 @@ fun HomeScreen(
     val rowStyle = EInkTheme.typography.favorites
     val rowPadding = EInkTheme.spacing.XS
     val rowGap = EInkTheme.spacing.XS
-    // The top-right corner stays free for an icon: its gap and a 48 dp touch target.
+    // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
 
     PagedScreen(
@@ -124,7 +130,15 @@ fun HomeScreen(
                                 onMinuteChange = onClockMinute,
                                 modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.width(topRightIconSlot))
+                            Box(Modifier.width(topRightIconSlot), contentAlignment = Alignment.TopEnd) {
+                                IconAction(
+                                    contentDescription = LAN_SHARING_ICON_DESCRIPTION,
+                                    onClick = onOpenLanSharing,
+                                    modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
+                                ) {
+                                    LanSharingIcon()
+                                }
+                            }
                         }
                         HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
                     }
