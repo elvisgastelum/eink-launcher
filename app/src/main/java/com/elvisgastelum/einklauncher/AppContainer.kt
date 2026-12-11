@@ -7,6 +7,8 @@ import com.elvisgastelum.einklauncher.data.DataModule
 import com.elvisgastelum.einklauncher.data.apps.AppCatalog
 import com.elvisgastelum.einklauncher.data.apps.AppLauncher
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.DomainModule
 import com.elvisgastelum.einklauncher.eink.EinkModule
 import com.elvisgastelum.einklauncher.eink.RefreshController
@@ -24,6 +26,9 @@ class AppContainer(val context: Context) {
 
     /** The single settings repository; backed by the one `SettingsDataStore`. */
     val settingsRepository: SettingsRepository get() = dataModule.settingsRepository
+
+    /** The single tasks repository; backed by the one `TasksDataStore`. */
+    val tasksRepository: TasksRepository by lazy { TasksRepository(TasksDataStore.get(context)) }
 
     /** The single app catalog, backed by the launcher apps source. */
     val appCatalog: AppCatalog get() = dataModule.appCatalog

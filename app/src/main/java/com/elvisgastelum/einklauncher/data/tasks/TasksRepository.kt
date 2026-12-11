@@ -1,0 +1,210 @@
+package com.elvisgastelum.einklauncher.data.tasks
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
+import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import java.io.IOException
+import java.time.Clock
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * Every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
+ * Stored keys are stable: `format_version` (int), `tasks` (JSON, see TaskCodec), `next_id` (long),
+ * `auto_clear` (boolean), `auto_clear_days` (int). Malformed stored values decode to defaults.
+ * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
+ * they are read on every use, and the date-based flows re-check them at least once a minute.
+ */
+class TasksRepository(
+    private val dataStore: DataStore<Preferences>,
+    private val clock: Clock = Clock.systemUTC(),
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val locale: () -> Locale = { Locale.getDefault() },
+) {
+    // A read failure must not crash the screen: show defaults once, then keep retrying with
+    // backoff so long-lived collectors pick up the real values when the file is readable again.
+    private val preferences: Flow<Preferences> = dataStore.data.retryWhen { error, attempt ->
+        if (error !is IOException) return@retryWhen false
+        if (attempt == 0L) emit(emptyPreferences())
+        delay((READ_RETRY_BASE_MS shl attempt.coerceAtMost(5L).toInt()).coerceAtMost(READ_RETRY_MAX_MS))
+        true
+    }
+
+    /** Every task, open and done, in stored order. */
+    val tasks: Flow<List<Task>> = preferences.map(::readTasks).distinctUntilChanged()
+
+    /** Done tasks, newest done first. */
+    val doneTasks: Flow<List<Task>> = tasks.map(TaskRules::sortedDone).distinctUntilChanged()
+
+    val autoClear: Flow<AutoClear> = preferences.map(::readAutoClear).distinctUntilChanged()
+
+    /** Today's calendar; emits now and whenever the date or week changes (checked at each local midnight and at least once a minute) while collected. */
+    val calendars: Flow<TaskCalendar> = flow {
+        while (true) {
+            val zone = zone()
+            val calendar = TaskCalendar.of(clock, zone, locale())
+            emit(calendar)
+            val nextDay = calendar.today.plusDays(1).atStartOfDay(zone).toInstant()
+            delay(Duration.between(clock.instant(), nextDay).toMillis().coerceIn(1L, MAX_TICK_MS))
+        }
+    }.distinctUntilChanged { old, new -> old.today == new.today && old.endOfWeek == new.endOfWeek }
+
+    /**
+     * Open tasks for [filter] in list order (ALL gives the whole open list).
+     * Re-evaluated when the tasks change and at each local midnight.
+     */
+    fun openTasks(filter: TaskFilter): Flow<List<Task>> =
+        combine(tasks, calendars) { list, _ -> calendar().openTasks(list, filter) }.distinctUntilChanged()
+
+    /** Open task count per filter for the home indicator. Re-evaluated when the tasks change and at each local midnight. */
+    val counts: Flow<TaskCounts> =
+        combine(tasks, calendars) { list, _ -> calendar().counts(list) }.distinctUntilChanged()
+
+    /** Today and the week rule from the injected clock, zone and locale. */
+    fun calendar(): TaskCalendar = TaskCalendar.of(clock, zone(), locale())
+
+    /** Adds a Medium task at the end of the list; returns its id, or null for blank text (nothing stored). The Today tab passes today's date. */
+    suspend fun add(text: String, dueDate: LocalDate? = null): Long? {
+        if (TaskRules.normalizeText(text) == null) return null
+        var added = 0L
+        dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            // Ids are never reused, even after deleting the newest task.
+            val id = maxOf(prefs[Keys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
+            writeTasks(prefs, TaskRules.add(current, id, text, dueDate))
+            prefs[Keys.NEXT_ID] = id + 1
+            added = id
+        }
+        return added
+    }
+
+    suspend fun setText(id: Long, text: String) = update { TaskRules.setText(it, id, text) }
+
+    suspend fun delete(id: Long) = update { TaskRules.delete(it, id) }
+
+    /** Done stamps the injected clock's instant; not done restores the task to its old place. */
+    suspend fun setDone(id: Long, done: Boolean) {
+        val now = clock.instant()
+        update { TaskRules.setDone(it, id, done, now) }
+    }
+
+    suspend fun setPriority(id: Long, priority: TaskPriority) =
+        update { TaskRules.setPriority(it, id, priority) }
+
+    suspend fun setDueDate(id: Long, dueDate: LocalDate?) =
+        update { TaskRules.setDueDate(it, id, dueDate) }
+
+    /** Moves within the task's priority group among the tasks [filter] shows. */
+    suspend fun moveUp(id: Long, filter: TaskFilter = TaskFilter.ALL) {
+        val calendar = calendar()
+        update { TaskRules.move(it, id, -1) { task -> calendar.matches(task, filter) } }
+    }
+
+    /** Moves within the task's priority group among the tasks [filter] shows. */
+    suspend fun moveDown(id: Long, filter: TaskFilter = TaskFilter.ALL) {
+        val calendar = calendar()
+        update { TaskRules.move(it, id, +1) { task -> calendar.matches(task, filter) } }
+    }
+
+    /** Clear list: deletes every done task. */
+    suspend fun clearDone() = update(TaskRules::clearDone)
+
+    /** Turning it on the first time uses the 7-day preset; turning it off keeps the chosen delay. */
+    suspend fun setAutoClearEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_CLEAR] = enabled }
+    }
+
+    /** Picking a delay also turns auto clear on. */
+    suspend fun setAutoClearDelay(delay: AutoClearDelay) {
+        dataStore.edit {
+            it[Keys.AUTO_CLEAR_DAYS] = delay.days
+            it[Keys.AUTO_CLEAR] = true
+        }
+    }
+
+    /**
+     * Deletes done tasks older than the delay when auto clear is on; call it when the app starts and
+     * when Tasks opens. Returns how many were deleted. A failed write is skipped and returns 0;
+     * the next run (when Tasks opens) tries again.
+     */
+    suspend fun runAutoClear(): Int {
+        var removed = 0
+        val now = clock.instant()
+        try {
+            dataStore.edit { prefs ->
+                val setting = readAutoClear(prefs)
+                if (!setting.enabled) return@edit
+                val current = readTasks(prefs)
+                val next = TaskRules.autoClear(current, setting, now)
+                if (next != current) {
+                    writeTasks(prefs, next)
+                    removed = current.size - next.size
+                }
+            }
+        } catch (_: IOException) {
+            return 0
+        }
+        return removed
+    }
+
+    // Every mutation is one DataStore.edit, which is atomic and serialized across callers.
+    private suspend fun update(transform: (List<Task>) -> List<Task>) {
+        dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            val next = transform(current)
+            if (next != current) writeTasks(prefs, next)
+        }
+    }
+
+    private fun readTasks(prefs: Preferences): List<Task> =
+        TaskCodec.decode(prefs[Keys.TASKS], prefs[Keys.FORMAT_VERSION] ?: TaskCodec.FORMAT_VERSION)
+
+    private fun writeTasks(prefs: MutablePreferences, tasks: List<Task>) {
+        if (tasks.isEmpty()) prefs.remove(Keys.TASKS) else prefs[Keys.TASKS] = TaskCodec.encode(tasks)
+        prefs[Keys.FORMAT_VERSION] = TaskCodec.FORMAT_VERSION
+    }
+
+    private fun readAutoClear(prefs: Preferences) = AutoClear(
+        enabled = prefs[Keys.AUTO_CLEAR] ?: false,
+        delay = AutoClearDelay.fromDays(prefs[Keys.AUTO_CLEAR_DAYS]) ?: AutoClearDelay.DEFAULT,
+    )
+
+    private object Keys {
+        val FORMAT_VERSION = intPreferencesKey("format_version")
+        val TASKS = stringPreferencesKey("tasks")
+        val NEXT_ID = longPreferencesKey("next_id")
+        val AUTO_CLEAR = booleanPreferencesKey("auto_clear")
+        val AUTO_CLEAR_DAYS = intPreferencesKey("auto_clear_days")
+    }
+
+    companion object {
+        private const val READ_RETRY_BASE_MS = 500L
+        private const val READ_RETRY_MAX_MS = 15_000L
+
+        // Re-checks the date at least once a minute, so sleep and clock or zone changes are caught; distinctUntilChanged keeps it quiet between real changes.
+        private const val MAX_TICK_MS = 60_000L
+    }
+}

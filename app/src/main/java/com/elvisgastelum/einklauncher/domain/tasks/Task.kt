@@ -1,0 +1,35 @@
+package com.elvisgastelum.einklauncher.domain.tasks
+
+import java.time.Instant
+import java.time.LocalDate
+
+/** Sort order is declaration order: High first, then Medium, then Low. */
+enum class TaskPriority(val storageId: String) {
+    HIGH("high"),
+    MEDIUM("medium"),
+    LOW("low"),
+    ;
+
+    companion object {
+        /** New tasks are Medium. */
+        val DEFAULT = MEDIUM
+
+        /** Unknown or missing ids decode to [DEFAULT]. */
+        fun fromStorageId(id: String?): TaskPriority =
+            entries.firstOrNull { it.storageId == id } ?: DEFAULT
+    }
+}
+
+/** One entry of the Tasks list. */
+data class Task(
+    val id: Long,
+    val text: String,
+    val priority: TaskPriority = TaskPriority.DEFAULT,
+    val dueDate: LocalDate? = null,
+    /** Manual position; lower comes first within a priority group. Unique across all tasks. */
+    val order: Long,
+    /** When the task was marked done; null while it is open. */
+    val doneAt: Instant? = null,
+) {
+    val isDone: Boolean get() = doneAt != null
+}
