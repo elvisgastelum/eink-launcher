@@ -7,12 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
@@ -89,22 +84,3 @@ fun Modifier.noMotionClickable(
  */
 @Composable
 fun Modifier.imeFinalInsetPadding(): Modifier = this.windowInsetsPadding(WindowInsets.imeAnimationTarget)
-
-/**
- * Bottom and horizontal padding by the union of the IME's final inset and the navigation bars,
- * so edge-to-edge layouts clear the nav bar while the keyboard still only counts at its end state.
- */
-@Composable
-fun Modifier.imeFinalAndNavigationBarsPadding(): Modifier = this.windowInsetsPadding(
-    WindowInsets.imeAnimationTarget
-        .union(WindowInsets.navigationBars)
-        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-)
-
-/**
- * Pads all sides by the system bars and the bottom by the IME's final inset, whichever is larger,
- * for edge-to-edge screens; the keyboard counts only at its end state, never frame by frame.
- */
-@Composable
-fun Modifier.systemBarsAndImeFinalPadding(): Modifier =
-    this.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.imeAnimationTarget))

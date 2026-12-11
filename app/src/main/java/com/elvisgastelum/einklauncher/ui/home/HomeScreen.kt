@@ -25,7 +25,6 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.clock.HomeClock
 import com.elvisgastelum.einklauncher.ui.components.LauncherAppRow
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -42,7 +41,7 @@ private const val FOOTER_SLOT = "footer"
  * pinned to the bottom. The rows per page are measured so rows never overlap the header or footer and are never
  * cut off; the favorites split into pages of that size. Swiping up shows the next page and swiping down the
  * previous one (it no longer opens the app list); [onPageFlip] is called once per real page change. A long press
- * on any empty space, insets included, calls [onOpenSettings]; double tap and sideways swipes run the saved
+ * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run the saved
  * bindings. A tap on a row launches the app at once and a long press calls [onLongPress].
  * [favorites] are already resolved (see [resolveFavorites]); with none, a hint is shown instead of rows.
  */
@@ -81,7 +80,6 @@ fun HomeScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .systemBarsAndImeFinalPadding()
                 .padding(EInkTheme.spacing.M),
         ) {
             SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->

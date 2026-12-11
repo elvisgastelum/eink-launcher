@@ -29,6 +29,7 @@ import com.elvisgastelum.einklauncher.ui.launcheractions.NavigatingActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
 import com.elvisgastelum.einklauncher.ui.launcheractions.launcherGestureActions
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
+import com.elvisgastelum.einklauncher.ui.nomotion.safeAreaAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import com.elvisgastelum.einklauncher.ui.permissions.PermissionExplanationScreen
@@ -39,6 +40,10 @@ import kotlinx.coroutines.launch
 /**
  * Shows the current [Destination] and the action sheet on top of it. Screens swap in one frame
  * with plain `when` branches: no transitions. Back always stays inside the launcher.
+ *
+ * This is the app shell: it pads every screen once by the safe area (status bar, display cutout,
+ * navigation bars and bottom gesture strip, with equal sides) and the keyboard's final inset.
+ * Screens add no window-inset padding of their own; the action sheet still covers the whole screen.
  *
  * [settings] and [apps] are null until they first load; nothing but the background is drawn
  * before [settings] is known, so first run never flickers past. Hidden apps never reach home
@@ -87,48 +92,52 @@ fun LauncherNavHost(
     BackHandler { navigator.back() }
 
     Box(modifier.fillMaxSize().background(EInkTheme.colors.background)) {
-        CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
-            ProvideLauncherGestures(gestureActions) {
-                when {
-                    settings == null -> Unit
-                    !settings.firstRunDone -> Box(Modifier.fillMaxSize().launcherGestures()) {
-                        FirstRunScreen(
-                            repository = repository,
-                            apps = visibleApps,
-                            onDone = { scope.launch { repository.setFirstRunDone(true) } },
-                        )
-                    }
-                    else -> when (destination) {
-                        Destination.HOME -> HomeScreen(
-                            favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                            settings = settings,
-                            onLaunch = onLaunch,
-                            onLongPress = { navigator.openActions(it.key) },
-                            onOpenSettings = navigator::openSettings,
-                            onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
-                            onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                        )
-                        Destination.LIST -> AppListScreen(
-                            apps = visibleApps,
-                            settings = settings,
-                            onLaunch = onLaunch,
-                            onLongPress = { navigator.openActions(it.key) },
-                            onOpenSettings = navigator::openSettings,
-                            onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                            focusSearch = focusSearch,
-                            onSearchFocused = navigator::consumeFocusSearch,
-                            onClose = { navigator.back() },
-                        )
-                        Destination.SETTINGS -> SettingsNavigation(
-                            repository = repository,
-                            settings = settings,
-                            apps = apps.orEmpty(),
-                            onClose = { navigator.back() },
-                        )
-                        Destination.PERMISSION -> PermissionExplanationScreen(
-                            service = permissionService ?: OptInService.ACCESSIBILITY,
-                            onBack = { navigator.back() },
-                        )
+        // The one place that pads screens by window insets: every screen sits inside the safe area. The action sheet
+        // below stays outside it, so overlays still cover the whole screen.
+        Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding()) {
+            CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
+                ProvideLauncherGestures(gestureActions) {
+                    when {
+                        settings == null -> Unit
+                        !settings.firstRunDone -> Box(Modifier.fillMaxSize().launcherGestures()) {
+                            FirstRunScreen(
+                                repository = repository,
+                                apps = visibleApps,
+                                onDone = { scope.launch { repository.setFirstRunDone(true) } },
+                            )
+                        }
+                        else -> when (destination) {
+                            Destination.HOME -> HomeScreen(
+                                favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                                settings = settings,
+                                onLaunch = onLaunch,
+                                onLongPress = { navigator.openActions(it.key) },
+                                onOpenSettings = navigator::openSettings,
+                                onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                                onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                            )
+                            Destination.LIST -> AppListScreen(
+                                apps = visibleApps,
+                                settings = settings,
+                                onLaunch = onLaunch,
+                                onLongPress = { navigator.openActions(it.key) },
+                                onOpenSettings = navigator::openSettings,
+                                onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                                focusSearch = focusSearch,
+                                onSearchFocused = navigator::consumeFocusSearch,
+                                onClose = { navigator.back() },
+                            )
+                            Destination.SETTINGS -> SettingsNavigation(
+                                repository = repository,
+                                settings = settings,
+                                apps = apps.orEmpty(),
+                                onClose = { navigator.back() },
+                            )
+                            Destination.PERMISSION -> PermissionExplanationScreen(
+                                service = permissionService ?: OptInService.ACCESSIBILITY,
+                                onBack = { navigator.back() },
+                            )
+                        }
                     }
                 }
             }

@@ -21,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import com.elvisgastelum.einklauncher.R
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTitle
@@ -93,7 +92,6 @@ fun PermissionExplanationScreen(
             pageCount = sections.size,
             currentPage = page,
             onPageChange = { page = it },
-            modifier = Modifier.systemBarsAndImeFinalPadding(),
         ) { current ->
             val section = sections[current]
             Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {

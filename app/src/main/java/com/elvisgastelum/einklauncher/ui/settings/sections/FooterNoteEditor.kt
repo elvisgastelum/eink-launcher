@@ -28,7 +28,6 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
@@ -56,7 +55,7 @@ internal fun FooterNoteEditor(
         }
         Unit
     }
-    Column(modifier.fillMaxSize().systemBarsAndImeFinalPadding().padding(EInkTheme.spacing.M)) {
+    Column(modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
         SettingsTopBar("Footer note", "Back", onBack)
         Text(
             text = "One line at the bottom of home. Leave empty to hide it.",

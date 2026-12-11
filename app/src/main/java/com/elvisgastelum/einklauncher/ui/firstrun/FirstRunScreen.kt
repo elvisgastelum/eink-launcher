@@ -42,7 +42,6 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
-import com.elvisgastelum.einklauncher.ui.nomotion.systemBarsAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.flow.first
@@ -133,7 +132,6 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsAndImeFinalPadding()
             .padding(EInkTheme.spacing.M),
     ) {
         Title("Set as default home")
@@ -200,7 +198,6 @@ private fun FavoritesStep(
         pageCount = pageCount,
         currentPage = current,
         onPageChange = { page = it },
-        modifier = Modifier.systemBarsAndImeFinalPadding(),
     ) { pageIndex ->
         val visible = if (fitsRow) pages.getOrElse(pageIndex) { emptyList() } else emptyList()
         Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
