@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -386,7 +387,10 @@ class SharedStorageWriteTest {
 
     @Test
     fun staleUploadLeftoversAreSweptButLookalikesAreKept() {
-        val stale = File(root, "Books/.lan-upload-0123456789abcdef.part").apply { writeText("half") }
+        val stale = File(root, "Books/.lan-upload-0123456789abcdef.part").apply {
+            writeText("half")
+            setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
+        }
         val lookalike = File(root, "Books/.lan-upload-notes.txt").apply { writeText("mine") }
         assertEquals(WriteResult.Done, storage.saveUpload(folder("Books"), "Emma.epub", ByteArrayInputStream(byteArrayOf(1))))
         assertFalse(stale.exists())
@@ -471,6 +475,85 @@ class SharedStorageWriteTest {
         assertThrows(IOException::class.java) { storage.writeZip(folder("Books/Calibre"), out) }
 
         assertEquals(0, writesAfterFailure)
+    }
+
+
+    @Test
+    fun aFreshTempFileOfAnotherUploadIsNeverSwept() {
+        // Another upload into Books that has just made its temp file.
+        val arriving = File(root, "Books/.lan-upload-0123456789abcdef.part").apply { writeText("arriving") }
+        assertEquals(WriteResult.Done, storage.saveUpload(folder("Books"), "Notes.txt", ByteArrayInputStream(byteArrayOf(1))))
+        assertEquals("arriving", arriving.readText())
+    }
+
+    @Test
+    fun twoUploadsIntoTheSameFolderAtOnceBothLand() {
+        val firstArriving = java.util.concurrent.CountDownLatch(1)
+        val secondSaved = java.util.concurrent.CountDownLatch(1)
+        val slow = object : InputStream() {
+            private var sent = false
+
+            override fun read(): Int = throw UnsupportedOperationException()
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (sent) return -1
+                firstArriving.countDown()
+                secondSaved.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                sent = true
+                b[off] = 'a'.code.toByte()
+                return 1
+            }
+        }
+        var first: WriteResult? = null
+        val thread = Thread { first = storage.saveUpload(folder("Books"), "a.txt", slow) }.apply { start() }
+        assertTrue(firstArriving.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+        val second = storage.saveUpload(folder("Books"), "b.txt", ByteArrayInputStream("b".toByteArray()))
+        secondSaved.countDown()
+        thread.join(5_000)
+
+        assertEquals(WriteResult.Done, second)
+        assertEquals(WriteResult.Done, first)
+        assertEquals("a", File(root, "Books/a.txt").readText())
+        assertEquals("b", File(root, "Books/b.txt").readText())
+        assertEquals(0, names("Books").count { it.startsWith(".lan-upload-") })
+    }
+
+
+    @Test
+    fun deleteCountsAFolderAndroidKeeps() {
+        val books = File(root, "Books")
+        assertTrue(books.setWritable(false))
+        try {
+            assumeFalse("Needs a user that folder permissions apply to", Files.isWritable(books.toPath()))
+            assertEquals(
+                DeleteOutcome(filesDeleted = 2, filesLeft = 0, isGone = false, foldersLeft = 1),
+                storage.delete(item("Books/Calibre")),
+            )
+            // Everything inside went; only the folder itself is kept.
+            assertEquals(emptySet<String>(), names("Books/Calibre"))
+            assertTrue(File(root, "Books/Calibre").isDirectory)
+        } finally {
+            books.setWritable(true)
+        }
+    }
+
+    @Test
+    fun countingABigFolderReportsProgress() {
+        val big = File(root, "Books/Big").apply { mkdirs() }
+        repeat(600) { File(big, "f$it.txt").writeText("x") }
+        var steps = 0
+        assertEquals(600, storage.countFiles(item("Books/Big")) { steps++ })
+        assertEquals(2, steps)
+    }
+
+    @Test
+    fun anUploadReportsProgressAroundWritingThroughToStorage() {
+        var steps = 0
+        val result = storage.saveUpload(folder("Books"), "Notes.txt", ByteArrayInputStream("n".toByteArray())) { steps++ }
+        assertEquals(WriteResult.Done, result)
+        assertEquals(2, steps)
+        assertEquals("n", File(root, "Books/Notes.txt").readText())
     }
 
 }

@@ -9,6 +9,7 @@ import com.elvisgastelum.einklauncher.lan.http.UrlCoding
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,6 +86,7 @@ class LanRouterWriteTest {
         vararg files: Pair<String, ByteArray>,
         origin: String? = ORIGIN,
         skipped: List<String> = emptyList(),
+        keepAlive: () -> Unit = {},
     ): HttpResponse {
         val boundary = "----formdata7Hq"
         val body = ByteArrayOutputStream()
@@ -102,7 +105,7 @@ class LanRouterWriteTest {
             origin?.let { "Origin" to it },
             "Cookie" to session,
         )
-        return router.handle(rawBytesRequest("POST", target, headers, body.toByteArray()))
+        return router.handle(rawBytesRequest("POST", target, headers, body.toByteArray()), keepAlive)
     }
 
     /** Like [rawRequest], for a binary body. */
@@ -593,4 +596,40 @@ class LanRouterWriteTest {
         const val ORIGIN = "http://$HOST"
         const val FORM = "application/x-www-form-urlencoded"
     }
+
+    @Test
+    fun deleteSaysSoWhenAndroidKeepsAFolder() {
+        File(root, "Books/Empty").mkdirs()
+        val books = File(root, "Books")
+        assertTrue(books.setWritable(false))
+        try {
+            // Like Android/ on a phone: the folder's own entry can't be removed, whatever is inside it.
+            assumeFalse("Needs a user that folder permissions apply to", Files.isWritable(books.toPath()))
+            val emptied = follow(post("/delete?path=Books", "item" to "Calibre", "files" to "2")).bodyText()
+            assertTrue(emptied, emptied.contains("Deleted 2 files in Calibre, but Android didn&#39;t allow deleting the folder."))
+            val both = follow(post("/delete?path=Books", "item" to "Calibre", "item" to "Empty", "files" to "0")).bodyText()
+            assertTrue(both, both.contains("Android didn&#39;t allow deleting Calibre and Empty."))
+            assertEquals(setOf("Calibre", "Dune.epub", "Empty"), names("Books"))
+        } finally {
+            books.setWritable(true)
+        }
+    }
+
+    @Test
+    fun countingABigFolderForTheDeleteDialogKeepsTheConnectionAlive() {
+        val big = File(root, "Books/Big").apply { mkdirs() }
+        repeat(600) { File(big, "f$it.txt").writeText("x") }
+        var steps = 0
+        val response = router.handle(rawRequest("GET", "/delete?path=Books&item=Big", HOST, listOf("Cookie" to session))) { steps++ }
+        assertEquals(200, response.status)
+        assertTrue("keepAlive ran $steps times", steps >= 2)
+    }
+
+    @Test
+    fun anUploadKeepsTheConnectionAliveWhileTheFileIsSyncedToStorage() {
+        var steps = 0
+        assertRedirectsTo("/?path=Books", upload("/upload?path=Books", "Notes.txt" to "n".toByteArray()) { steps++ })
+        assertTrue("keepAlive ran $steps times", steps >= 1)
+    }
+
 }

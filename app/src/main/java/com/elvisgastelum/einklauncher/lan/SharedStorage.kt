@@ -1,17 +1,20 @@
 package com.elvisgastelum.einklauncher.lan
 
 import java.io.File
-import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -87,9 +90,10 @@ sealed interface WriteResult {
 
 /**
  * What a delete did. [filesLeft] counts files (and folders that could not be read) Android refused to
- * delete; [isGone] is true when the item no longer exists.
+ * delete; [foldersLeft] counts folders still there after their delete, such as a protected one;
+ * [isGone] is true when the item no longer exists.
  */
-data class DeleteOutcome(val filesDeleted: Int, val filesLeft: Int, val isGone: Boolean)
+data class DeleteOutcome(val filesDeleted: Int, val filesLeft: Int, val isGone: Boolean, val foldersLeft: Int = 0)
 
 /**
  * The phone's shared storage as the LAN page sees it. Every path is checked twice: by its text (no `..`,
@@ -231,14 +235,20 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
 
     /**
      * Deletes [item]; a folder with everything in it. Links are deleted as links and never followed. A file
-     * Android refuses is skipped and counted, and the rest is still deleted. [onProgress] runs after each
-     * step, so a long delete is not taken for a stalled connection.
+     * Android refuses is skipped and counted, and the rest is still deleted; so is a folder that is still
+     * there after its delete. [onProgress] runs after each step, so a long delete is not taken for a
+     * stalled connection.
+     *
+     * Files.delete removes a link itself, never what it points to. The walk checks a folder is a folder
+     * before it lists it by path, so another app that swaps it for a link in between could get the link's
+     * target listed; Android's shared storage does not let apps make links, so this is left as is.
      */
     fun delete(item: StorageItem, onProgress: () -> Unit = {}): DeleteOutcome {
         val start = item.file.toPath()
         if (!exists(item.file)) return DeleteOutcome(0, 0, isGone = true)
         var deleted = 0
         var left = 0
+        var foldersLeft = 0
         Files.walkFileTree(
             start,
             object : SimpleFileVisitor<Path>() {
@@ -261,26 +271,44 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
                 override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
                     try {
                         Files.delete(dir)
+                    } catch (e: NoSuchFileException) {
+                        // Already gone, as wanted.
                     } catch (e: IOException) {
-                        // Something inside was refused; it is already counted.
+                        // Refused: something inside was kept, or Android protects the folder itself.
+                        if (exists(dir.toFile())) foldersLeft++
                     }
                     onProgress()
                     return FileVisitResult.CONTINUE
                 }
             },
         )
-        return DeleteOutcome(deleted, left, isGone = !exists(item.file))
+        return DeleteOutcome(deleted, left, isGone = !exists(item.file), foldersLeft = foldersLeft)
     }
 
-    /** The files in [item] (1 for a file), counting at most [limit]; links count as files. */
-    fun countFiles(item: StorageItem, limit: Int = MAX_COUNTED_FILES): Int {
+    /**
+     * The files in [item] (1 for a file), counting at most [limit]; links count as files. [onProgress] runs
+     * every [PROGRESS_EVERY_ENTRIES] entries walked, so counting a big folder is not taken for a stalled
+     * connection.
+     */
+    fun countFiles(item: StorageItem, limit: Int = MAX_COUNTED_FILES, onProgress: () -> Unit = {}): Int {
         if (!item.isFolder) return 1
         var count = 0
+        var walked = 0
+        fun step() {
+            walked++
+            if (walked % PROGRESS_EVERY_ENTRIES == 0) onProgress()
+        }
         try {
             Files.walkFileTree(
                 item.file.toPath(),
                 object : SimpleFileVisitor<Path>() {
+                    override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        step()
+                        return FileVisitResult.CONTINUE
+                    }
+
                     override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        step()
                         count++
                         return if (count >= limit) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
                     }
@@ -298,16 +326,17 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
      * Saves an uploaded file [name] into [folder] from [content]. It is written to a hidden temporary file
      * in the same folder and renamed into place only once complete, so a dropped connection never leaves a
      * partial file under the real name. A name that is taken, before or during the upload, is refused and
-     * nothing is replaced.
+     * nothing is replaced. [onProgress] runs around writing the file through to storage, which can take a
+     * while for a big file, so it is not taken for a stalled connection.
      *
      * @throws IOException when reading [content] fails (the browser went away); nothing is left behind.
      */
-    fun saveUpload(folder: File, name: String, content: InputStream): WriteResult {
+    fun saveUpload(folder: File, name: String, content: InputStream, onProgress: () -> Unit = {}): WriteResult {
         nameProblem(name)?.let { return WriteResult.BadName(it) }
         if (!folder.isDirectory) return WriteResult.Missing
         if (exists(File(folder, name))) return WriteResult.AlreadyExists
         sweepStaleUploads(folder)
-        val temp = try {
+        val (temp, channel) = try {
             newUploadTemp(folder)
         } catch (e: IOException) {
             return failure(folder)
@@ -315,7 +344,13 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         activeUploads += temp
         var committed = false
         try {
-            copyToTemp(content, temp, folder)?.let { return it }
+            copyToTemp(content, channel, folder, onProgress)?.let { return it }
+            // Closed before the rename, so storage sees a finished file under its real name.
+            try {
+                channel.close()
+            } catch (e: IOException) {
+                return failure(folder)
+            }
             synchronized(writeLock) {
                 if (exists(File(folder, name))) return WriteResult.AlreadyExists
                 val result = moveEntry(temp, File(folder, name))
@@ -323,6 +358,7 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
                 return result
             }
         } finally {
+            closeQuietly(channel)
             activeUploads -= temp
             if (!committed) temp.delete()
         }
@@ -362,7 +398,10 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
                             if (!attrs.isRegularFile || !isValidRelativePath(file.fileName.toString())) return FileVisitResult.CONTINUE
                             if (isUploadTemp(file.fileName.toString())) return FileVisitResult.CONTINUE
                             val input = try {
-                                Files.newInputStream(file)
+                                // Opened without following a link, in case the file was swapped for one since
+                                // the walk saw it. A swap of a folder above it is not caught; Android's shared
+                                // storage does not let apps make links.
+                                Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)
                             } catch (e: IOException) {
                                 return FileVisitResult.CONTINUE
                             }
@@ -402,46 +441,59 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         if (exists(source)) failure(target.parentFile ?: source) else WriteResult.Missing
     }
 
-    /** Copies [content] into [temp]; null when done, or why writing to the phone failed. */
-    private fun copyToTemp(content: InputStream, temp: File, folder: File): WriteResult? {
+    /** Copies [content] into [out]; null when done, or why writing to the phone failed. */
+    private fun copyToTemp(content: InputStream, out: FileChannel, folder: File, onProgress: () -> Unit): WriteResult? {
         val buffer = ByteArray(COPY_BUFFER_BYTES)
-        FileOutputStream(temp).use { out ->
-            while (true) {
-                // A read failure is the browser's and propagates; a write failure is the phone's.
-                val n = content.read(buffer)
-                if (n < 0) break
-                try {
-                    out.write(buffer, 0, n)
-                } catch (e: IOException) {
-                    return failure(folder)
-                }
-            }
+        val chunk = ByteBuffer.wrap(buffer)
+        while (true) {
+            // A read failure is the browser's and propagates; a write failure is the phone's.
+            val n = content.read(buffer)
+            if (n < 0) break
             try {
-                out.fd.sync()
+                chunk.clear()
+                chunk.limit(n)
+                while (chunk.hasRemaining()) out.write(chunk)
             } catch (e: IOException) {
                 return failure(folder)
             }
         }
+        try {
+            onProgress()
+            out.force(true)
+            onProgress()
+        } catch (e: IOException) {
+            return failure(folder)
+        }
         return null
     }
 
-    private fun newUploadTemp(folder: File): File {
+    /**
+     * A new hidden temporary file in [folder], made and opened in one step (CREATE_NEW), so nothing can put
+     * another file or a link in its place between making it and writing to it.
+     */
+    private fun newUploadTemp(folder: File): Pair<File, FileChannel> {
         while (true) {
             val suffix = ByteArray(UPLOAD_ID_BYTES).also(random::nextBytes).joinToString("") { hex(it) }
             val temp = File(folder, "$UPLOAD_PREFIX$suffix$UPLOAD_SUFFIX")
             try {
-                Files.createFile(temp.toPath())
-                return temp
+                return temp to FileChannel.open(temp.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
             } catch (e: FileAlreadyExistsException) {
                 // Another upload drew the same name; draw again.
             }
         }
     }
 
-    /** Deletes leftovers of uploads cut off by a crash: only names this class makes, none still arriving. */
+    /**
+     * Deletes leftovers of uploads cut off by a crash: only names this class makes, untouched for over
+     * [STALE_UPLOAD_MILLIS]. A file still arriving is written to all the time, so it never looks stale,
+     * even in the moment between another upload making it and listing it as its own.
+     */
     private fun sweepStaleUploads(folder: File) {
+        val staleBefore = System.currentTimeMillis() - STALE_UPLOAD_MILLIS
         folder.listFiles()?.forEach { child ->
-            if (UPLOAD_TEMP.matches(child.name) && child !in activeUploads && child.isFile) child.delete()
+            if (UPLOAD_TEMP.matches(child.name) && child !in activeUploads && child.isFile && child.lastModified() < staleBefore) {
+                child.delete()
+            }
         }
     }
 
@@ -480,6 +532,8 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         private const val UPLOAD_ID_BYTES = 8
         private val UPLOAD_TEMP = Regex("""\.lan-upload-[0-9a-f]{16}\.part""")
         private const val COPY_BUFFER_BYTES = 64 * 1024
+        private const val PROGRESS_EVERY_ENTRIES = 256
+        private const val STALE_UPLOAD_MILLIS = 60 * 60 * 1000L
         private const val ZIP_BUFFER_BYTES = 64 * 1024
         private const val LOW_SPACE_BYTES = 1024L * 1024
 
@@ -508,5 +562,13 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         private fun isUploadTemp(name: String): Boolean = name.startsWith(UPLOAD_PREFIX) && name.endsWith(UPLOAD_SUFFIX)
 
         private fun exists(file: File): Boolean = Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+    }
+}
+
+private fun closeQuietly(closeable: java.io.Closeable) {
+    try {
+        closeable.close()
+    } catch (e: IOException) {
+        // Nothing more to do.
     }
 }

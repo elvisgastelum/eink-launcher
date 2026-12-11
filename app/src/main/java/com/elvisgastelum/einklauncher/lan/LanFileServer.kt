@@ -55,8 +55,9 @@ enum class LanFailure {
     ServerError,
 
     /**
-     * Sharing stopped after 15 wrong PINs, the third time the PIN would have been renewed, so one browser
-     * cannot keep the owner out by renewing the PIN every few seconds. Starting again makes a new PIN.
+     * Sharing stopped at the 15th wrong PIN since it started ([LanAuth.MAX_WRONG_PINS_PER_SESSION]), counted
+     * whatever right PINs came in between, so one browser cannot keep the owner out by renewing the PIN every
+     * few seconds. Starting again makes a new PIN.
      */
     TooManyWrongPins,
 }
