@@ -18,12 +18,15 @@ sealed interface SettingRow {
 
 /**
  * What a section's rows can use: the [repository] to write, the current [settings] (for labels), a
- * [scope] for writes, and [openSubPage] to open one of this section's own sub-pages by its key.
+ * [scope] for writes, the installed [apps] (to name an app in a label; empty by default), and [openSubPage]
+ * to open one of this section's own sub-pages by its key. [apps] sits before [openSubPage] so a trailing
+ * lambda still binds to it.
  */
 class SettingsSectionScope(
     val repository: SettingsRepository,
     val settings: LauncherSettings,
     val scope: CoroutineScope,
+    val apps: List<AppEntry> = emptyList(),
     val openSubPage: (page: String) -> Unit,
 )
 

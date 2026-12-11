@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.components.AppRow
 import com.elvisgastelum.einklauncher.ui.settings.favorites.settingsRowHeightPx
@@ -29,7 +30,7 @@ const val SETTINGS_SCREEN_TAG = "settings_screen"
  * tapping a row cycles the latest stored value to the next one, applies it immediately and persists it.
  * [page] and [onPageChange] hold the current page, owned by the caller so it survives sub-screens. [onClose] goes back
  * to the list. The rows come from [sections], in order; a row opening a sub-page calls [onOpenSubPage] with its
- * section id and page key. Paged by swipe and page dots, no scrolling and no
+ * section id and page key. [apps] (empty by default) lets a row name an app in its label. Paged by swipe and page dots, no scrolling and no
  * animations.
  */
 @Composable
@@ -42,6 +43,7 @@ fun SettingsScreen(
     sections: List<SettingsSection>,
     onOpenSubPage: (sectionId: String, page: String) -> Unit,
     modifier: Modifier = Modifier,
+    apps: List<AppEntry> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
     var areaHeightPx by remember { mutableIntStateOf(0) }
@@ -55,6 +57,7 @@ fun SettingsScreen(
             repository = repository,
             settings = settings,
             scope = scope,
+            apps = apps,
             openSubPage = { onOpenSubPage(section.id, it) },
         )
         section.rows(sectionScope)
