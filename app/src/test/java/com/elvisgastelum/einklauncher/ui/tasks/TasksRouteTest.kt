@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -24,12 +27,16 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -91,6 +98,8 @@ class TasksRouteTest {
     private lateinit var repository: TasksRepository
     private var closes = 0
     private var visible by mutableStateOf(true)
+    private var contentColour = Color.Unspecified
+    private var greyColour = Color.Unspecified
 
     @Before
     fun setUp() {
@@ -106,6 +115,8 @@ class TasksRouteTest {
     private fun show() {
         compose.setContent {
             EInkTheme {
+                contentColour = EInkTheme.colors.content
+                greyColour = EInkTheme.colors.divider
                 PopUpHost {
                     if (visible) {
                         TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
@@ -344,6 +355,62 @@ class TasksRouteTest {
     private fun field() = compose.onNodeWithTag(TASK_FIELD_TAG)
 
     private fun openTexts() = TaskRules.sortedOpen(stored()).map { it.text }
+
+    private fun colourInPopUp(label: String): Color {
+        val node = compose.onNode(inPopUp(label), useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single().layoutInput.style.color
+    }
+
+    @Test
+    fun theMenuIsASheetAtTheBottomWithTheTaskAsTitleAndCancelLast() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        longPress("Buy coffee filters")
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        // The sheet dims the whole screen, as the app menu does.
+        assertEquals(root, compose.onNode(hasTestTag(POP_UP_TAG)).getUnclippedBoundsInRoot())
+        val tops = listOf("Buy coffee filters", "Edit", "Move", "Set date", "Priority", "Delete", "Cancel")
+            .map { compose.onNode(inPopUp(it), useUnmergedTree = true).getUnclippedBoundsInRoot().top }
+        assertEquals("title, items, then Cancel from top to bottom", tops.sorted(), tops)
+        val cancel = compose.onNode(inPopUp("Cancel") and hasClickAction()).getUnclippedBoundsInRoot()
+        val delete = compose.onNode(inPopUp("Delete") and hasClickAction()).getUnclippedBoundsInRoot()
+        // Anchored at the bottom edge (only the panel's padding below Cancel), not centred.
+        assertTrue(root.bottom - cancel.bottom <= 16.dp)
+        // Cancel sits at the bottom right, the items on the left.
+        assertTrue(cancel.right > delete.right)
+    }
+
+    @Test
+    fun lowIsDrawnGreyInThePriorityChoice() {
+        seed("Alpha")
+        show()
+        waitForText("Alpha")
+        menu("Alpha", "Priority")
+        compose.onNode(inPopUp("PRIORITY")).assertExists()
+        assertEquals(greyColour, colourInPopUp("Low"))
+        assertEquals(contentColour, colourInPopUp("Medium"))
+        assertEquals(contentColour, colourInPopUp("! High"))
+    }
+
+    @Test
+    fun editPutsTheCursorAtTheEndOfTheText() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        menu("Buy coffee filters", "Edit")
+        field().assert(hasText("Buy coffee filters"))
+        compose.waitForIdle()
+        assertEquals(
+            TextRange("Buy coffee filters".length),
+            field().fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        field().performTextInput(" today")
+        action("Save").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().text == "Buy coffee filters today" }
+    }
 
     @Test
     fun longPressOpensTheMenuNamedAfterTheTask() {
