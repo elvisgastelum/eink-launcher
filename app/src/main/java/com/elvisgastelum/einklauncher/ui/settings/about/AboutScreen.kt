@@ -72,15 +72,24 @@ internal data class Licence(val label: String, val title: String, val file: Stri
 
 /** The privacy statement shown by the Privacy row, paged like a licence. */
 internal const val PRIVACY_TEXT =
-    "No network access: the app has no internet permission and sends nothing anywhere. " +
-        "No analytics or crash reporting.\n\n" +
+    "The launcher keeps your settings, favorites, hidden apps, custom app names, footer note and tasks on this " +
+        "phone only. It never connects to the internet, and it has no analytics or crash reporting.\n\n" +
+        "LAN sharing serves your storage to computers on the same Wi-Fi only while its screen is open, behind a " +
+        "PIN that changes every time. Nothing listens on the network until you tap Start sharing, and sharing " +
+        "never uses mobile data. It stops when you tap Stop sharing, leave the screen or lose Wi-Fi. While " +
+        "sharing, the phone also answers for its name, such as hibreak.local, on that Wi-Fi. The connection is " +
+        "not encrypted (plain HTTP), so share only on a Wi-Fi you trust.\n\n" +
+        "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
+        "anywhere in the phone's shared storage, and nowhere else. Android's internet permission is there only " +
+        "so the phone can accept these connections.\n\n" +
+        "LAN sharing needs All files access, which is off until you turn it on in Android's settings. The " +
+        "launcher reads your files only to serve them while sharing.\n\n" +
         "Notification access is optional and off until you turn it on. It is used only to know which apps " +
-        "have notifications and how many. The app never reads a notification's title, text or contents, " +
-        "and keeps the count only in memory.\n\n" +
+        "have notifications and how many. The launcher never reads a notification's title, text or contents, " +
+        "and keeps the count only in memory. Nothing it reads leaves the phone.\n\n" +
         "The accessibility service is optional and off until you turn it on. It is used only for Recent " +
         "apps, Lock screen and the notifications panel, when you ask for them. It reads no screen content " +
-        "and receives no accessibility events.\n\n" +
-        "Settings, favorites, hidden apps, renamed apps and the footer note are stored only on this phone."
+        "and receives no accessibility events."
 
 internal val PRIVACY = Licence("Privacy", "Privacy", "privacy", PRIVACY_TEXT)
 
@@ -96,7 +105,8 @@ private val ABOUT_ENTRIES = listOf(PRIVACY) + LICENCES
 
 /**
  * About (screens 16 and 17): a top bar "About" with Back, the "E-Ink Launcher · Version x" line, the
- * no-network and no-analytics statement, then the sections Read (Privacy) and Licences (the bundled texts
+ * privacy line (no internet access, LAN sharing on Wi-Fi only while its screen is open, no analytics), then the
+ * sections Read (Privacy) and Licences (the bundled texts
  * read from assets/licenses). Opens from the settings screen; [onBack] returns to it. Opening Privacy or a
  * licence shows its text paged by measured lines under a top bar with the document title and Back; Back
  * (system or on screen) goes text -> about -> settings.
@@ -199,7 +209,8 @@ private fun AboutMain(
             modifier = Modifier.padding(top = EInkTheme.spacing.S),
         )
         Text(
-            text = "No network access. No analytics or crash reporting.",
+            text = "No internet access. LAN sharing uses your Wi-Fi only while its screen is open. " +
+                "No analytics or crash reporting.",
             style = typography.body,
             color = colors.divider,
             modifier = Modifier.padding(vertical = EInkTheme.spacing.S),

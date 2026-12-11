@@ -212,8 +212,12 @@ class AboutScreenTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
         compose.onNode(hasText("E-Ink Launcher \u00B7 Version $version")).assertIsDisplayed()
-        compose.onNode(hasText("No network access", substring = true)).assertIsDisplayed()
-        compose.onNode(hasText("No analytics or crash reporting", substring = true)).assertIsDisplayed()
+        compose.onNode(
+            hasText(
+                "No internet access. LAN sharing uses your Wi-Fi only while its screen is open. " +
+                    "No analytics or crash reporting.",
+            ),
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -363,8 +367,15 @@ class AboutScreenTest {
         val text = collected.toString()
         assertEquals("privacy text at $size", PRIVACY_TEXT, text)
         listOf(
-            "No network access",
-            "No analytics",
+            "on this phone only",
+            "tasks",
+            "never connects to the internet",
+            "no analytics or crash reporting",
+            "only while its screen is open, behind a PIN that changes every time",
+            "never uses mobile data",
+            "The connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust.",
+            "anywhere in the phone's shared storage, and nowhere else",
+            "All files access, which is off until you turn it on",
             "only to know which apps have notifications and how many",
             "only for Recent apps, Lock screen and the notifications panel",
             "reads no screen content",
@@ -386,7 +397,7 @@ class AboutScreenTest {
         assertNoOldPagingControls()
         click("Back")
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(exists("No network access"))
+        assertTrue(exists("No internet access"))
         assertTrue(existsClickable("Privacy"))
     }
 
@@ -433,7 +444,7 @@ class AboutScreenTest {
         pressBack()
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
         assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
-        assertTrue(compose.onAllNodes(hasText("No network access", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasText("No internet access", substring = true)).fetchSemanticsNodes().isNotEmpty())
         pressBack()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
     }

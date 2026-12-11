@@ -12,11 +12,13 @@ v1 is owner-first: built for the owner's own device and daily use first.
 
 v1 includes:
 
-- a home screen with a large clock, a status line (date, battery percent and notification count), paged favorites (up to 24) with notification badges, a configurable top-right button and an optional footer note
+- a home screen with a large clock, a status line (date, battery percent, notification count and an optional count of open tasks), paged favorites (up to 24) with notification badges, a LAN sharing icon at the top right, a configurable home button at the bottom right (a 3 × 3 dot grid that opens the app list by default) and an optional footer note
 - an all-apps list with search and an A-Z letter index
-- configurable actions on double tap and on left-to-right and right-to-left swipes; long-press on home opens settings
+- Tasks, opened by a left-to-right swipe by default: add, complete, edit, move, date, prioritise and delete tasks, filter them by All, Today and This week, and restore or clear completed tasks by hand or automatically
+- LAN sharing: while its screen is open, a computer on the same Wi-Fi opens the address shown on the phone (for example `http://hibreak.local`, with `:8080` added when port 80 cannot be opened), enters the PIN and can browse, download, upload, rename, move and delete files in the phone's shared storage
+- configurable actions on double tap, on the left-to-right and right-to-left swipes and on the home button; long-press on home opens settings
 - paging by swipe and by page dots on the right edge instead of scrolling
-- light and dark themes, four text sizes, three bundled typefaces and an optional e-ink refresh flash
+- settings with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash
 
 ## Out of scope for v1
 
@@ -29,10 +31,12 @@ v1 includes:
 
 ## Privacy
 
-- No network access: the app has no internet permission and sends nothing anywhere. No analytics or crash reporting.
-- Notification access is optional and off until you turn it on. It is used only to know which apps have notifications and how many. The app never reads a notification's title, text or contents, and keeps the count only in memory.
+- The launcher keeps your settings, favorites, hidden apps, custom app names, footer note and tasks on this phone only. It never connects to the internet, and it has no analytics or crash reporting.
+- LAN sharing serves your storage to computers on the same Wi-Fi only while its screen is open, behind a PIN that changes every time. Nothing listens on the network until you tap Start sharing, and sharing never uses mobile data. It stops when you tap Stop sharing, leave the screen or lose Wi-Fi. While sharing, the phone also answers for its name, such as hibreak.local, on that Wi-Fi. The connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust.
+- With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files anywhere in the phone's shared storage, and nowhere else. Android's internet permission is there only so the phone can accept these connections.
+- LAN sharing needs All files access, which is off until you turn it on in Android's settings. The launcher reads your files only to serve them while sharing.
+- Notification access is optional and off until you turn it on. It is used only to know which apps have notifications and how many. The launcher never reads a notification's title, text or contents, and keeps the count only in memory. Nothing it reads leaves the phone.
 - The accessibility service is optional and off until you turn it on. It is used only for Recent apps, Lock screen and the notifications panel, when you ask for them. It reads no screen content and receives no accessibility events.
-- Settings, favorites, hidden apps, renamed apps and the footer note are stored only on this phone.
 
 The same statement is in the app under Settings > About & licences > Privacy.
 
