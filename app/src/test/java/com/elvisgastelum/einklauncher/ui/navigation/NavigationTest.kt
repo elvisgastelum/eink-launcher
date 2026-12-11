@@ -54,6 +54,7 @@ import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.lan.FakeLanSharing
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
+import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
@@ -501,6 +502,49 @@ class NavigationTest {
         assertEquals(1, flashes)
         swipeLeftOn(SETTINGS_SCREEN_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun rightToLeftOnTasksOpenedFromSettingsGoesHome() {
+        show()
+        navigator.openSettings()
+        settle()
+        swipeRightOn(SETTINGS_SCREEN_TAG)
+        waitForTasksLoaded()
+        assertEquals(Destination.TASKS, navigator.destination.value)
+
+        swipeLeftOn("pagedScreen")
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(Destination.HOME, navigator.destination.value)
+        // Home is the only screen left: Back has nothing to return to.
+        assertFalse(compose.runOnIdle { navigator.back() })
+    }
+
+    @Test
+    fun leftToRightOnTheListOpenedFromSettingsGoesHome() {
+        show()
+        navigator.openSettings()
+        settle()
+        swipeLeftOn(SETTINGS_SCREEN_TAG)
+        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+
+        swipeRightOn(APP_LIST_PAGE_TAG)
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(Destination.HOME, navigator.destination.value)
+        assertFalse(compose.runOnIdle { navigator.back() })
+    }
+
+    @Test
+    fun closeOnTasksOpenedFromSettingsReturnsToSettings() {
+        show()
+        navigator.openSettings()
+        settle()
+        swipeRightOn(SETTINGS_SCREEN_TAG)
+        waitForTasksLoaded()
+
+        compose.onNodeWithText("Close").performClick()
+        settle()
+        assertEquals(Destination.SETTINGS, navigator.destination.value)
     }
 
     @Test

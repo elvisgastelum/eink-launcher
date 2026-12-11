@@ -191,7 +191,8 @@ fun LauncherNavHost(
                                     onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
                                     focusSearch = focusSearch,
                                     onSearchFocused = navigator::consumeFocusSearch,
-                                    onClose = { navigator.back() },
+                                    // The list's only close is its left-to-right swipe, which returns home from anywhere.
+                                    onClose = navigator::goHome,
                                 )
                                 Destination.SETTINGS -> SettingsNavigation(
                                     repository = repository,
@@ -210,7 +211,11 @@ fun LauncherNavHost(
                                         shown = settings.tasksOnHome != TasksOnHome.OFF,
                                         into = homeTaskCounts,
                                     )
-                                    TasksRoute(repository = tasksRepository, onClose = { navigator.back() })
+                                    TasksRoute(
+                                        repository = tasksRepository,
+                                        onClose = { navigator.back() },
+                                        onGoHome = navigator::goHome,
+                                    )
                                 }
                                 Destination.LAN_SHARING -> LanSharingRoute(onBack = { navigator.back() })
                             }
