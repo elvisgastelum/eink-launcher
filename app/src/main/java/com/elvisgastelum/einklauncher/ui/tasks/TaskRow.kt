@@ -11,6 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -32,9 +35,11 @@ internal const val TASK_ROW_TAG = "taskRow"
 /**
  * One task: a [TaskCheckbox] centred on the text block, the [title] (wrapping, never ellipsized) and an
  * optional [subtitle] line under it. [grey] turns the text grey (Low tasks, done rows) and [struck] strikes
- * the title through (done rows). The whole row toggles through [onToggle]; [onLongPress] is the hook for the
- * task menus (MVP-84 open tasks, MVP-85 completed tasks). Keep it always null or always set for one row
- * (see noMotionClickable). Its height is [taskRowHeightPx], which the paging uses.
+ * the title through (done rows). [underlined] draws a heavy bar under the text (the task being moved) without
+ * changing the row's height: as wide as the text when it fits on one line, the whole text width when it wraps.
+ * The whole row toggles through [onToggle]; [onLongPress] is the hook for the task menus (MVP-84 open tasks,
+ * MVP-85 completed tasks). Keep it always null or always set for one row (see noMotionClickable). Its height
+ * is [taskRowHeightPx], which the paging uses.
  */
 @Composable
 internal fun TaskRow(
@@ -46,8 +51,10 @@ internal fun TaskRow(
     grey: Boolean = false,
     struck: Boolean = false,
     onLongPress: (() -> Unit)? = null,
+    underlined: Boolean = false,
 ) {
     val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
+    val bar = EInkTheme.sizes.FocusBorder
     Row(
         modifier
             .fillMaxWidth()
@@ -60,7 +67,19 @@ internal fun TaskRow(
     ) {
         TaskCheckbox(checked)
         Spacer(Modifier.width(EInkTheme.spacing.M))
-        Column(Modifier.weight(1f)) {
+        // The text wraps at the whole width; a one-line text is only as wide as itself, so the underline is too.
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .then(
+                    if (underlined) {
+                        // Below the text, in the row's bottom padding (wider than the bar), so the measured height holds.
+                        Modifier.drawBehind { drawRect(color, Offset(0f, size.height), Size(size.width, bar.toPx())) }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             Text(
                 text = title,
                 style = EInkTheme.typography.appRow,

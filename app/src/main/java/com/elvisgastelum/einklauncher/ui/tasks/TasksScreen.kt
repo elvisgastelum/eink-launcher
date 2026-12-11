@@ -18,13 +18,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
@@ -55,11 +60,17 @@ internal const val TASK_FIELD_TAG = "taskField"
 /** Test tag of the Completed bar at the bottom of [TasksScreen]. */
 internal const val COMPLETED_BAR_TAG = "completedBar"
 
-/** A screen title with a plain text action at its end, as the settings screens have. */
+/**
+ * A screen title with a plain text action at its end, as the settings screens have. Without [actionLabel] only the
+ * title shows, at the same height.
+ */
 @Composable
-internal fun TasksTitleRow(title: String, actionLabel: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TasksTitleRow(title: String, actionLabel: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EInkTheme.spacing.M),
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .padding(horizontal = EInkTheme.spacing.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -68,15 +79,27 @@ internal fun TasksTitleRow(title: String, actionLabel: String, onAction: () -> U
             color = EInkTheme.colors.content,
             modifier = Modifier.weight(1f),
         )
-        TextAction(text = actionLabel, onClick = onAction)
+        if (actionLabel != null) TextAction(text = actionLabel, onClick = onAction)
     }
 }
 
 /**
+ * A move in progress on the Tasks screen (screen C1): [task] is underlined, and Up, Down and Done call [onUp],
+ * [onDown] and [onDone].
+ */
+internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> Unit, val onDone: () -> Unit)
+
+/**
  * The Tasks screen: title with Close, the add field with its Add action, the [TASK_TABS] tabs, the open
  * [tasks] of [tab] (list order) in pages, and the Completed bar showing [doneCount]. Tapping a row calls
- * [onToggleDone]; [onTaskLongPress] is the hook for the open-task menu (MVP-84). The typed [text] is owned by the caller
- * (so it can outlive this screen), and the page returns to the first one when [tab] changes.
+ * [onToggleDone] and long-pressing it calls [onTaskLongPress] (the task menu). The typed [text] is owned by the
+ * caller (so it can outlive this screen): Add and the keyboard's Done pass it to [onSubmit], which updates it. While
+ * [editingId] is set the action reads Save, and the field takes the focus when the edit starts. The page returns to
+ * the first one when [tab] changes.
+ *
+ * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
+ * its row is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
+ * the ends of the task's priority group. A tap on any row ends the move like Done, and long-presses do nothing.
  */
 @Composable
 internal fun TasksScreen(
@@ -88,24 +111,50 @@ internal fun TasksScreen(
     doneCount: Int,
     calendar: TaskCalendar,
     locale: Locale,
-    onAdd: (String) -> Unit,
+    onSubmit: (String) -> Unit,
     onToggleDone: (Task) -> Unit,
     onOpenCompleted: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onTaskLongPress: ((Task) -> Unit)? = null,
+    editingId: Long? = null,
+    move: TaskMove? = null,
 ) {
     val space = EInkTheme.spacing.M
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
+    val field = remember { FocusRequester() }
+    // The field is not composed during a move, so the focus waits until it is back.
+    LaunchedEffect(editingId, move == null) {
+        if (editingId != null && move == null) field.requestFocus()
+    }
     Column(
         modifier
             .fillMaxSize()
             .testTag(TASKS_SCREEN_TAG)
             .padding(top = space, bottom = space),
     ) {
-        TasksTitleRow("Tasks", "Close", onClose)
-        AddTaskRow(text, onTextChange, onAdd, Modifier.padding(horizontal = space))
-        TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+        if (move == null) {
+            TasksTitleRow("Tasks", "Close", onClose)
+            AddTaskRow(
+                text = text,
+                onTextChange = onTextChange,
+                onSubmit = onSubmit,
+                actionLabel = if (editingId != null) "Save" else "Add",
+                focus = field,
+                modifier = Modifier.padding(horizontal = space),
+            )
+            TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+        } else {
+            TasksTitleRow("Tasks", actionLabel = null, onAction = {})
+            Text(
+                text = "Moving \"${move.task.text}\"",
+                style = EInkTheme.typography.value,
+                color = EInkTheme.colors.content,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = space, vertical = EInkTheme.spacing.XS),
+            )
+        }
         TaskPagedList(
             tasks = tasks,
             title = ::taskTitle,
@@ -113,6 +162,7 @@ internal fun TasksScreen(
             page = page,
             onPageChange = { page = it },
             modifier = Modifier.weight(1f).padding(start = space),
+            followId = move?.task?.id,
             empty = {
                 Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
                 Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
@@ -123,27 +173,49 @@ internal fun TasksScreen(
                 subtitle = dueLabel(task, calendar, locale),
                 checked = false,
                 grey = task.priority == TaskPriority.LOW,
-                onToggle = { onToggleDone(task) },
-                onLongPress = onTaskLongPress?.let { { it(task) } },
+                onToggle = { if (move != null) move.onDone() else onToggleDone(task) },
+                // Stays set during a move (see TaskRow), but does nothing then.
+                onLongPress = onTaskLongPress?.let { open -> { if (move == null) open(task) } },
+                underlined = task.id == move?.task?.id,
             )
         }
-        CompletedBar(doneCount, onOpenCompleted)
+        if (move == null) CompletedBar(doneCount, onOpenCompleted) else MoveControls(move, tasks)
     }
 }
 
-/** The one-line field with its Add action; Add and the keyboard's Done share one submit and keep the keyboard open. */
+/** Up and Down (greyed at the ends of the moved task's priority group within [tasks]) and Done, at the bottom centre. */
+@Composable
+private fun MoveControls(move: TaskMove, tasks: List<Task>) {
+    val index = tasks.indexOfFirst { it.id == move.task.id }
+    val priority = move.task.priority
+    val canUp = index > 0 && tasks[index - 1].priority == priority
+    val canDown = index >= 0 && index < tasks.lastIndex && tasks[index + 1].priority == priority
+    Row(
+        Modifier.fillMaxWidth().padding(top = EInkTheme.spacing.S),
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextAction("Up", onClick = move.onUp, enabled = canUp)
+        TextAction("Down", onClick = move.onDown, enabled = canDown)
+        TextAction("Done", onClick = move.onDone, style = TextActionStyle.Main)
+    }
+}
+
+/**
+ * The one-line field with its action ([actionLabel]: Add, or Save while editing); the action and the keyboard's Done
+ * share one submit, which passes non-blank text to [onSubmit] and keeps the keyboard open. [focus] focuses the field.
+ */
 @Composable
 private fun AddTaskRow(
     text: String,
     onTextChange: (String) -> Unit,
-    onAdd: (String) -> Unit,
+    onSubmit: (String) -> Unit,
+    actionLabel: String,
+    focus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val submit = {
-        if (text.isNotBlank()) {
-            onAdd(text)
-            onTextChange("")
-        }
+        if (text.isNotBlank()) onSubmit(text)
     }
     val underline = EInkTheme.colors.content
     val thickness = EInkTheme.sizes.FocusBorder
@@ -153,6 +225,7 @@ private fun AddTaskRow(
             onValueChange = onTextChange,
             modifier = Modifier
                 .weight(1f)
+                .focusRequester(focus)
                 .testTag(TASK_FIELD_TAG)
                 .drawBehind { drawUnderline(underline, thickness.toPx()) },
             placeholder = "Add a task",
@@ -163,7 +236,7 @@ private fun AddTaskRow(
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
         Spacer(Modifier.width(EInkTheme.spacing.M))
-        TextAction("Add", onClick = { submit() }, style = TextActionStyle.Main, enabled = text.isNotBlank())
+        TextAction(actionLabel, onClick = { submit() }, style = TextActionStyle.Main, enabled = text.isNotBlank())
     }
 }
 

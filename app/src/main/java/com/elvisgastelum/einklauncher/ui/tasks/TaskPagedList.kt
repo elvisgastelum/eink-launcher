@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +30,10 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * current [page] are composed through [row] (swipe up/down and the page dots turn pages through
  * [onPageChange]). With no [tasks] the [empty] slot is centred in the same area. [title] and [subtitle]
  * must give the strings [row] shows, so the measured heights match the drawn rows. The page is clamped, so
- * a list that shrinks never leaves the screen on a page that no longer exists.
+ * a list that shrinks never leaves the screen on a page that no longer exists. When the task [followId]
+ * changes place or lands on another page (it was moved, or the area changed size and the rows split again),
+ * the page that now holds it is shown at once and reported through [onPageChange]; otherwise the pages turn
+ * as usual.
  */
 @Composable
 internal fun TaskPagedList(
@@ -39,6 +43,7 @@ internal fun TaskPagedList(
     page: Int,
     onPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    followId: Long? = null,
     empty: @Composable ColumnScope.() -> Unit = {},
     row: @Composable (Task) -> Unit,
 ) {
@@ -65,7 +70,18 @@ internal fun TaskPagedList(
         }
     }
     val pages = taskPages(heights, area.height)
-    val current = Paging.clampPage(page, pages.size)
+    val followIndex = followId?.let { id -> tasks.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+    val followPage = followIndex?.let { index -> pages.indexOfFirst { index in it }.takeIf { it >= 0 } }
+    // Where the followed task was when its page was last shown: a new place or page means it has to be shown again.
+    val place = followIndex to followPage
+    var followed by remember { mutableStateOf(place) }
+    val current = followPage?.takeIf { place != followed } ?: Paging.clampPage(page, pages.size)
+    SideEffect {
+        if (place != followed) {
+            followed = place
+            if (followPage != null && followPage != page) onPageChange(followPage)
+        }
+    }
     PagedScreen(pages.size, current, onPageChange, modifier) { shown ->
         Box(
             Modifier

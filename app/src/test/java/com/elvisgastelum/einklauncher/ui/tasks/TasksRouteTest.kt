@@ -14,9 +14,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +36,9 @@ import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
+import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -99,8 +106,10 @@ class TasksRouteTest {
     private fun show() {
         compose.setContent {
             EInkTheme {
-                if (visible) {
-                    TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                PopUpHost {
+                    if (visible) {
+                        TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                    }
                 }
             }
         }
@@ -309,5 +318,309 @@ class TasksRouteTest {
         show()
         waitForText("Completed · 0")
         assertTrue(stored().isEmpty())
+    }
+
+    private fun inPopUp(label: String) = hasText(label) and hasAnyAncestor(hasTestTag(POP_UP_TAG))
+
+    private fun popUpAction(label: String) = compose.onNode(inPopUp(label) and hasClickAction())
+
+    private fun popUpOpen() = compose.onAllNodes(hasTestTag(POP_UP_TAG)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun row(text: String) = compose.onNode(hasTestTag(TASK_ROW_TAG) and hasText(text))
+
+    private fun longPress(text: String) {
+        row(text).performTouchInput { longClick() }
+        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+    }
+
+    /** Long-presses the row showing [text] and picks [item] from its menu. */
+    private fun menu(text: String, item: String) {
+        longPress(text)
+        popUpAction(item).performClick()
+    }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun field() = compose.onNodeWithTag(TASK_FIELD_TAG)
+
+    private fun openTexts() = TaskRules.sortedOpen(stored()).map { it.text }
+
+    @Test
+    fun longPressOpensTheMenuNamedAfterTheTask() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        longPress("Buy coffee filters")
+        compose.onNode(inPopUp("Buy coffee filters")).assertExists()
+        listOf("Edit", "Move", "Set date", "Priority", "Delete", "Cancel").forEach { popUpAction(it).assertExists() }
+        popUpAction("Cancel").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { !popUpOpen() }
+        assertEquals(listOf("Buy coffee filters"), stored().map { it.text })
+        assertNull(stored().single().doneAt)
+    }
+
+    @Test
+    fun editPutsTheTextInTheFieldAndSaveChangesIt() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        menu("Buy coffee filters", "Edit")
+        field().assert(hasText("Buy coffee filters"))
+        assertTrue(!exists("Add"))
+        action("Save").assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+        field().performTextReplacement("Buy paper filters")
+        action("Save").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().text == "Buy paper filters" }
+        assertEquals(1, stored().size)
+        waitForText("Add")
+        compose.onNodeWithText("Add a task").assertExists()
+    }
+
+    @Test
+    fun saveIsDisabledForBlankTextAndKeepsTheTask() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        menu("Buy coffee filters", "Edit")
+        field().performTextReplacement("   ")
+        action("Save").assertIsNotEnabled()
+        field().performImeAction()
+        assertEquals("Buy coffee filters", stored().single().text)
+    }
+
+    @Test
+    fun editKeepsUnsentTextAndBackCancelsTheEdit() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        type("Call mum")
+        menu("Buy coffee filters", "Edit")
+        field().assert(hasText("Buy coffee filters"))
+        pressBack()
+        waitForText("Add")
+        field().assert(hasText("Call mum"))
+        assertEquals("Buy coffee filters", stored().single().text)
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun savingAnEditBringsBackTheUnsentText() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        type("Call mum")
+        menu("Buy coffee filters", "Edit")
+        field().performTextReplacement("Buy filters")
+        action("Save").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().text == "Buy filters" }
+        waitForText("Add")
+        field().assert(hasText("Call mum"))
+    }
+
+    @Test
+    fun deletingTheTaskBeingEditedEndsTheEdit() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        type("Call mum")
+        menu("Buy coffee filters", "Edit")
+        menu("Buy coffee filters", "Delete")
+        popUpAction("Delete").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().isEmpty() }
+        waitForText("Add")
+        field().assert(hasText("Call mum"))
+    }
+
+    @Test
+    fun moveHidesTheFieldTabsAndBarAndMovesWithinThePriorityGroup() {
+        seed("Call the bank", TaskPriority.HIGH)
+        seed("Alpha")
+        seed("Bravo")
+        seed("Charlie")
+        seed("Zulu", TaskPriority.LOW)
+        show()
+        waitForText("Bravo")
+        menu("Bravo", "Move")
+        waitForText("Moving \"Bravo\"")
+        field().assertDoesNotExist()
+        compose.onNodeWithTag(COMPLETED_BAR_TAG).assertDoesNotExist()
+        assertTrue(!exists("All") && !exists("Close"))
+        action("Done").assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+
+        action("Up").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { openTexts() == listOf("Call the bank", "Bravo", "Alpha", "Charlie", "Zulu") }
+        // First of the Medium group: Up stops at the High task.
+        action("Up").assertIsNotEnabled()
+        action("Down").performClick()
+        action("Down").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { openTexts() == listOf("Call the bank", "Alpha", "Charlie", "Bravo", "Zulu") }
+        // Last of the Medium group: Down stops at the Low task.
+        action("Down").assertIsNotEnabled()
+
+        action("Done").performClick()
+        waitForGone("Moving \"Bravo\"")
+        field().assertExists()
+        compose.onNodeWithTag(COMPLETED_BAR_TAG).assertExists()
+        action("Close").assertExists()
+    }
+
+    @Test
+    fun theMovedTaskStaysInViewWhenTheMoveChangesHowManyRowsFit() {
+        for (n in 1..30) seed("Task %02d".format(n))
+        show()
+        waitForText("Task 01")
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.3f), durationMillis = 200)
+        }
+        waitForGone("Task 01")
+        // The first row of page 2; the move frees the field, tabs and bar, so it may now fit on page 1.
+        val first = compose.onAllNodesWithTag(TASK_ROW_TAG).fetchSemanticsNodes()
+            .first().config[SemanticsProperties.Text].single().text
+        menu(first, "Move")
+        waitForText("Moving \"$first\"")
+        row(first).assertExists()
+    }
+
+    @Test
+    fun backEndsTheMoveAndRowsNeitherTickNorOpenTheMenu() {
+        seed("Alpha")
+        seed("Bravo")
+        show()
+        waitForText("Bravo")
+        menu("Bravo", "Move")
+        waitForText("Moving \"Bravo\"")
+        compose.onNodeWithText("Alpha").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue(!popUpOpen())
+        pressBack()
+        waitForGone("Moving \"Bravo\"")
+        field().assertExists()
+        assertEquals(0, closes)
+
+        menu("Bravo", "Move")
+        waitForText("Moving \"Bravo\"")
+        compose.onNodeWithText("Alpha").performClick()
+        waitForGone("Moving \"Bravo\"")
+        assertTrue(stored().none { it.isDone })
+    }
+
+    @Test
+    fun setDateUnderlinesTheCurrentChoiceAndSetsTheDate() {
+        seed("Pay rent")
+        show()
+        waitForText("Pay rent")
+        menu("Pay rent", "Set date")
+        compose.onNode(inPopUp("DUE DATE")).assertExists()
+        listOf("Today", "Tomorrow", "Next Monday", "Pick a date…", "No date").forEach { popUpAction(it).assertExists() }
+        popUpAction("No date").assertIsSelected()
+        popUpAction("Tomorrow").assertIsNotSelected().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().dueDate == LocalDate.of(2026, 12, 11) }
+        waitForText("Pay rent")
+        compose.onNodeWithText("Pay rent").assert(hasText("Fri, Dec 11", substring = true))
+
+        menu("Pay rent", "Set date")
+        popUpAction("Tomorrow").assertIsSelected()
+        popUpAction("Next Monday").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().dueDate == LocalDate.of(2026, 12, 14) }
+
+        menu("Pay rent", "Set date")
+        popUpAction("No date").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().dueDate == null }
+    }
+
+    @Test
+    fun pickADateOpensTheMonthPageAndSetsTheChosenDay() {
+        seed("Pay rent")
+        show()
+        waitForText("Pay rent")
+        menu("Pay rent", "Set date")
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        compose.onNodeWithText("Due date").assertExists()
+        // Without a date the page starts on today.
+        action("Set Thu, Dec 10").assertExists()
+        compose.onNodeWithText("12").performClick()
+        action("Set Sat, Dec 12").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().dueDate == LocalDate.of(2026, 12, 12) }
+        waitForText("Pay rent")
+        compose.onNodeWithTag(TASKS_SCREEN_TAG).assertExists()
+    }
+
+    @Test
+    fun theMonthPageBackKeepsTheDateAndClearRemovesIt() {
+        seed("Pay rent", due = LocalDate.of(2026, 12, 18))
+        show()
+        waitForText("Pay rent")
+        menu("Pay rent", "Set date")
+        popUpAction("Pick a date…").assertIsSelected().performClick()
+        waitForText("December 2026")
+        action("Set Fri, Dec 18").assertExists()
+        pressBack()
+        waitForText("Pay rent")
+        assertEquals(LocalDate.of(2026, 12, 18), stored().single().dueDate)
+
+        menu("Pay rent", "Set date")
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        action("Back").performClick()
+        waitForText("Pay rent")
+        assertEquals(LocalDate.of(2026, 12, 18), stored().single().dueDate)
+
+        menu("Pay rent", "Set date")
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        action("Clear").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().dueDate == null }
+        waitForText("Pay rent")
+    }
+
+    @Test
+    fun priorityUnderlinesTheCurrentOneAndSendsTheTaskToTheEndOfItsNewGroup() {
+        seed("Alpha")
+        seed("Bravo")
+        seed("Call the bank", TaskPriority.HIGH)
+        seed("Pay bills", TaskPriority.HIGH)
+        show()
+        waitForText("Alpha")
+        menu("Alpha", "Priority")
+        compose.onNode(inPopUp("PRIORITY")).assertExists()
+        popUpAction("Medium").assertIsSelected()
+        popUpAction("Low").assertIsNotSelected()
+        popUpAction("! High").assertIsNotSelected().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().first { it.text == "Alpha" }.priority == TaskPriority.HIGH }
+        // At the end of the High group, after the tasks that were High already.
+        assertEquals(listOf("Call the bank", "Pay bills", "Alpha", "Bravo"), openTexts())
+        waitForText("! Alpha")
+
+        menu("! Alpha", "Priority")
+        popUpAction("! High").assertIsSelected()
+        popUpAction("Low").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().first { it.text == "Alpha" }.priority == TaskPriority.LOW }
+        assertEquals(listOf("Call the bank", "Pay bills", "Bravo", "Alpha"), openTexts())
+    }
+
+    @Test
+    fun deleteAsksFirstAndCancelKeepsTheTask() {
+        seed("Old task")
+        seed("Keep me")
+        show()
+        waitForText("Old task")
+        menu("Old task", "Delete")
+        compose.onNode(inPopUp("Delete this task?")).assertExists()
+        compose.onNode(inPopUp("\"Old task\" is deleted from the phone.")).assertExists()
+        popUpAction("Cancel")
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Plain))
+            .performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { !popUpOpen() }
+        assertEquals(listOf("Old task", "Keep me"), stored().map { it.text })
+
+        menu("Old task", "Delete")
+        popUpAction("Delete")
+            .assert(SemanticsMatcher.expectValue(TextActionStyleKey, TextActionStyle.Main))
+            .performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().map { it.text } == listOf("Keep me") }
+        waitForGone("Old task")
+        assertTrue(!popUpOpen())
     }
 }

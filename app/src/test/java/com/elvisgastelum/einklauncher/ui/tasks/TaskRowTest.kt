@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,6 +81,20 @@ class TaskRowTest {
         compose.onNodeWithTag(TASK_ROW_TAG).performTouchInput { longClick() }
         assertEquals(1, longs)
         assertEquals(0, toggles)
+    }
+
+    @Test fun underliningKeepsTheRowHeightPagingMeasured() {
+        show {
+            Column(Modifier.width(320.dp)) {
+                TaskRow("Buy coffee filters", null, checked = false, onToggle = {})
+                TaskRow("Buy coffee filters", null, checked = false, onToggle = {}, underlined = true)
+                TaskRow("Finish chapter 4 of Dune", "Sat, Dec 12", checked = false, onToggle = {})
+                TaskRow("Finish chapter 4 of Dune", "Sat, Dec 12", checked = false, onToggle = {}, underlined = true)
+            }
+        }
+        val heights = compose.onAllNodesWithTag(TASK_ROW_TAG).fetchSemanticsNodes().map { it.size.height }
+        assertEquals(heights[0], heights[1])
+        assertEquals(heights[2], heights[3])
     }
 
     @Test fun greyAndStruckRowsStillShowTheirText() {
