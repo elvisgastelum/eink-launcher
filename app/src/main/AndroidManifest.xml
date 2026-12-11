@@ -3,6 +3,11 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- LAN sharing: serve the file page on the Wi-Fi network (INTERNET opens the listening socket)
+         and find the phone's Wi-Fi address (ACCESS_NETWORK_STATE). Both are normal permissions. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- LauncherApps results are filtered by package visibility; this makes every launchable
          app visible without QUERY_ALL_PACKAGES. -->
     <queries>

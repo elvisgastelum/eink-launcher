@@ -35,11 +35,19 @@ class ManifestPermissionsTest {
         assertTrue(requestedPermissions().contains("android.permission.REQUEST_DELETE_PACKAGES"))
     }
 
+    /** LAN sharing (MVP-76) serves files on the Wi-Fi network and needs to find the Wi-Fi address. */
     @Test
-    fun doesNotRequestInternetOrQueryAllPackages() {
+    fun requestsInternetAndNetworkStateForLanSharing() {
         val requested = requestedPermissions()
-        assertFalse(requested.contains("android.permission.INTERNET"))
+        assertTrue(requested.contains("android.permission.INTERNET"))
+        assertTrue(requested.contains("android.permission.ACCESS_NETWORK_STATE"))
+    }
+
+    @Test
+    fun doesNotRequestQueryAllPackagesOrAllFilesAccess() {
+        val requested = requestedPermissions()
         assertFalse(requested.contains("android.permission.QUERY_ALL_PACKAGES"))
+        assertFalse(requested.contains("android.permission.MANAGE_EXTERNAL_STORAGE"))
     }
 
     @Test
@@ -93,6 +101,8 @@ class ManifestPermissionsTest {
     private companion object {
         val ALLOWLIST = setOf(
             "android.permission.REQUEST_DELETE_PACKAGES",
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }
