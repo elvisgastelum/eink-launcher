@@ -18,8 +18,7 @@
     <string name="permission_section_service_on">Allow it and turn it on</string>
     <string name="permission_restricted_steps">Android blocks this setting for apps installed outside the Play Store. 1. Open Settings &gt; Apps &gt; E-Ink Launcher.</string>
     <string name="permission_service_on_steps">2. Tap the menu (three dots), then \"Allow restricted settings\", and confirm. 3. Come back and turn the service on.</string>
-    <string name="permission_open_notification">Open notification access settings</string>
-    <string name="permission_open_accessibility">Open accessibility settings</string>
+    <string name="permission_open_settings">Open settings</string>
     <string name="permission_settings_unavailable">This device has no settings screen for this. Open Settings and search for it.</string>
     <string name="permission_back">Back</string>
 </resources>

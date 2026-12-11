@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -519,5 +520,28 @@ class AppListPagingTest {
                 assertTrue("$tag bottom at $current", bounds.bottom <= screenHeight)
             }
         }
+    }
+
+    @Test
+    fun rowsUseTheAppListRoleAtSizeM() {
+        show()
+        val node = compose.onNode(
+            hasText("App 00") and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val style = results.first().layoutInput.style
+        assertEquals(28.sp, style.fontSize)
+        assertEquals(FontWeight.Bold, style.fontWeight)
+    }
+
+    @Test
+    fun rowsStartAtTheLeftMarginAndTheIndexSitsAtTheRightEdge() {
+        show()
+        val text = compose.onNodeWithText("App 00").fetchSemanticsNode().boundsInRoot
+        assertEquals(16 * density, text.left, density)
+        val index = compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(360 * density, index.right, density)
     }
 }

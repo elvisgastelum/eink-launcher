@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -153,7 +152,8 @@ fun AppListScreen(
             .padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.M),
     ) {
         SearchField(
-            modifier = Modifier.focusRequester(searchFocus).padding(end = EInkTheme.spacing.M),
+            modifier = Modifier.padding(end = EInkTheme.spacing.M),
+            focusRequester = searchFocus,
             query = query,
             onQueryChange = { text ->
                 if (text != query) {
