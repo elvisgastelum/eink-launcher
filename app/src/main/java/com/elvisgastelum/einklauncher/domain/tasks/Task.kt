@@ -32,6 +32,11 @@ data class Task(
     val doneAt: Instant? = null,
     /** The project the task belongs to; Inbox until projects can be chosen. */
     val projectId: Long = Project.INBOX_ID,
+    /**
+     * A Development project's state (MVP-127); null for every other type, which never sets it, and for a task that never
+     * had one. Kept when the project changes type. Done is [doneAt]: see [DevelopmentStateRules.stateOf].
+     */
+    val state: DevelopmentState? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
