@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -307,6 +309,56 @@ class DevelopmentTaskPageTest {
         assertTrue(!onPageExists("Medium"))
     }
 
+    private fun swipeToNextPage() {
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.3f), durationMillis = 200)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun swipeUntil(text: String) {
+        repeat(6) { if (!exists(text)) swipeToNextPage() }
+        waitForText(text)
+    }
+
+    /** MVP-128: the list was on a later page when the task page opened; closing the page brings that page back. */
+    @Test
+    @Config(qualifiers = "w400dp-h500dp")
+    fun backFromATaskPageOnALaterPageOfTheListReturnsToThatPage() {
+        for (n in 1..12) seed("Task %02d".format(n), DevelopmentState.TO_DO)
+        show()
+        waitForText("Task 01")
+        swipeUntil("Task 12")
+        assertTrue(!exists("Task 01"))
+        openPage("Task 12")
+        action("Back").performClick()
+        waitForNoPage()
+        waitForText("Task 12")
+        assertTrue(!exists("Task 01"))
+        // The system Back does too.
+        openPage("Task 12")
+        pressBack()
+        waitForNoPage()
+        waitForText("Task 12")
+        assertTrue(!exists("Task 01"))
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h500dp")
+    fun aTaskMovedToAnotherSectionOnItsPageComesBackOnThePageThatHoldsIt() {
+        for (n in 1..12) seed("Task %02d".format(n), DevelopmentState.TO_DO)
+        show()
+        waitForText("Task 01")
+        openPage("Task 01")
+        stateCell(DevelopmentState.DONE).performClick()
+        waitForStored("Task 01") { it.state == DevelopmentState.DONE }
+        action("Back").performClick()
+        waitForNoPage()
+        // Done is the last section: the list opens on the last page, not the first.
+        waitForText("Task 01")
+        assertTrue(!exists("Task 02"))
+    }
+
     @Test
     fun aTaskWithEffortShowsItBoxedAtTheRightOfItsRow() {
         seed("Plan", effort = 8)
@@ -321,7 +373,8 @@ class DevelopmentTaskPageTest {
         val badge = found.single().boundsInRoot
         assertTrue(badge.right <= rootRight)
         assertTrue(rootRight - badge.right < rootRight * 0.15f)
-        assertTrue(badge.left > compose.onNodeWithText("Plan").fetchSemanticsNode().boundsInRoot.left)
+        // The badge sits right of the text column, not over it.
+        assertTrue(badge.left >= compose.onNodeWithText("Plan").fetchSemanticsNode().boundsInRoot.right)
         // The row without effort has no badge, and the Backlog page shows its tasks' too.
         assertTrue(exists("Other"))
         compose.onNodeWithTag(BACKLOG_LINK_TAG).performClick()

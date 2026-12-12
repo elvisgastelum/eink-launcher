@@ -70,17 +70,7 @@ internal fun DevelopmentPagedList(
     val measurer = rememberTextMeasurer()
     var area by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
-    val styles = EntryStyles(
-        title = EInkTheme.typography.appRow,
-        subtitle = EInkTheme.typography.value,
-        header = EInkTheme.typography.sectionHeader,
-        note = EInkTheme.typography.body,
-        small = EInkTheme.spacing.XS,
-        padding = EInkTheme.spacing.S,
-        effort = EInkTheme.typography.label,
-        effortPadding = EInkTheme.spacing.XS,
-        minHeight = EInkTheme.sizes.MinTouchTarget,
-    )
+    val styles = entryStyles()
     val heights = remember(entries, area.width, measurer, density, styles) {
         entries.map { entryHeightPx(it, measurer, density, styles, area.width) }
     }
@@ -182,7 +172,7 @@ private fun Entry(
 }
 
 /** The theme inputs an entry's height depends on, so the heights are remembered until one changes. */
-private data class EntryStyles(
+internal data class EntryStyles(
     val title: TextStyle,
     val subtitle: TextStyle,
     val header: TextStyle,
@@ -194,8 +184,22 @@ private data class EntryStyles(
     val minHeight: Dp,
 )
 
-/** The pixel height [Entry] lays out for [entry] in an area [widthPx] wide. */
-private fun entryHeightPx(
+/** The [EntryStyles] [Entry] draws with, from the current theme. */
+@Composable
+internal fun entryStyles() = EntryStyles(
+    title = EInkTheme.typography.appRow,
+    subtitle = EInkTheme.typography.value,
+    header = EInkTheme.typography.sectionHeader,
+    note = EInkTheme.typography.body,
+    small = EInkTheme.spacing.XS,
+    padding = EInkTheme.spacing.S,
+    effort = EInkTheme.typography.label,
+    effortPadding = EInkTheme.spacing.XS,
+    minHeight = EInkTheme.sizes.MinTouchTarget,
+)
+
+/** The pixel height [Entry] lays out for [entry] in an area [widthPx] wide (internal so a test can compare it with the drawn row). */
+internal fun entryHeightPx(
     entry: DevelopmentEntry,
     measurer: TextMeasurer,
     density: Density,
