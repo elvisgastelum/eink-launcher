@@ -558,6 +558,7 @@ class SettingsScreenTest {
     fun aReadOnlyLineIsGreyAndANormalRowIsInTheContentColour() {
         show()
         openSection("Gestures")
+        reveal("Home \u00b7 Bottom-right button \u00b7 App list")
         assertEquals(divider, colorOf("Home \u00b7 Bottom-right button \u00b7 App list"))
         pressBack()
         assertOnMain()
@@ -899,13 +900,13 @@ class SettingsScreenTest {
         compose.waitForIdle()
         val expected = listOf(
             "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button \u00b7 App list", "Footer note",
-            "Tasks on home", *GESTURE_LINES.toTypedArray(),
+            "Tasks on home", "Haptic feedback", *GESTURE_LINES.toTypedArray(),
             "Notification access", "Count on home", "Badges on favorites",
             "LAN sharing", "Name", "All files access",
             "Favorites order", "Hidden apps", "About & licences",
         )
         assertEquals(expected, names)
-        listOf("Text size", "Theme", "Typeface", "Clock", "Layout").forEach { name ->
+        listOf("Text size", "Theme", "Typeface", "Clock", "Layout", "Haptic feedback").forEach { name ->
             assertTrue("$name is a choice", rows[names.indexOf(name)] is SettingRow.Choice)
         }
         assertTrue(rows[names.indexOf("Flash every")] is SettingRow.Stepper)

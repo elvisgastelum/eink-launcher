@@ -98,6 +98,18 @@ enum class TasksOnHome(val storageId: String, val filter: TaskFilter?) {
     }
 }
 
+/** "Haptic feedback": the tick each page change the user makes gives, [OFF] for none. */
+enum class HapticFeedback(val storageId: String) {
+    OFF("off"),
+    LIGHT("light"),
+    STRONG("strong");
+
+    companion object {
+        val DEFAULT = LIGHT
+        fun fromStorageId(id: String?): HapticFeedback = entries.firstOrNull { it.storageId == id } ?: DEFAULT
+    }
+}
+
 /** Global launcher settings. Per-app data (favorites, labels, hidden) lives in its own flows. */
 data class LauncherSettings(
     val textSize: TextSize = TextSize.DEFAULT,
@@ -117,6 +129,7 @@ data class LauncherSettings(
     val tasksOnHome: TasksOnHome = TasksOnHome.DEFAULT,
     /** Always valid and lowercase (see [LanName]); the LAN page answers as `<lanName>.local`. */
     val lanName: String = LanName.DEFAULT,
+    val hapticFeedback: HapticFeedback = HapticFeedback.DEFAULT,
 ) {
     /** Full refresh every N page flips; dark theme ghosts more, so its default is lower. */
     val flashEveryNFlips: Int
