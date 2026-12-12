@@ -102,7 +102,14 @@ internal fun DevelopmentPagedList(
             Column {
                 pages.getOrNull(shown).orEmpty().forEach { block ->
                     blocks[block].forEach { index ->
-                        Entry(entries[index], onTap, onPick, onOpen, onOpenPage, onOpenBacklog)
+                        Entry(
+                            entry = entries[index],
+                            onTap = onTap,
+                            onPick = onPick,
+                            onOpen = onOpen,
+                            onOpenPage = onOpenPage,
+                            onOpenBacklog = onOpenBacklog,
+                        )
                     }
                 }
             }
@@ -218,7 +225,14 @@ internal fun entryHeightPx(
         is DevelopmentEntry.Item -> {
             // The effort badge (and the gap before it) comes out of the width the title wraps in.
             val badge = entry.task.effort?.let {
-                effortBadgeWidthPx(measurer, density, styles.effort, styles.effortPadding, styles.padding, it)
+                effortBadgeWidthPx(
+                    measurer = measurer,
+                    density = density,
+                    style = styles.effort,
+                    padding = styles.effortPadding,
+                    gap = styles.padding,
+                    points = it,
+                )
             } ?: 0
             taskRowHeightPx(
                 measurer, density, styles.title, styles.subtitle, STATE_BOX_GAP, styles.padding, styles.minHeight,

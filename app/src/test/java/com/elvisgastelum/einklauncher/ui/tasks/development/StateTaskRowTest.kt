@@ -46,7 +46,7 @@ class StateTaskRowTest {
     )
 
     @Composable
-    private fun row(entry: DevelopmentEntry.Item) = StateTaskRow(
+    private fun TaskRow(entry: DevelopmentEntry.Item) = StateTaskRow(
         text = entry.task.text,
         title = entry.title,
         subtitle = entry.subtitle,
@@ -78,8 +78,8 @@ class StateTaskRowTest {
                 measured += entryHeightPx(badged, measurer, density, styles, widthPx)
                 measured += entryHeightPx(plain, measurer, density, styles, widthPx)
                 Column(Modifier.width(with(density) { widthPx.toDp() })) {
-                    row(badged)
-                    row(plain)
+                    TaskRow(badged)
+                    TaskRow(plain)
                 }
             }
         }
@@ -96,7 +96,7 @@ class StateTaskRowTest {
     @Test fun theBadgeSitsRightOfTheTextColumn() {
         compose.setContent {
             EInkTheme {
-                Column(Modifier.width(300.dp)) { row(item("Plan", 13)) }
+                Column(Modifier.width(300.dp)) { TaskRow(item("Plan", 13)) }
             }
         }
         val text = compose.onNodeWithText("Plan").fetchSemanticsNode().boundsInRoot
