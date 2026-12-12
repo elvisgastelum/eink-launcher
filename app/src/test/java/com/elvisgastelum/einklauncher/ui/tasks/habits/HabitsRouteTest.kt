@@ -5,6 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -116,6 +121,17 @@ class HabitsRouteTest {
         compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
         popUpAction("Habits").performClick()
         waitForText("Habits ▾")
+    }
+
+    /**
+     * Robolectric starts the window outside touch mode; a phone is in touch mode once the screen is touched. Compose
+     * test input does not pass through the window root, so touch mode is entered directly, as TasksRouteTest does.
+     */
+    private fun enterTouchMode() = compose.runOnUiThread {
+        val root: Any = compose.activity.window.decorView.parent
+        root.javaClass.getDeclaredMethod("ensureTouchModeLocally", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(root, true)
     }
 
     private fun waitForText(text: String) = compose.waitUntil(timeoutMillis = 5_000) { exists(text) }
@@ -433,5 +449,39 @@ class HabitsRouteTest {
         repeat(5) { if (!exists("Habit 20")) compose.tapPageDots(compose::waitForIdle) }
         assertTrue(exists("Habit 20"))
         assertTrue(!exists("Habit 01"))
+    }
+
+    @Test
+    fun typingHidesCloseAndTheMenuAndBackOnlyEndsIt() {
+        show()
+        enterTouchMode()
+        val field = compose.onNodeWithTag("taskField")
+        field.performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitUntil(timeoutMillis = 5_000) { !exists("Close") && !exists("⋯") }
+        field.assertIsFocused()
+        field.performTextInput("Half")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(timeoutMillis = 5_000) { exists("Close") && exists("⋯") }
+        field.assertIsNotFocused()
+        field.assert(hasText("Half"))
+        assertTrue(exists("Habits ▾"))
+    }
+
+    @Test
+    fun theTimesPopUpUnderlinesTheTimesTheHabitWillHave() {
+        show()
+        startNewHabit("Swim")
+        action("How often").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+        popUpAction("Times a week").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { exists("6 times") }
+        popUpAction("3 times").assertIsSelected()
+        popUpAction("4 times").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { !popUpOpen() }
+        action("How often").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+        popUpAction("Times a week").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { exists("6 times") }
+        popUpAction("4 times").assertIsSelected()
     }
 }

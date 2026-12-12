@@ -70,7 +70,8 @@ internal const val MAX_TIMES_CHOICE = 6
  * ([schedule], with the weekday toggles for Days), the [group], and Create at the bottom centre, greyed unless
  * [canCreate]. Each setting is a row with its value below that opens a pop-up; the caller owns every value, so they
  * outlive this page, and does the writing. "Back" ([onBack]) makes nothing. [onHowOften] gets the picked choice; the
- * page itself asks for the times after "Times a week" and reports them through [onTimes].
+ * page itself asks for the times after "Times a week", with the current [times] underlined, and reports them through
+ * [onTimes].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,6 +83,7 @@ internal fun NewHabitPage(
     targetText: String,
     onTargetChange: (String) -> Unit,
     schedule: HabitSchedule,
+    times: Int,
     onHowOften: (HowOften) -> Unit,
     onTimes: (Int) -> Unit,
     onToggleDay: (DayOfWeek) -> Unit,
@@ -137,11 +139,11 @@ internal fun NewHabitPage(
                 val picked = HowOften.entries[index]
                 onHowOften(picked)
                 if (picked == HowOften.TIMES_A_WEEK) {
-                    val times = (schedule as? HabitSchedule.TimesAWeek)?.times
+                    // The times the schedule now holds are underlined, so Cancel visibly keeps them.
                     popUps.showChoice(
                         "Times a week",
                         (1..MAX_TIMES_CHOICE).map { if (it == 1) "1 time" else "$it times" },
-                        current = times?.minus(1),
+                        current = times - 1,
                     ) { onTimes(it + 1) }
                 }
             }
