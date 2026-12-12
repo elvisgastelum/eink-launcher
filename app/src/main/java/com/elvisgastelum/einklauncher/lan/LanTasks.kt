@@ -16,6 +16,7 @@ import com.elvisgastelum.einklauncher.lan.http.HttpRequest
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -33,15 +34,16 @@ import java.time.format.DateTimeParseException
  *   listed aisle or group, a real date, a known priority. Nothing is cached between requests.
  * - Development and Habit tracker projects show on the computer as a note that they open on the phone; nothing
  *   changes them from here until their own pages (MVP-137, MVP-139).
- * - A file that cannot be read shows a page saying so, never an empty list.
+ * - A file that cannot be read shows a page saying so, never an empty list; a change the file cannot take (a full
+ *   disk) shows a page saying so too, and nothing changes.
  */
 internal class LanTasks(
     private val repository: TasksRepository,
     private val pages: LanPages,
     private val readTimeoutMs: Long = READ_TIMEOUT_MS,
 ) {
-    /** One read of the tasks file; null when it cannot be read or does not answer in time. */
-    fun read(): TasksSnapshot? = runBlocking { withTimeoutOrNull(readTimeoutMs) { repository.snapshot() } }
+    /** One read of the tasks file; null when it cannot be read or does not answer within [timeoutMs]. */
+    fun read(timeoutMs: Long = readTimeoutMs): TasksSnapshot? = runBlocking { withTimeoutOrNull(timeoutMs) { repository.snapshot() } }
 
     /** `GET /tasks`: the list of the project in `?project=`, or of the project Tasks opens on (as the phone). */
     fun listPage(request: HttpRequest): HttpResponse = answer {
@@ -96,7 +98,7 @@ internal class LanTasks(
                     "0" -> false
                     else -> refuse(badInput(place, "Tick or untick the task."))
                 }
-                store { repository.setDone(task.id, done) }
+                store(place) { repository.setDone(task.id, done) }
             }
             EDIT_PATH -> {
                 val task = taskOf(request, place)
@@ -107,16 +109,16 @@ internal class LanTasks(
                         pages.tasksPage(TasksView(place.snapshot, place.project, place.tab, TaskEdit(task.id, typed, EMPTY_TEXT))),
                     ),
                 )
-                store { repository.setText(task.id, text) }
+                store(place) { repository.setText(task.id, text) }
             }
             DATE_PATH -> {
                 val date = dateOf(place, form.single("date"))
                 if ("task" in request.query) {
                     val task = toDoTask(request, place, NO_DUE_DATE)
-                    store { repository.setDueDate(task.id, date) }
+                    store(place) { repository.setDueDate(task.id, date) }
                 } else {
                     requireType(place, ProjectType.CHECKLIST, NO_PROJECT_DATE)
-                    store { repository.setProjectDate(place.project.id, date) }
+                    store(place) { repository.setProjectDate(place.project.id, date) }
                 }
             }
             PRIORITY_PATH -> {
@@ -124,19 +126,19 @@ internal class LanTasks(
                 val raw = form.single("priority")
                 val priority = TaskPriority.entries.firstOrNull { it.storageId == raw }
                     ?: refuse(badInput(place, "Pick High, Medium or Low."))
-                store { repository.setPriority(task.id, priority) }
+                store(place) { repository.setPriority(task.id, priority) }
             }
             DELETE_PATH -> {
                 val task = taskOf(request, place)
-                store { repository.delete(task.id) }
+                store(place) { repository.delete(task.id) }
             }
             CLEAR_CHECKED_PATH -> {
                 requireType(place, ProjectType.SHOPPING, NO_CLEAR_CHECKED)
-                store { repository.clearChecked(place.project.id) }
+                store(place) { repository.clearChecked(place.project.id) }
             }
             RESET_PATH -> {
                 requireType(place, ProjectType.CHECKLIST, NO_RESET)
-                store { repository.resetChecklist(place.project.id) }
+                store(place) { repository.resetChecklist(place.project.id) }
             }
             else -> refuse(message(404, "Page not found.", "Open Tasks", TASKS_PATH))
         }
@@ -151,17 +153,17 @@ internal class LanTasks(
             ProjectType.SHOPPING -> {
                 val amount = amountOf(place, form.single("amount"))
                 val aisle = aisleOf(place, form.single("aisle"))
-                store { repository.add(text = text, projectId = project.id, amount = amount, aisle = aisle) }
+                store(place) { repository.add(text = text, projectId = project.id, amount = amount, aisle = aisle) }
             }
             ProjectType.CHECKLIST -> {
                 val group = groupOf(place, form.single("group"))
-                store { repository.add(text = text, projectId = project.id, group = group) }
+                store(place) { repository.add(text = text, projectId = project.id, group = group) }
             }
             // As on the phone: Today gives today's date, This week the week's last day, All none.
-            ProjectType.TO_DO -> store {
+            ProjectType.TO_DO -> store(place) {
                 repository.add(text = text, dueDate = place.snapshot.calendar.lastDueDate(place.tab), projectId = project.id)
             }
-            else -> store { repository.add(text = text, projectId = project.id) }
+            else -> store(place) { repository.add(text = text, projectId = project.id) }
         }
     }
 
@@ -246,8 +248,17 @@ internal class LanTasks(
     private fun message(status: Int, text: String, linkLabel: String, linkHref: String) =
         HttpResponse.html(status, pages.messagePage(text, linkLabel, linkHref))
 
-    /** Runs one repository change on this connection's thread. */
-    private fun store(change: suspend () -> Unit) = runBlocking { change() }
+    /**
+     * Runs one repository change on this connection's thread. A file that cannot take it (a full disk) changes
+     * nothing, and the computer gets a page that says so instead of a dropped connection.
+     */
+    private fun store(place: Place, change: suspend () -> Unit) {
+        try {
+            runBlocking { change() }
+        } catch (e: IOException) {
+            refuse(message(503, "Tasks can't be saved on the phone right now. Try again in a moment.", "Open ${place.project.name}", place.listHref))
+        }
+    }
 
     /** One project of the request, with its tasks; only types the computer may change. */
     private class Place(val snapshot: TasksSnapshot, val project: Project, val tab: TaskFilter) {
