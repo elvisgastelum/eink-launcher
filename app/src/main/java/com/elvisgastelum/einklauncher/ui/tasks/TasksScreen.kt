@@ -50,8 +50,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +77,9 @@ internal const val TASKS_SCREEN_TAG = "tasksScreen"
 
 /** Test tag of the add-a-task text field. */
 internal const val TASK_FIELD_TAG = "taskField"
+
+/** Test tag of the "▾" after the project's name in a switchable title, drawn apart so a long name never cuts it off. */
+internal const val PROJECT_TITLE_MARKER_TAG = "projectTitleMarker"
 
 /** Test tag of the Completed bar at the bottom of [TasksScreen]. */
 internal const val COMPLETED_BAR_TAG = "completedBar"
@@ -100,27 +106,37 @@ internal fun TasksTitleRow(
             .padding(horizontal = EInkTheme.sizes.Margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val titleText: @Composable () -> Unit = {
+        val titleText: @Composable (String, Modifier) -> Unit = { text, textModifier ->
             Text(
-                text = title,
+                text = text,
                 style = EInkTheme.typography.title,
                 color = EInkTheme.colors.content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = textModifier,
             )
         }
         if (onTitleClick != null) {
-            Box(
+            // The name is cut before the marker, so a long name never hides the "▾"; read out as one text, the title.
+            val name = title.removeSuffix(PROJECT_TITLE_MARKER)
+            Row(
                 Modifier
                     .weight(1f)
                     .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-                    .noMotionClickable(onClickLabel = "Switch project", role = Role.Button, onClick = onTitleClick),
-                contentAlignment = Alignment.CenterStart,
-            ) { titleText() }
+                    .noMotionClickable(onClickLabel = "Switch project", role = Role.Button, onClick = onTitleClick)
+                    .clearAndSetSemantics { text = AnnotatedString(title) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                titleText(name, Modifier.weight(1f, fill = false))
+                if (name != title) titleText(PROJECT_TITLE_MARKER, Modifier.testTag(PROJECT_TITLE_MARKER_TAG))
+            }
         } else {
-            Box(Modifier.weight(1f)) { titleText() }
+            // As before projects: the text itself fills the row up to the actions (the Completed and month pages).
+            titleText(title, Modifier.weight(1f))
         }
-        if (onMenu != null) TextAction(text = "⋯", onClick = onMenu)
+        if (onMenu != null) {
+            TextAction(text = "⋯", onClick = onMenu, modifier = Modifier.semantics { contentDescription = "Project menu" })
+        }
         if (actionLabel != null) TextAction(text = actionLabel, onClick = onAction)
     }
 }

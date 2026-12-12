@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -35,6 +37,13 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,13 +59,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.io.File
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.Locale
 
 /**
  * The projects on the Tasks route: the title's project pop-up, New project, the ⋯ menu (Rename, Change type, Delete),
@@ -279,6 +281,56 @@ class ProjectsRouteTest {
         popUpAction("+ New project").performClick()
         waitForText("New project")
         assertTrue(!exists("Dropped"))
+    }
+
+    @Test
+    fun aRenamePageWhoseProjectIsDeletedClosesAndRenamesNothing() {
+        val errands = makeProject("Errands", ProjectType.TO_DO)
+        show()
+        switchTo("Inbox ▾", "Errands")
+        openMenu("Rename")
+        waitForText("Rename project")
+        runBlocking { repository.deleteProject(errands) }
+        waitForGone("Rename project")
+        waitForText("Inbox ▾")
+        assertEquals(listOf("Inbox"), projects().map { it.name })
+    }
+
+    @Test
+    fun theMenuActionIsNamedForScreenReaders() {
+        show()
+        compose.onNode(hasContentDescription("Project menu") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun aLongProjectNameIsCutBeforeTheMarkerSoTheMarkerStaysInView() {
+        val long = "A project name far too long to ever fit on one line of the title"
+        makeProject(long, ProjectType.TO_DO)
+        show()
+        switchTo("Inbox ▾", long)
+        val marker = compose.onNodeWithTag(PROJECT_TITLE_MARKER_TAG, useUnmergedTree = true)
+        marker.assertIsDisplayed()
+        val title = compose.onNode(hasText("$long ▾") and hasClickAction()).getUnclippedBoundsInRoot()
+        val bounds = marker.getUnclippedBoundsInRoot()
+        assertTrue("the marker ends inside the title", bounds.right <= title.right && bounds.left < bounds.right)
+    }
+
+    @Test
+    fun switchingProjectsDuringAnEditCancelsItAndKeepsTheTask() {
+        item("Milk")
+        makeProject("Ideas", ProjectType.SIMPLE_LIST)
+        show()
+        waitForText("Milk")
+        compose.onNodeWithTag(TASK_FIELD_TAG).performTextInput("half typed")
+        longPress("Milk")
+        popUpAction("Edit").performClick()
+        compose.onNodeWithTag(TASK_FIELD_TAG).assert(hasText("Milk"))
+        action("Save").assertExists()
+        switchTo("Inbox ▾", "Ideas")
+        compose.onNodeWithTag(TASK_FIELD_TAG).assert(hasText("half typed"))
+        assertTrue(!exists("Save"))
+        action("Add").assertExists()
+        assertEquals(listOf("Milk"), tasks().map { it.text })
     }
 
     @Test

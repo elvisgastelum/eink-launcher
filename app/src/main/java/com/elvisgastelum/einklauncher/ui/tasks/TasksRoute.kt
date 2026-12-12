@@ -103,6 +103,8 @@ fun TasksRoute(
     // The New project or Rename page, and what it holds; here so they outlive the page.
     var projectPage by rememberSaveable { mutableIntStateOf(PROJECT_PAGE_NONE) }
     var projectName by rememberSaveable { mutableStateOf("") }
+    // The project the Rename page renames: the one it opened on, even if the title shows another one meanwhile.
+    var renamingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pickedType by rememberSaveable { mutableIntStateOf(ProjectType.SIMPLE_LIST.ordinal) }
     // Lives here, not in TasksScreen, so unsent text survives a visit to the Completed page.
     var fieldText by rememberSaveable { mutableStateOf("") }
@@ -188,7 +190,7 @@ fun TasksRoute(
     val editingGone = editingId != null && all.none { it.id == editingId }
     val movingGone = movingId != null && movingTask == null
     val datePageGone = datePageFor != null && datePageTask == null
-    val renameGone = projectPage == PROJECT_PAGE_RENAME && project == null
+    val renameGone = projectPage == PROJECT_PAGE_RENAME && projects.none { it.id == renamingId }
     LaunchedEffect(editingGone, movingGone, datePageGone, renameGone) {
         if (editingGone) endEdit()
         if (movingGone) movingId = null
@@ -236,6 +238,7 @@ fun TasksRoute(
                 itemCount = projectTasks.size,
                 onRename = {
                     projectName = current.name
+                    renamingId = current.id
                     projectPage = PROJECT_PAGE_RENAME
                 },
                 onType = { type ->
@@ -296,7 +299,7 @@ fun TasksRoute(
     }
     // Completed and the due date page are Tasks' sub-pages: their gestures are the list's, without its Add field.
     ProvideScreenGestures(ScreenGestures(GestureScreen.TaskSubPage, onGoHome = onGoHome)) {
-        if (projectPage == PROJECT_PAGE_NEW || (projectPage == PROJECT_PAGE_RENAME && project != null)) {
+        if (projectPage == PROJECT_PAGE_NEW || (projectPage == PROJECT_PAGE_RENAME && !renameGone)) {
             val creating = projectPage == PROJECT_PAGE_NEW
             ProjectPage(
                 title = if (creating) "New project" else "Rename project",
@@ -312,8 +315,8 @@ fun TasksRoute(
                         if (creating) {
                             val type = ProjectType.entries[pickedType]
                             scope.launchWrite { repository.createProject(name, type)?.let { chosenProject = it } }
-                        } else if (project != null) {
-                            scope.launchWrite { repository.renameProject(project.id, name) }
+                        } else {
+                            renamingId?.let { id -> scope.launchWrite { repository.renameProject(id, name) } }
                         }
                     }
                 },
