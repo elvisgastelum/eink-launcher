@@ -356,6 +356,69 @@ class LanHubTest {
         assertEquals(4, active)
     }
 
+    @Test
+    fun hubOpensWithoutTheTasksLineWhenTheCountsSupplierThrows() {
+        val throwing = LanRouter(
+            SharedStorage(root),
+            auth,
+            LanPages("E-Ink Launcher", clock),
+            taskCounts = { throw IllegalStateException("unreadable") },
+        ) { it == HOST }
+        val cookie = signInThrough(throwing)
+        val response = getThrough(throwing, "/", cookie)
+        assertEquals(200, response.status)
+        val html = response.bodyText()
+        assertTrue(filesChoice.containsMatchIn(html))
+        assertTrue(html.contains("""<a class="choice" href="/tasks"><b>Tasks</b></a>"""))
+        assertFalse(html.contains("<b>Tasks</b><span>"))
+    }
+
+    @Test
+    fun oldFolderLinkRedirectKeepsHeaderBreaksAndHostsEncoded() {
+        val cookie = signIn()
+        val breaks = get("/?path=Books%0D%0AX-A:%20b", cookie)
+        assertEquals(303, breaks.status)
+        val breakLocation = breaks.header("Location")!!
+        assertTrue(breakLocation, breakLocation.startsWith("/files?"))
+        assertFalse(breakLocation, breakLocation.contains('\r') || breakLocation.contains('\n'))
+        assertTrue(breakLocation, breakLocation.contains("%0D%0A"))
+
+        val hosts = get("/?path=%2F%2Fevil.example", cookie)
+        assertEquals(303, hosts.status)
+        val hostLocation = hosts.header("Location")!!
+        assertFalse(hostLocation, hostLocation.startsWith("//"))
+        assertTrue(hostLocation, hostLocation.startsWith("/files?path="))
+        assertEquals("/files?path=//evil.example", hostLocation)
+    }
+
+    @Test
+    fun signedInHubAndTasksCarryTheCspAndNoStoreHeaders() {
+        val cookie = signIn()
+        listOf("/", "/tasks").forEach {
+            val response = get(it, cookie)
+            assertEquals(it, 200, response.status)
+            assertEquals(it, "no-store", response.header("Cache-Control"))
+            assertTrue(it, response.header("Content-Security-Policy")?.startsWith("default-src 'none'") == true)
+        }
+    }
+
+    private fun signInThrough(target: LanRouter): String {
+        val body = "pin=${UrlCoding.encode("482913", keepSlash = false)}&next=${UrlCoding.encode("/", keepSlash = false)}"
+        val response = target.handle(
+            rawRequest(
+                "POST",
+                "/signin",
+                HOST,
+                listOf("Content-Type" to "application/x-www-form-urlencoded", "Origin" to "http://$HOST"),
+                body,
+            ),
+        )
+        return cookieNamed(response, LanRouter.SESSION_COOKIE)!!.substringBefore(';')
+    }
+
+    private fun getThrough(target: LanRouter, path: String, cookie: String): HttpResponse =
+        target.handle(rawRequest("GET", path, HOST, listOf("Cookie" to cookie)))
+
     private companion object {
         const val HOST = "192.168.1.5:8080"
     }

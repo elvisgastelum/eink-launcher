@@ -153,7 +153,7 @@ class LanRouterTest {
 
     @Test
     fun nextOutsideThePageIsIgnored() {
-        listOf("//evil.example/", "http://evil.example/", "/\\evil.example", "/files?path=Books\r\nX-A: b", "/download?path=x")
+        listOf("//evil.example/", "http://evil.example/", "/\\evil.example", "/files?path=Books\r\nX-A: b", "/?path=Books\r\nX-A: b", "/download?path=x")
             .forEach { next ->
                 now += LanAuth.MIN_CHECK_INTERVAL_NANOS
                 assertEquals(next, "/", postPin("482913", next = next).header("Location"))
