@@ -223,13 +223,13 @@ Android 13 and later can block notification access for an app installed outside 
 | 9.1 | Look at the bottom-right corner of home. | A 3 × 3 grid of dots, with no circle and no outline. | ☐ Pass ☐ Fail |
 | 9.2 | Tap it. | The all-apps list opens with the "Search apps" field not focused. | ☐ Pass ☐ Fail |
 | 9.3 | Settings > "Home". Look at the "Home button" line, then tap it. | A grey line reads "Home button · App list". Tapping it does nothing: no ripple, no pop-up and no picker. | ☐ Pass ☐ Fail |
-| 9.5 | Install this build over an older build that had a home button choice other than App list saved (for example "Home button: Nothing"), then look at home and tap the button. | The button shows and opens the all-apps list. The old choice changes nothing. | ☐ Pass ☐ Fail |
-| 9.6 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
-| 9.7 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |
-| 9.8 | Set a note far longer than the screen width, with "Save". | Home shows it on one line ending with "…". | ☐ Pass ☐ Fail |
-| 9.9 | Open the note, tap "Clear", then "Save". | The row reads "Footer note: Off" and home shows no footer. | ☐ Pass ☐ Fail |
-| 9.10 | Open the note, type text, then press Back. | Nothing is saved. | ☐ Pass ☐ Fail |
-| 9.11 | Look at the button and the footer on the e-ink screen. | Both are crisp and readable, with no grey or ghosting. | ☐ Pass ☐ Fail |
+| 9.4 | Install this build over an older build that had a home button choice other than App list saved (for example "Home button: Nothing"), then look at home and tap the button. | The button shows and opens the all-apps list. The old choice changes nothing. | ☐ Pass ☐ Fail |
+| 9.5 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
+| 9.6 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |
+| 9.7 | Set a note far longer than the screen width, with "Save". | Home shows it on one line ending with "…". | ☐ Pass ☐ Fail |
+| 9.8 | Open the note, tap "Clear", then "Save". | The row reads "Footer note: Off" and home shows no footer. | ☐ Pass ☐ Fail |
+| 9.9 | Open the note, type text, then press Back. | Nothing is saved. | ☐ Pass ☐ Fail |
+| 9.10 | Look at the button and the footer on the e-ink screen. | Both are crisp and readable, with no grey or ghosting. | ☐ Pass ☐ Fail |
 
 ## 10. Apps and favorites
 

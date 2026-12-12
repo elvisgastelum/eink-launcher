@@ -22,7 +22,7 @@ enum class GestureScreen {
     /** A page Tasks opens over its list: Completed and the due date month page. */
     TaskSubPage,
 
-    /** Every other screen: Settings and its pages, the pickers, About, permission pages and LAN sharing. */
+    /** Every other screen: Settings and its pages, About, permission pages and LAN sharing. */
     Other,
 }
 

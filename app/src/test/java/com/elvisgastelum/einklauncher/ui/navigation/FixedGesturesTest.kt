@@ -48,6 +48,7 @@ import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
@@ -688,6 +689,62 @@ class FixedGesturesTest {
         doubleTapOn(LAN_SHARING_TAG, edge = true)
         assertEquals(1, flashes)
         compose.onNodeWithTag(LAN_SHARING_TAG).assertIsDisplayed()
+    }
+
+    /**
+     * Reaches the permission page the way a user does: Settings > Notifications > "Notification access". The stack is then
+     * home, Settings (with the Notifications section open) and the permission page.
+     */
+    private fun showPermissionPage() {
+        show()
+        navigator.openSettings()
+        settle()
+        openSection("Notifications")
+        reveal("Notification access")
+        compose.onNode(hasText("Notification access") and hasClickAction()).performClick()
+        settle()
+        settle()
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
+    }
+
+    private fun assertOnNotificationsSection() {
+        // A section lays its rows out one frame after it opens.
+        settle()
+        settle()
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
+        assertTrue(isDisplayed(hasText("Notification access")))
+        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
+    }
+
+    @Test
+    fun permissionPageLeftToRightReturnsToTheNotificationsSection() {
+        showPermissionPage()
+        swipeRightOn(PERMISSION_EXPLANATION_TAG)
+        assertOnNotificationsSection()
+    }
+
+    @Test
+    fun permissionPageRightToLeftStays() {
+        showPermissionPage()
+        swipeLeftOn(PERMISSION_EXPLANATION_TAG)
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
+    }
+
+    @Test
+    fun permissionPageLongPressOnEmptySpaceOpensTheSectionList() {
+        showPermissionPage()
+        longPressOn(PERMISSION_EXPLANATION_TAG, edge = true)
+        assertOnSettings()
+        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
+    }
+
+    @Test
+    fun permissionPageDoubleTapFlashesOnce() {
+        showPermissionPage()
+        doubleTapOn(PERMISSION_EXPLANATION_TAG, edge = true)
+        assertEquals(1, flashes)
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
     }
 
     @Test
