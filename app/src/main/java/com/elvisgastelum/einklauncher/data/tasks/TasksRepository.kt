@@ -520,13 +520,36 @@ class TasksRepository(
     }
 
     /** A tap on the habit's box for today ([calendar]): a yes or no habit turns, a count habit adds one ([HabitRules.tick]). */
-    suspend fun tickHabit(id: Long) {
-        val today = calendar().today
+    suspend fun tickHabit(id: Long) = changeHabitDay(id, calendar().today, HabitRules::tick)
+
+    // Habit heat maps (MVP-135): the month page fixes a past day and a count habit's page takes one off today, each in
+    // one edit through [changeHabitDay], the history write a tick makes.
+
+    /**
+     * A tap on [date] on the habit's month page: a done day goes back to 0 (its entry goes) and any other day takes the
+     * habit's target ([HabitRules.fix]). Today and any earlier day can be fixed, even before the habit was made; a day
+     * after today ([calendar]) changes nothing.
+     */
+    suspend fun fixHabitDay(id: Long, date: LocalDate) {
+        if (date.isAfter(calendar().today)) return
+        changeHabitDay(id, date, HabitRules::fix)
+    }
+
+    /** The count habit page's "−": today's count ([calendar]) less one, never below 0 ([HabitRules.lessOne]). */
+    suspend fun lowerHabit(id: Long) = changeHabitDay(id, calendar().today) { _, count -> HabitRules.lessOne(count) }
+
+    /**
+     * One edit that sets the habit [id]'s count on [date] to [change] of its stored count, which leaves every other
+     * history entry as it was. Nothing is written when the habit is gone or the count stays the same.
+     */
+    private suspend fun changeHabitDay(id: Long, date: LocalDate, change: (Habit, Int) -> Int) {
         dataStore.edit { prefs ->
             val habit = readHabits(prefs).firstOrNull { it.id == id } ?: return@edit
             val stored = prefs[TasksKeys.HABIT_HISTORY]
-            val count = HabitHistoryCodec.decode(stored).count(id, today)
-            writeHabitHistory(prefs, HabitHistoryCodec.withCount(stored, id, today, HabitRules.tick(habit, count)))
+            val count = HabitHistoryCodec.decode(stored).count(id, date)
+            val changed = change(habit, count)
+            if (changed == count) return@edit
+            writeHabitHistory(prefs, HabitHistoryCodec.withCount(stored, id, date, changed))
         }
     }
 
