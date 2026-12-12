@@ -22,8 +22,13 @@ class DeviceNameSourceTest {
 
     private fun observers() = shadowOf(context.contentResolver).getContentObservers(uri)
 
+    /**
+     * With no change to the phone's name, collecting still gives a first signal, and the observer is registered
+     * by then. This test runs on one thread, so it cannot tell whether the signal was sent before or after the
+     * registration; it pins only that the signal comes without a change.
+     */
     @Test
-    fun theAndroidSourceSignalsOnceItsObserverIsRegistered() = runBlocking {
+    fun theAndroidSourceSendsAFirstSignalWithoutAChange() = runBlocking {
         var registeredAtSignal = false
         withTimeout(5_000) {
             DeviceNameSource.android(context).changes()
