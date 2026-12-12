@@ -14,6 +14,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
+import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
@@ -331,6 +332,11 @@ class TasksRepository(
 
     /** Puts item [id] in [aisle], by name; null or blank takes it out of every aisle. */
     suspend fun setAisle(id: Long, aisle: String?) = update { ShoppingRules.setAisle(it, id, aisle) }
+
+    // Planned effort (MVP-128).
+
+    /** Plans task [id] at [points] of [EffortRules.SCALE]; null, or a value off the scale, clears it. */
+    suspend fun setEffort(id: Long, points: Int?) = update { EffortRules.setEffort(it, id, points) }
 
     /** Adds [name] after the last aisle of project [projectId]; a blank or listed name changes nothing. */
     suspend fun addAisle(projectId: Long, name: String) =
