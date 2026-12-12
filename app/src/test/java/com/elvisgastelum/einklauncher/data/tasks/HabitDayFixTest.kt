@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.data.tasks
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -60,6 +62,8 @@ class HabitDayFixTest {
     private val clock = TestClock(Instant.parse("2026-12-12T10:00:00Z"))
     private val today = LocalDate.of(2026, 12, 12)
     private val historyKey = stringPreferencesKey("habit_history")
+    private val habitsKey = stringPreferencesKey("habits")
+    private val laterKey = stringPreferencesKey("a_later_key")
 
     @After
     fun cancelScopes() {
@@ -135,6 +139,15 @@ class HabitDayFixTest {
         val water = repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))!!
         repo.tickHabit(read)
         repeat(3) { repo.tickHabit(water) }
+        // Data this version cannot read stays as it is: a habit entry, a key from a later version and another
+        // habit's days that are not dates and counts.
+        val unreadableHabit = """{"id":"later","name":7}"""
+        val otherDays = """"99":{"someday":1,"2026-12-01":"lots"}"""
+        store.edit { prefs ->
+            prefs[habitsKey] = prefs[habitsKey]!!.removeSuffix("]") + ",$unreadableHabit]"
+            prefs[historyKey] = prefs[historyKey]!!.removeSuffix("}") + ",$otherDays}"
+            prefs[laterKey] = "from a later version"
+        }
         val before = store.data.first().asMap()
 
         repo.fixHabitDay(read, today.minusDays(3))
@@ -142,10 +155,17 @@ class HabitDayFixTest {
         val fixed = store.data.first().asMap()
         assertEquals(before - historyKey, fixed - historyKey)
         assertNotEquals(before[historyKey], fixed[historyKey])
+        assertTrue(fixed[habitsKey].toString().endsWith(",$unreadableHabit]"))
+        assertTrue(fixed[historyKey].toString().contains(otherDays))
+        assertEquals("from a later version", fixed[laterKey])
 
         repo.fixHabitDay(read, today.minusDays(3))
 
-        assertEquals(before, store.data.first().asMap())
+        val undone = store.data.first().asMap()
+        assertEquals(before, undone)
+        assertTrue(undone[habitsKey].toString().endsWith(",$unreadableHabit]"))
+        assertTrue(undone[historyKey].toString().contains(otherDays))
+        assertEquals("from a later version", undone[laterKey])
     }
 
     @Test
