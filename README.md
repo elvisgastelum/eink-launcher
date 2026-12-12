@@ -22,7 +22,7 @@ v1 includes:
   - Tasks and its Completed page: swipe up and down turn pages, right to left goes home, left to right goes back; swipe down on the first page of Tasks puts the cursor in the "Add a task" field with the keyboard up
   - Settings, LAN sharing, About and the other pages: swipe up and down turn pages, left to right is Back, as Android's Back
   - everywhere: double tap refreshes the screen, long-press opens Settings (on a Settings page, the list of sections)
-  - the choices in Settings > "Gestures" are still saved and shown, but change nothing
+  - Settings > "Gestures" lists this map, and nothing in it can be changed (choices saved by older versions are kept but ignored)
 - paging by swipe and by page dots on the right edge instead of scrolling
 - settings in six sections, each on its own page (Display, Home, Gestures, Notifications, LAN sharing and More), with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash
 
@@ -44,7 +44,6 @@ v1 includes:
 - When you open LAN sharing, the launcher may ask for location access with Android's own dialog. It is used only to show the Wi-Fi network's name on that screen, because Android gives the name only to apps with precise location access, and only while location is on. The launcher reads no location, and never stores or sends the name. Android may still list the launcher among apps that used location, because it counts giving out the name as a location access. If you refuse, the screen shows "Connected" and sharing works the same.
 - On Android 17 and later, Start sharing also asks for Android's Nearby devices permission, so computers on your Wi-Fi can reach the phone. It is used only while sharing. If you refuse, sharing does not start.
 - Notification access is optional and off until you turn it on. It is used only to know which apps have notifications and how many. The launcher never reads a notification's title, text or contents, and keeps the count only in memory. Nothing it reads leaves the phone.
-- The accessibility service is optional and off until you turn it on. It is used only for Recent apps, Lock screen and the notifications panel, when you ask for them. It reads no screen content and receives no accessibility events.
 
 The same statement is in the app under Settings > About & licences > Privacy.
 

@@ -44,7 +44,7 @@ The phone drawings show text size M on a 720 × 1440 screen. They are proportion
 ### Choices
 
 - Short choice lists, up to 6 short options, open as a pop-up over the screen (screen 8). The current choice is underlined. Tapping one saves it and closes the pop-up; Cancel or Back closes without changes.
-- Longer lists, such as the action picker, open as a page. The current item is underlined there too.
+- Longer lists, such as Favorites order, open as a page. The selected item is underlined there too.
 - Confirmation pop-ups put the action in the main button and a plain Cancel beside it.
 - On/Off settings switch with one tap and need no pop-up.
 
@@ -127,7 +127,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
-| 1 · Home | [png](png/01-home.png) | MVP-68, MVP-79 | The rows have no monograms and less space between them, so 10 fit instead of 6. **Top right** opens LAN sharing. **Bottom right** runs the home button action (App list by default; "Nothing" hides it). The footer note sits bottom left. Dots show only when there is a second page. |
+| 1 · Home | [png](png/01-home.png) | MVP-68, MVP-79 | The rows have no monograms and less space between them, so 10 fit instead of 6. **Top right** opens LAN sharing. **Bottom right** always opens the app list. The footer note sits bottom left. Dots show only when there is a second page. |
 | 2 · Home · centred, no favorites | [png](png/02-home-centred-no-favorites.png) | MVP-68 | This is the empty home with a 12-hour clock. The Layout setting becomes **Left** (default) or **Centered**; a saved "Left with circles" loads as Left. |
 | 3 · App list | [png](png/03-app-list.png) | MVP-72 | Rows are bold and left aligned, and the A–Z index hugs the right margin. Swipe down on page 1 to focus the search field and bring up the keyboard; swipe left to right to return home (MVP-97). The last row of the last page is **E-Ink Launcher Settings**, named apart from Android's Settings app; search results show it only when the query matches it. |
 | 4 · Search | [png](png/04-search.png) | MVP-72 | The results sit above the keyboard, with page dots when needed. With no match it shows **No apps match**. The keyboard's Go key opens the only match. |
@@ -142,10 +142,8 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | --- | --- | --- | --- |
 | 7 · Settings · page 1 | [png](png/07-settings-page-1.png) | MVP-69 | Each setting shows its **name** in bold with its **value** below. On/Off settings switch with one tap. Settings with choices open a pop-up (8). The − and + buttons are only as wide as their text. Close sits at the right margin. |
 | 8 · Choice pop-up · Text size | [png](png/08-choice-pop-up-text-size.png) | MVP-69 | A pop-up for Text size, Theme, Typeface, Clock and Layout. The current choice is underlined. Tapping a choice saves it and closes the pop-up; Cancel or Back closes it without changes. |
-| 9 · Settings · page 2 | [png](png/09-settings-page-2.png) | MVP-69, MVP-86 | New settings: **Tasks on home** (default This week; pop-up E1, status line E) and **Tasks** as the left-to-right swipe. The action picker gains Tasks as a tenth choice (11). Rows page automatically: the grey, non-tappable "Long-press · Settings · always" row follows Swipe right to left, on the next page when it does not fit. |
+| 9 · Settings · page 2 | [png](png/09-settings-page-2.png) | MVP-69, MVP-86 | New settings: **Tasks on home** (default This week; pop-up E1, status line E) and **Tasks** as the left-to-right swipe. The Home section's home button is a grey read-only line, "Home button · App list". The Gestures section is the fixed gesture map as grey read-only lines, paged like any list; there are no pickers. |
 | 10 · Settings · page 3 | [png](png/10-settings-page-3.png) | MVP-69, MVP-79, MVP-80 | The new LAN sharing section has the sharing screen (22–23), the name (25) and the All files access page (21). Count and badges get shorter names. |
-| 11 · Action picker | [png](png/11-action-picker.png) | MVP-70, MVP-83 | With 10 options this is a page, not a pop-up. The current one is underlined. When Open app is current it reads **Open app · WhatsApp**. Choosing an action that needs the service while it's off opens its explanation page (18). |
-| 12 · App picker | [png](png/12-app-picker.png) | MVP-70 | It shows the visible apps A–Z with the same letter index as the app list (it shows page dots today). Tapping an app saves it and returns to Settings. |
 
 ### Settings sub-pages
 
@@ -161,7 +159,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
-| 18 · Permission page | [png](png/18-permission-page.png) | MVP-72 | The page is the same for Notification access, the Accessibility service and All files access. Each page has one section; the main button sits at the bottom centre, and it no longer gets cut off ("Open notification acc…"). |
+| 18 · Permission page | [png](png/18-permission-page.png) | MVP-72 | The page is the same for Notification access and All files access. Each page has one section; the main button sits at the bottom centre, and it no longer gets cut off ("Open notification acc…"). |
 | 19 · First run · step 1 | [png](png/19-first-run-step-1.png) | MVP-72 | If it is already the default: **Continue** (filled). If you said no: **Skip** · **Open home settings**. |
 | 20 · First run · step 2 | [png](png/20-first-run-step-2.png) | MVP-72 | Every row keeps a fixed space for the ✓, so names never shift when you tick or untick them. |
 
