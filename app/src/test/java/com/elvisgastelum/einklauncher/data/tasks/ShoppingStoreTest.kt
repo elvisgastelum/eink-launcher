@@ -278,6 +278,42 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun writesToOtherProjectsKeepAShoppingListAndAnUnreadableEntryByteForByte() = test {
+        val handle = open()
+        val inbox = """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-01T08:00:00Z"}"""
+        val groceries = """{"id":3,"name":"Groceries","type":"shopping","order":3,"createdAt":"2026-12-03T08:00:00Z",""" +
+            """"shopping":{"aisles":["Produce","Pet food"],"history":[{"text":"Milk","amount":2,"aisle":"Dairy"},""" +
+            """{"text":"Coffee"}]}}"""
+        // From a newer build: a type this build cannot read, holding shopping data.
+        val unreadable = """{"id":9,"name":"Garden","type":"greenhouse","order":9,"createdAt":"2026-12-09T08:00:00Z",""" +
+            """"shopping":{"aisles":["Seeds"],"history":[{"text":"Basil","amount":3}]}}"""
+        handle.store.edit {
+            it[storeVersionKey] = 2
+            it[projectsKey] = "[$inbox,$groceries,$unreadable]"
+            it[projectTasksKey] = "[]"
+            it[nextIdKey] = 1L
+            it[nextProjectIdKey] = 10L
+        }
+        val repo = handle.repo
+        val writes: List<Pair<String, suspend () -> Unit>> = listOf(
+            "Rename Inbox" to { repo.renameProject(1L, "Errands") },
+            "Change Inbox's type" to { repo.setProjectType(1L, ProjectType.SIMPLE_LIST) },
+            "Create a project" to { repo.createProject("Ideas", ProjectType.SIMPLE_LIST) },
+            "Delete Inbox" to { repo.deleteProject(1L) },
+        )
+
+        for ((write, run) in writes) {
+            val before = handle.store.data.first()[projectsKey]!!
+            run()
+            val after = handle.store.data.first()[projectsKey]!!
+            assertTrue("$write stored nothing", after != before)
+            assertTrue("$write changed Groceries: $after", after.contains(groceries))
+            assertTrue("$write changed the unreadable entry: $after", after.contains(unreadable))
+        }
+        assertFalse(handle.store.data.first()[projectsKey]!!.contains("Errands"))
+    }
+
+    @Test
     fun clearCheckedWithNothingTickedStoresNothing() = test {
         val handle = open()
         val repo = handle.repo
