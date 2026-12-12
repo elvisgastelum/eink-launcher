@@ -463,6 +463,8 @@ class ProjectsRouteTest {
         // Delete removes the project and its items, and shows the first To-do project again.
         openMenu("Delete")
         popUpAction("Delete").performClick()
+        // The title switches before the delete is stored, so wait for the store.
+        compose.waitUntil(timeoutMillis = 5_000) { projects().size == 3 }
         waitForText("Later ▾")
         assertEquals(listOf("Later", "Ideas", "Empty"), projects().map { it.name })
         assertEquals(setOf("Plan", "Spark"), tasks().map { it.text }.toSet())
@@ -490,6 +492,8 @@ class ProjectsRouteTest {
         openMenu("Delete")
         compose.onNode(inPopUp("\"Inbox\" is deleted from the phone. It holds no items.")).assertExists()
         popUpAction("Delete").performClick()
+        // The title switches before the delete is stored, so wait for the store.
+        compose.waitUntil(timeoutMillis = 5_000) { projects().isEmpty() }
         waitForText("All projects ▾")
         waitForText("No projects yet.")
         compose.onNodeWithText("Tap the title to make one.").assertExists()
