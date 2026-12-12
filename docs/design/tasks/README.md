@@ -23,7 +23,7 @@ Each page is a standalone HTML file. Open it in a browser. The drawings are roug
 4. Home counts tasks due today in To-do and Development projects, plus habits left today.
 5. Today's tasks move into a To-do project named Inbox, unchanged.
 6. A project's type can change later; data is always kept.
-7. LAN pages say "E-Ink Launcher" (MVP-122).
+7. LAN pages say "E-Ink Launcher"; the default .local name comes from the phone's device name, with fallback "eink-launcher"; a typed name wins (MVP-122).
 
 ## Owner's approvals (verbatim)
 
