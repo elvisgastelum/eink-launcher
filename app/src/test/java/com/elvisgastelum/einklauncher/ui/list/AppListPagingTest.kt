@@ -600,6 +600,27 @@ class AppListPagingTest {
     }
 
     @Test
+    fun rowsFollowTheMeasuredPitchAndFillThePageAtEveryTextSize() {
+        // App list rows are 1.75 x their text size (24, 28, 32 and 40 sp), at least 48 dp: the touch minimum sets S.
+        val pitch = mapOf(TextSize.S to 48f, TextSize.M to 49f, TextSize.L to 56f, TextSize.XL to 70f)
+        var size by mutableStateOf(TextSize.M)
+        compose.setContent { EInkTheme(textSize = size) { list(apps(), LauncherSettings()) } }
+        for (current in TextSize.entries) {
+            size = current
+            settle()
+            val expected = pitch.getValue(current) * density
+            val rows = shownLabels().map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }.sortedBy { it.top }
+            assertTrue("rows at $current", rows.size >= 2)
+            rows.forEach { assertEquals("row height at $current", expected, it.height, 1f) }
+            rows.zipWithNext().forEach { (a, b) -> assertEquals("row pitch at $current", expected, b.top - a.top, 1f) }
+            // The page holds as many rows as the pitch fits: one more would cross its bottom.
+            val page = compose.onNodeWithTag(APP_LIST_PAGE_TAG).fetchSemanticsNode().boundsInRoot
+            assertTrue("last row inside the page at $current", rows.last().bottom <= page.bottom + 1f)
+            assertTrue("one more row would not fit at $current", rows.last().bottom + expected > page.bottom)
+        }
+    }
+
+    @Test
     fun everythingFitsAtEveryTextSize() {
         var size by mutableStateOf(TextSize.M)
         compose.setContent { EInkTheme(textSize = size) { list(lettered(), LauncherSettings()) } }

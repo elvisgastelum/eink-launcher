@@ -219,7 +219,7 @@ internal fun ChoicePopUp(
             val selected = index == current
             val color = if (index in greyed) colors.divider else colors.content
             Box(
-                Modifier.fillMaxWidth().heightIn(min = EInkTheme.sizes.MinTouchTarget)
+                Modifier.fillMaxWidth().heightIn(min = EInkTheme.spacing.MenuRow)
                     .noMotionClickable(role = Role.RadioButton) { onChoose(index) }
                     .semantics { this.selected = selected },
                 contentAlignment = Alignment.CenterStart,

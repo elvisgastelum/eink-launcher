@@ -1,16 +1,70 @@
 package com.elvisgastelum.einklauncher.ui.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import kotlin.math.roundToInt
 
-/** Spacing scale. Every value is a multiple of 4 dp. */
-object EInkSpacing {
-    val None = 0.dp
-    val XS = 4.dp
-    val S = 8.dp
-    val M = 16.dp
-    val L = 24.dp
-    val XL = 32.dp
-    val XXL = 48.dp
+/**
+ * Gaps between and inside items: rows, sections, buttons, menus, pop-ups and lists. They scale with the chosen text
+ * size by the type scale's factors, 6/7 at S, 1 at M, 8/7 at L and 10/7 at XL, rounded to whole dp, so small text gets
+ * small gaps (docs/design/redesign/README.md, "Spacing between items"). At M every gap is a multiple of 4 dp.
+ *
+ * Distances from the screen's edges are not gaps: they stay [EInkSizes.Margin] at every text size.
+ */
+@Immutable
+class EInkSpacing private constructor(val textSize: TextSize) {
+    private val factor = textSizeFactor(textSize)
+
+    val None: Dp = 0.dp
+    val XS: Dp = gap(4)
+    val S: Dp = gap(8)
+    val M: Dp = gap(16)
+    val L: Dp = gap(24)
+    val XL: Dp = gap(32)
+    val XXL: Dp = gap(48)
+
+    /**
+     * The height of one menu or pop-up row (the app menu, the task menu, a choice pop-up): the touch target at M, scaled
+     * like every gap, and never under [EInkSizes.MinTouchTarget]. What the label leaves of it is the gap between rows.
+     */
+    val MenuRow: Dp = maxOf(EInkSizes.MinTouchTarget, gap(48))
+
+    /**
+     * How tall a one-line row of [style] text is, baseline to baseline: [ROW_PITCH] × its font size, the measured
+     * standard, where the empty gap between one row and the next is about the text size. Rows stay at least
+     * [EInkSizes.MinTouchTarget] tall, so where 1.75 × the size is under 48 dp the touch minimum sets the pitch.
+     */
+    fun rowPitch(style: TextStyle, density: Density): Dp = with(density) {
+        maxOf(EInkSizes.MinTouchTarget, (style.fontSize * ROW_PITCH).toDp())
+    }
+
+    /**
+     * The padding above and below a row of [style] text that can wrap: what [rowPitch] adds to one line of it, so a row
+     * that wraps keeps a gap to its neighbours. A one-line row is [rowPitch] tall with or without it.
+     */
+    fun rowPadding(style: TextStyle, density: Density): Dp = with(density) {
+        val line = if (style.lineHeight.isSpecified) style.lineHeight.toDp() else style.fontSize.toDp()
+        ((style.fontSize * ROW_PITCH).toDp() - line).coerceAtLeast(0.dp) / 2
+    }
+
+    private fun gap(atM: Int): Dp = (atM * factor).roundToInt().dp
+
+    override fun toString(): String = "EInkSpacing($textSize)"
+
+    companion object {
+        /** A one-line row is this many times its font size tall, baseline to baseline (inkOS measured 1.78). */
+        const val ROW_PITCH = 1.75f
+
+        private val bySize = TextSize.entries.associateWith { EInkSpacing(it) }
+
+        /** The gaps for text size [size]. */
+        fun forTextSize(size: TextSize): EInkSpacing = bySize.getValue(size)
+    }
 }
 
 /** Component sizes, the same at every text size. Multiples of 4 dp, except the 2 dp [Hairline] divider. */

@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -32,7 +31,8 @@ const val LAUNCHER_APP_ROW_BADGE_TAG = "launcherAppRowBadge"
  *
  * The row draws only the label: left aligned in [AppRowLayout.LEFT], centred in [AppRowLayout.CENTERED]. The label
  * is one line in [textStyle] (the app list role unless the caller passes another, such as home's favorites role),
- * ellipsized, never wrapped, with [verticalPadding] above and below it.
+ * ellipsized, never wrapped, and centred in a row as tall as the measured pitch: 1.75 × the text size, at least 48 dp
+ * ([com.elvisgastelum.einklauncher.ui.theme.EInkSpacing.rowPitch]).
  *
  * With [fillWidth] (the default, as in the app list) the whole width taps the app. Without it (home's favorites) only
  * the label and its badge do: the target is as wide as they are, placed at the start or centre by [layout], and the
@@ -50,15 +50,14 @@ fun LauncherAppRow(
     onLongClick: (() -> Unit)? = null,
     badgeDescription: String? = null,
     textStyle: TextStyle = EInkTheme.typography.appRow,
-    verticalPadding: Dp = EInkTheme.spacing.S,
     fillWidth: Boolean = true,
 ) {
     val centered = layout == AppRowLayout.CENTERED
     if (fillWidth) {
-        AppRowTarget(label, centered, onClick, modifier.fillMaxWidth(), onLongClick, badgeDescription, textStyle, verticalPadding)
+        AppRowTarget(label, centered, onClick, modifier.fillMaxWidth(), onLongClick, badgeDescription, textStyle)
     } else {
         Box(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
-            AppRowTarget(label, centered, onClick, Modifier, onLongClick, badgeDescription, textStyle, verticalPadding)
+            AppRowTarget(label, centered, onClick, Modifier, onLongClick, badgeDescription, textStyle)
         }
     }
 }
@@ -73,19 +72,17 @@ private fun AppRowTarget(
     onLongClick: (() -> Unit)?,
     badgeDescription: String?,
     textStyle: TextStyle,
-    verticalPadding: Dp,
 ) {
     Row(
         modifier
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .heightIn(min = EInkTheme.rowPitch(textStyle))
             .semantics { if (badgeDescription != null) stateDescription = badgeDescription }
             .noMotionClickable(
                 role = Role.Button,
                 onLongClickLabel = if (onLongClick != null) "Actions" else null,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            )
-            .padding(vertical = verticalPadding),
+            ),
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {

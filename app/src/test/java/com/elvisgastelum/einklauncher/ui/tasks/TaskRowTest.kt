@@ -187,5 +187,7 @@ class TaskRowTest {
     @Test fun heightFitsWrappedTitleAtDefaultSize() = heightFits(longTitle, "Overdue · Dec 8", TextSize.DEFAULT)
     @Test fun heightFitsShortTitleAtLargestSize() = heightFits("Buy milk", null, TextSize.XL)
     @Test fun heightFitsShortTitleWithSubtitleAtLargestSize() = heightFits("Buy milk", "Today", TextSize.XL)
-    @Test fun heightFitsWrappedTitleAtLargestSize() = heightFits(longTitle, "Overdue · Dec 8", TextSize.XL)
+    // At XL the wrapped row, with its gaps scaled, is taller than the default 470 dp test screen, which would clip it.
+    @Test @Config(qualifiers = "h800dp")
+    fun heightFitsWrappedTitleAtLargestSize() = heightFits(longTitle, "Overdue · Dec 8", TextSize.XL)
 }

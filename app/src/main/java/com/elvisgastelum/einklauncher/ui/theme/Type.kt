@@ -84,9 +84,9 @@ private val Field = Role(24, 32, FontWeight.Bold)
 
 /**
  * How [size] scales the M sizes: S, L and XL are 6/7, 8/7 and 10/7 of M, the steps the launcher already
- * used (24, 28, 32 and 40 sp for a 28 sp row).
+ * used (24, 28, 32 and 40 sp for a 28 sp row). The gaps in [EInkSpacing] scale by the same factors.
  */
-private fun factor(size: TextSize): Float = when (size) {
+internal fun textSizeFactor(size: TextSize): Float = when (size) {
     TextSize.S -> 6f / 7f
     TextSize.M -> 1f
     TextSize.L -> 8f / 7f
@@ -98,7 +98,7 @@ private fun factor(size: TextSize): Float = when (size) {
  * time, "00:00", would be as wide as the whole 417 dp HiBreak screen, while 116 sp fits home's 385 dp content
  * width. The home header still has to make room for anything it places beside the clock.
  */
-private fun clockFactor(size: TextSize): Float = if (size == TextSize.XL) 6f / 5f else factor(size)
+private fun clockFactor(size: TextSize): Float = if (size == TextSize.XL) 6f / 5f else textSizeFactor(size)
 
 /** [sp] times [factor], rounded to the nearest multiple of 4 sp. */
 private fun scaled(sp: Int, factor: Float): Int = (sp * factor / 4f).roundToInt() * 4
@@ -114,7 +114,7 @@ private fun Role.style(family: FontFamily, factor: Float) = TextStyle(
 /** Builds the type scale for [typeface] at [size]. */
 fun einkTypography(typeface: LauncherTypeface, size: TextSize): EInkTypography {
     val family = typeface.fontFamily
-    val text = factor(size)
+    val text = textSizeFactor(size)
     val clock = clockFactor(size)
     return EInkTypography(
         title = Title.style(family, text),

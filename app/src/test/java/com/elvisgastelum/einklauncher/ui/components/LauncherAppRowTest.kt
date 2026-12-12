@@ -196,27 +196,31 @@ class LauncherAppRowTest {
         assertNull(badge.getOrNull(SemanticsProperties.Text))
     }
 
-    @Test fun theCallerPicksTheTextRoleAndTheVerticalPadding() {
+    @Test fun theCallerPicksTheTextRoleAndRowsFollowItsPitch() {
+        // The measured standard: a row every 1.75 x the text size, at least 48 dp (favorites 28, 32, 36 and 44 sp).
+        val pitch = mapOf(TextSize.S to 49f, TextSize.M to 56f, TextSize.L to 63f, TextSize.XL to 77f)
         for (size in TextSize.entries) {
             var favorites: TextStyle? = null
-            var padding = 0.dp
             show(size) {
                 favorites = EInkTheme.typography.favorites
-                padding = EInkTheme.spacing.XS
                 LauncherAppRow(
                     label = "Asana",
                     layout = AppRowLayout.LEFT,
                     onClick = {},
                     textStyle = EInkTheme.typography.favorites,
-                    verticalPadding = EInkTheme.spacing.XS,
                 )
             }
-            val style = favorites!!
-            assertEquals("$size", style.fontSize, layoutOf(labelNode("Asana")).layoutInput.style.fontSize)
-            // The label is at most one line height tall, so the row is the touch target or the line plus the padding.
-            val height = rowBounds().height / density
-            val most = maxOf(48f, style.lineHeight.value + 2 * padding.value)
-            assertTrue("$size: row height $height not in 48..$most", height >= 47.5f && height <= most + 0.5f)
+            assertEquals("$size", favorites!!.fontSize, layoutOf(labelNode("Asana")).layoutInput.style.fontSize)
+            assertEquals("$size row height", pitch.getValue(size), rowBounds().height / density, 1f / density)
+        }
+    }
+
+    @Test fun appListRowsFollowTheirPitchAndStayAtLeast48dp() {
+        // App list rows (24, 28, 32 and 40 sp): 1.75 x the size is under 48 dp at S, so the touch minimum sets it there.
+        val pitch = mapOf(TextSize.S to 48f, TextSize.M to 49f, TextSize.L to 56f, TextSize.XL to 70f)
+        for (size in TextSize.entries) {
+            show(size) { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT, onClick = {}) }
+            assertEquals("$size row height", pitch.getValue(size), rowBounds().height / density, 1f / density)
         }
     }
 

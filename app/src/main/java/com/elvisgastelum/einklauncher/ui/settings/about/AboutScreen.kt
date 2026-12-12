@@ -207,6 +207,9 @@ private fun AboutMain(
     val pageCount = if (fitsRow) maxOf(1, pages.size) else 1
     val current = Paging.clampPage(page, pageCount)
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
+    // A header and its row taller than the whole area (a long licence name at text size XL on a short screen) have a
+    // page of their own; there the header drops the gap above it, which the note's gap already gives, so the row fits.
+    val alone = visible.size == 1 && heights[visible.first()] > area.height
     SideEffect { onPageCount(pageCount) }
 
     Column(Modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
@@ -237,7 +240,7 @@ private fun AboutMain(
             Column {
                 visible.forEach { index ->
                     val unit = units[index]
-                    unit.header?.let { SettingsHeader(it) }
+                    unit.header?.let { SettingsHeader(it, gapAbove = !alone) }
                     PickerRow(label = unit.entry.label, onClick = { onOpen(unit.entry) })
                 }
             }

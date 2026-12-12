@@ -19,19 +19,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
-import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** The heavy bar under the current choice, as thick as the one the choice pop-up draws. */
 private val UnderlineBar = 4.dp
-
-/** Space between a label and its underline. */
-private val UnderlineGap = EInkSpacing.XS
-
-/** Space above a note line that [pickerRowHeightPx] measures: room for the underline's gap and bar. */
-private val NoteGap = UnderlineGap + UnderlineBar
 
 /**
  * One row of a settings sub-page list (screens 14 and 16): [label] in the app-row role, wrapping onto as many lines as
@@ -62,7 +56,7 @@ internal fun PickerRow(
             text = label,
             style = EInkTheme.typography.appRow,
             color = colors.content,
-            modifier = Modifier.underline(if (selected == true) colors.content else null),
+            modifier = Modifier.underline(if (selected == true) colors.content else null, EInkTheme.spacing.XS),
         )
     }
 }
@@ -82,7 +76,9 @@ internal fun pickerRowHeightPx(measurer: TextMeasurer, label: String, note: Stri
         density = density,
     ).size.height
     return with(density) {
-        val noteHeight = if (note != null) NoteGap.roundToPx() + textHeight(note, typography.value) else 0
+        // Room above the note for the underline's gap and bar.
+        val noteGap = EInkTheme.spacing.XS + UnderlineBar
+        val noteHeight = if (note != null) noteGap.roundToPx() + textHeight(note, typography.value) else 0
         maxOf(
             EInkTheme.sizes.MinTouchTarget.roundToPx(),
             textHeight(label, typography.appRow) + noteHeight + 2 * EInkTheme.spacing.S.roundToPx(),
@@ -90,10 +86,10 @@ internal fun pickerRowHeightPx(measurer: TextMeasurer, label: String, note: Stri
     }
 }
 
-/** Draws a [UnderlineBar] bar in [color] (none when null) a small gap below the text, without changing its layout. */
-private fun Modifier.underline(color: Color?): Modifier = drawBehind {
+/** Draws a [UnderlineBar] bar in [color] (none when null) [gap] below the text, without changing its layout. */
+private fun Modifier.underline(color: Color?, gap: Dp): Modifier = drawBehind {
     if (color != null) {
-        val top = size.height + UnderlineGap.toPx()
+        val top = size.height + gap.toPx()
         drawRect(color, topLeft = Offset(0f, top), size = Size(size.width, UnderlineBar.toPx()))
     }
 }
