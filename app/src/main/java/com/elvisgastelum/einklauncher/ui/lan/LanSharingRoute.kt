@@ -222,8 +222,11 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     // One request for what Start sharing still needs: local network access first, then notifications.
-    val askBeforeStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val askBeforeStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         permissionDialogOpen = false
+        // No answer at all: the dialog went away (Home, or the activity was recreated) before the owner chose. Android
+        // recorded no refusal, so none is shown and nothing starts; the next Start asks again.
+        if (results.isEmpty()) return@rememberLauncherForActivityResult
         val current = latestDeps
         // Each refusal is passed on even when it was not asked: after a refusal Android keeps, it changes nothing.
         // Allowed, or Android 16 and lower (no such permission), there is no refusal and Android is not asked.

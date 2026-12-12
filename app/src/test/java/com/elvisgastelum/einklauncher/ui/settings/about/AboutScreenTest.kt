@@ -381,6 +381,7 @@ class AboutScreenTest {
             "anywhere in the phone's shared storage, and see how many tasks are open and due today, and nothing " +
                 "else",
             "All files access, which is off until you turn it on",
+            "On Android 17 and later, Start sharing also asks for Android's Nearby devices permission",
             "only to know which apps have notifications and how many",
             "only for Recent apps, Lock screen and the notifications panel",
             "reads no screen content",
