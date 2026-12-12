@@ -14,7 +14,10 @@ internal object TasksKeys {
     val LEGACY_FORMAT_VERSION = intPreferencesKey("format_version")
     val LEGACY_TASKS = stringPreferencesKey("tasks")
 
-    /** Set by the Inbox move in the same edit as [PROJECTS] and [PROJECT_TASKS]; once set, only those are read. */
+    /**
+     * Set by the Inbox move in the same edit as [PROJECTS] and, when there are tasks, [PROJECT_TASKS]; once set, only
+     * those are read.
+     */
     val STORE_VERSION = intPreferencesKey("store_version")
 
     /** Every project (JSON, see [ProjectCodec]). */

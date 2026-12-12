@@ -270,6 +270,48 @@ class InboxMoveTest {
     }
 
     @Test
+    fun aFileWithTheVersionButNoProjectsIsNotMovedAgain() = test {
+        writeTodaysFile()
+        withPlainStore { store -> store.edit { it[intPreferencesKey("store_version")] = 2 } }
+        val before = file().readBytes()
+
+        val repo = start().repo
+
+        assertTrue(repo.projects.first().isEmpty())
+        assertTrue(repo.tasks.first().isEmpty())
+        jobs.forEach { it.cancelAndJoin() }
+        assertArrayEquals(before, file().readBytes())
+    }
+
+    @Test
+    fun aFileFromAFutureVersionIsNotMovedAndItsTasksKeepTheirProject() = test {
+        writeTodaysFile()
+        withPlainStore { store ->
+            store.edit {
+                it[intPreferencesKey("store_version")] = 3
+                it[stringPreferencesKey("projects")] =
+                    """[{"id":5,"name":"Work","type":"development","order":1,"createdAt":"2026-12-01T08:00:00Z"}]"""
+                it[stringPreferencesKey("project_tasks")] =
+                    """[{"id":50,"project":5,"text":"Ship it","priority":"high","order":1,"due":"2026-12-11"}]"""
+            }
+        }
+        val before = file().readBytes()
+
+        val repo = start().repo
+
+        assertEquals(
+            listOf(Project(5, "Work", ProjectType.DEVELOPMENT, 1, Instant.parse("2026-12-01T08:00:00Z"))),
+            repo.projects.first(),
+        )
+        assertEquals(
+            listOf(Task(50, "Ship it", TaskPriority.HIGH, LocalDate.of(2026, 12, 11), 1, null, projectId = 5)),
+            repo.tasks.first(),
+        )
+        jobs.forEach { it.cancelAndJoin() }
+        assertArrayEquals(before, file().readBytes())
+    }
+
+    @Test
     fun aMoveThatFailsIsTriedAgainOnTheNextRead() = test {
         writeTodaysFile()
         val move = InboxMove(clock)
