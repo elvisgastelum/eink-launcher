@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
+import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import org.json.JSONArray
@@ -11,14 +12,21 @@ import java.time.format.DateTimeParseException
 
 /** Stored shape of the task list: one JSON array with one object per task. */
 internal object TaskCodec {
-    /** Bump it when the stored shape changes and migrate older payloads in [decode]. */
-    const val FORMAT_VERSION = 1
+    /** The shape before projects, stored under `tasks`: no project field, so every task reads as an Inbox task. */
+    const val LEGACY_FORMAT_VERSION = 1
+
+    /**
+     * Today's shape, stored under `project_tasks`: adds `project`. Bump it when the shape changes and migrate older
+     * payloads in [decode].
+     */
+    const val FORMAT_VERSION = 2
 
     fun encode(tasks: List<Task>): String {
         val array = JSONArray()
         tasks.forEach { task ->
             val entry = JSONObject()
                 .put("id", task.id)
+                .put("project", task.projectId)
                 .put("text", task.text)
                 .put("priority", task.priority.storageId)
                 .put("order", task.order)
@@ -29,8 +37,10 @@ internal object TaskCodec {
         return array.toString()
     }
 
-    /** Malformed payloads or entries are dropped or defaulted instead of failing. */
-    @Suppress("UNUSED_PARAMETER")
+    /**
+     * Malformed payloads or entries are dropped or defaulted instead of failing. A [LEGACY_FORMAT_VERSION] payload puts
+     * every task in Inbox; a later one reads each task's project, and a missing or malformed project reads as Inbox.
+     */
     fun decode(json: String?, version: Int): List<Task> {
         if (json.isNullOrBlank()) return emptyList()
         val array = try {
@@ -38,17 +48,17 @@ internal object TaskCodec {
         } catch (_: JSONException) {
             return emptyList()
         }
-        // Every version up to FORMAT_VERSION reads the same today; a future migration branches on [version] here.
+        val readsProject = version > LEGACY_FORMAT_VERSION
         val seen = mutableSetOf<Long>()
         val tasks = mutableListOf<Task>()
         for (index in 0 until array.length()) {
-            val task = decodeEntry(array.optJSONObject(index)) ?: continue
+            val task = decodeEntry(array.optJSONObject(index), readsProject) ?: continue
             if (seen.add(task.id)) tasks += task
         }
         return tasks
     }
 
-    private fun decodeEntry(entry: JSONObject?): Task? {
+    private fun decodeEntry(entry: JSONObject?, readsProject: Boolean): Task? {
         if (entry == null) return null
         val id = entry.optNumber("id") ?: return null
         val order = entry.optNumber("order") ?: return null
@@ -69,6 +79,7 @@ internal object TaskCodec {
             } catch (_: DateTimeParseException) {
                 null
             },
+            projectId = entry.optNumber("project")?.takeIf { readsProject } ?: Project.INBOX_ID,
         )
     }
 

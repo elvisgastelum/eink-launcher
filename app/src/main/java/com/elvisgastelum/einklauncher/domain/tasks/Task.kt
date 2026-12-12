@@ -30,6 +30,8 @@ data class Task(
     val order: Long,
     /** When the task was marked done; null while it is open. */
     val doneAt: Instant? = null,
+    /** The project the task belongs to; Inbox until projects can be chosen. */
+    val projectId: Long = Project.INBOX_ID,
 ) {
     val isDone: Boolean get() = doneAt != null
 }

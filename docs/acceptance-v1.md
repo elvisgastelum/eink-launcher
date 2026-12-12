@@ -36,10 +36,11 @@ Run this first, on the build that is installed now, before anything else touches
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 1.1 | On the installed build, write down: the favorites in order, the hidden apps, any renamed app and its name, and the values of every Settings row (including "Layout" and "Swipe left to right"). | — | — |
+| 1.1 | On the installed build, write down: the favorites in order, the hidden apps, any renamed app and its name, and the values of every Settings row (including "Layout" and "Swipe left to right"). Open Tasks and write down the tasks on each tab and on the Completed page, in order, with their dates and priority marks, and the Tasks count on home. | — | — |
 | 1.2 | Install the new APK over it without uninstalling: `adb install -r <apk>`. | Install succeeds. If it fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the builds are signed with different keys: stop, do not uninstall, and mark this section Blocked. | ☐ Pass ☐ Fail |
 | 1.3 | Press Home. | Home opens in the new look. The first-run screen does not appear. | ☐ Pass ☐ Fail |
 | 1.4 | Compare home and Settings with the notes from 1.1. | The same favorites in the same order, the same hidden apps (not in the list or search, listed under Settings > "Hidden apps"), the same renamed app names, and the same text size, theme, typeface, clock, date, refresh flash and flash every values. A saved "Left with circles" layout now reads "Layout: Left". "Swipe left to right" reads "Tasks" unless you had changed it; a gesture you had changed keeps your choice. "Count on home" and "Badges on favorites" keep the values the old notification count and badge rows had. | ☐ Pass ☐ Fail |
+| 1.5 | Open Tasks and compare each tab, the Completed page and the Tasks count on home with the notes from 1.1. | The same tasks in the same order on every tab, with the same dates and priority marks, the same Completed list and the same count on home. Close the launcher (swipe it away in Recents) and open Tasks again: nothing has changed. | ☐ Pass ☐ Fail |
 
 ## 2. First run
 

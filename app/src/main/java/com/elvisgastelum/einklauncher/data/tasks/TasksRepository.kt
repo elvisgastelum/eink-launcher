@@ -3,14 +3,11 @@ package com.elvisgastelum.einklauncher.data.tasks
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
@@ -33,9 +30,12 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * Every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
- * Stored keys are stable: `format_version` (int), `tasks` (JSON, see TaskCodec), `next_id` (long),
- * `auto_clear` (boolean), `auto_clear_days` (int), `last_tab` (string, a TaskFilter storage id). Malformed stored values decode to defaults.
+ * Every project, every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
+ * Stored keys are stable ([TasksKeys]): `store_version` (int), `projects` (JSON, see ProjectCodec), `project_tasks`
+ * (JSON, see TaskCodec), `next_id` (long), `auto_clear` (boolean), `auto_clear_days` (int), `last_tab` (string, a
+ * TaskFilter storage id). The task list from before projects (`format_version`, `tasks`) is read only by the
+ * [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
+ * The task flows below show every task; all of them are in Inbox until projects can be chosen.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
  * they are read on every use, and the date-based flows re-check them at least once a minute.
  */
@@ -54,6 +54,10 @@ class TasksRepository(
         true
     }
 
+    /** Every project, in stored order. */
+    val projects: Flow<List<Project>> =
+        preferences.map { ProjectCodec.decode(it[TasksKeys.PROJECTS]) }.distinctUntilChanged()
+
     /** Every task, open and done, in stored order. */
     val tasks: Flow<List<Task>> = preferences.map(::readTasks).distinctUntilChanged()
 
@@ -64,7 +68,7 @@ class TasksRepository(
 
     /** The Tasks tab used last; ALL until one is chosen. An unknown stored id reads as ALL. */
     val lastTab: Flow<TaskFilter> =
-        preferences.map { TaskFilter.fromStorageId(it[Keys.LAST_TAB]) ?: TaskFilter.ALL }.distinctUntilChanged()
+        preferences.map { TaskFilter.fromStorageId(it[TasksKeys.LAST_TAB]) ?: TaskFilter.ALL }.distinctUntilChanged()
 
     /** Today's calendar; emits now and whenever the date or week changes (checked at each local midnight and at least once a minute) while collected. */
     val calendars: Flow<TaskCalendar> = flow {
@@ -98,9 +102,9 @@ class TasksRepository(
         dataStore.edit { prefs ->
             val current = readTasks(prefs)
             // Ids are never reused, even after deleting the newest task.
-            val id = maxOf(prefs[Keys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
+            val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
             writeTasks(prefs, TaskRules.add(current, id, text, dueDate))
-            prefs[Keys.NEXT_ID] = id + 1
+            prefs[TasksKeys.NEXT_ID] = id + 1
             added = id
         }
         return added
@@ -144,7 +148,7 @@ class TasksRepository(
     suspend fun setAutoClearEnabled(enabled: Boolean) {
         val now = clock.instant()
         dataStore.edit { prefs ->
-            prefs[Keys.AUTO_CLEAR] = enabled
+            prefs[TasksKeys.AUTO_CLEAR] = enabled
             clearExpired(prefs, now)
         }
     }
@@ -153,14 +157,14 @@ class TasksRepository(
     suspend fun setAutoClearDelay(delay: AutoClearDelay) {
         val now = clock.instant()
         dataStore.edit { prefs ->
-            prefs[Keys.AUTO_CLEAR_DAYS] = delay.days
-            prefs[Keys.AUTO_CLEAR] = true
+            prefs[TasksKeys.AUTO_CLEAR_DAYS] = delay.days
+            prefs[TasksKeys.AUTO_CLEAR] = true
             clearExpired(prefs, now)
         }
     }
 
     suspend fun setLastTab(filter: TaskFilter) {
-        dataStore.edit { it[Keys.LAST_TAB] = filter.storageId }
+        dataStore.edit { it[TasksKeys.LAST_TAB] = filter.storageId }
     }
 
     /**
@@ -202,27 +206,23 @@ class TasksRepository(
         }
     }
 
+    // Only the format the Inbox move wrote; the old `tasks` key is never read or written here.
     private fun readTasks(prefs: Preferences): List<Task> =
-        TaskCodec.decode(prefs[Keys.TASKS], prefs[Keys.FORMAT_VERSION] ?: TaskCodec.FORMAT_VERSION)
+        TaskCodec.decode(prefs[TasksKeys.PROJECT_TASKS], prefs[TasksKeys.STORE_VERSION] ?: TaskCodec.FORMAT_VERSION)
 
     private fun writeTasks(prefs: MutablePreferences, tasks: List<Task>) {
-        if (tasks.isEmpty()) prefs.remove(Keys.TASKS) else prefs[Keys.TASKS] = TaskCodec.encode(tasks)
-        prefs[Keys.FORMAT_VERSION] = TaskCodec.FORMAT_VERSION
+        if (tasks.isEmpty()) {
+            prefs.remove(TasksKeys.PROJECT_TASKS)
+        } else {
+            prefs[TasksKeys.PROJECT_TASKS] = TaskCodec.encode(tasks)
+        }
+        prefs[TasksKeys.STORE_VERSION] = TaskCodec.FORMAT_VERSION
     }
 
     private fun readAutoClear(prefs: Preferences) = AutoClear(
-        enabled = prefs[Keys.AUTO_CLEAR] ?: false,
-        delay = AutoClearDelay.fromDays(prefs[Keys.AUTO_CLEAR_DAYS]) ?: AutoClearDelay.DEFAULT,
+        enabled = prefs[TasksKeys.AUTO_CLEAR] ?: false,
+        delay = AutoClearDelay.fromDays(prefs[TasksKeys.AUTO_CLEAR_DAYS]) ?: AutoClearDelay.DEFAULT,
     )
-
-    private object Keys {
-        val FORMAT_VERSION = intPreferencesKey("format_version")
-        val TASKS = stringPreferencesKey("tasks")
-        val NEXT_ID = longPreferencesKey("next_id")
-        val AUTO_CLEAR = booleanPreferencesKey("auto_clear")
-        val AUTO_CLEAR_DAYS = intPreferencesKey("auto_clear_days")
-        val LAST_TAB = stringPreferencesKey("last_tab")
-    }
 
     companion object {
         private const val READ_RETRY_BASE_MS = 500L
