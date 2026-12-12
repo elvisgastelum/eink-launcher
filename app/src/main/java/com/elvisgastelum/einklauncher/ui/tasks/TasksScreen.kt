@@ -375,7 +375,7 @@ private fun MoveControls(move: TaskMove, tasks: List<Task>) {
  * [hint] is the placeholder. [focus] focuses the field, and [onFocusChange] reports whether it has the focus (false when it leaves composition).
  */
 @Composable
-private fun AddTaskRow(
+internal fun AddTaskRow(
     text: String,
     onTextChange: (String) -> Unit,
     onSubmit: (String) -> Unit,

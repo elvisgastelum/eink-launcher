@@ -26,6 +26,7 @@ import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
+import com.elvisgastelum.einklauncher.ui.tasks.habits.HabitsRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -56,9 +57,10 @@ import java.util.Locale
  * for every screen).
  *
  * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
- * deletes only its done tasks). Every other type shows the Simple list screen for now (Shopping, Checklist, Habit
- * tracker and Development get their own screens later): its items only, in their manual order, checked ones below,
- * added with no date to that project, a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * deletes only its done tasks). A Habit tracker project shows its habits ([HabitsRoute]). Every other type shows the
+ * Simple list screen for now (Shopping, Checklist and Development get their own screens later): its items only, in
+ * their manual order, checked ones below, added with no date to that project, a tap checking or unchecking one, and a
+ * long-press menu of Edit and Delete.
  * All projects lists every open item with its project's name, a tap marks one done, and it has no add field.
  *
  * The title opens the project pop-up (All projects, each project with its open count, + New project). New project and
@@ -97,6 +99,8 @@ fun TasksRoute(
     val allProjects by repository.projects.collectAsState(initial = null)
     val currentCalendar by repository.calendars.collectAsState(initial = null)
     val currentAutoClear by repository.autoClear.collectAsState(initial = null)
+    // Habit tracker (MVP-134): only for the item count Delete names; the habit screen reads its own.
+    val allHabits by repository.habits.collectAsState(initial = null)
     var chosenTab by rememberSaveable { mutableStateOf<String?>(null) }
     // The project chosen this visit: null until one is, ALL_PROJECTS_ID for All projects.
     var chosenProject by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -235,7 +239,7 @@ fun TasksRoute(
         {
             popUps.showProjectMenu(
                 project = current,
-                itemCount = projectTasks.size,
+                itemCount = projectTasks.size + (allHabits?.count { it.projectId == current.id } ?: 0),
                 onRename = {
                     projectName = current.name
                     renamingId = current.id
@@ -374,6 +378,22 @@ fun TasksRoute(
                 modifier = modifier,
                 onGoHome = onGoHome,
             )
+        } else if (project.type == ProjectType.HABIT_TRACKER) {
+            // Habit tracker (MVP-134): the project's habits; another project starts the screen over.
+            key(project.id) {
+                HabitsRoute(
+                    repository = repository,
+                    project = project,
+                    calendar = calendar,
+                    locale = locale,
+                    title = projectTitle(project.name),
+                    onTitleClick = openSwitcher,
+                    onMenu = openProjectMenu,
+                    onClose = onClose,
+                    onGoHome = onGoHome,
+                    modifier = modifier,
+                )
+            }
         } else {
             // Another project, or another type of it, starts the screen over: first page, nothing carried across.
             key(project.id, project.type) {
