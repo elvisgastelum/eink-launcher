@@ -248,6 +248,36 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun pickingASuggestionUnticksTheNewestTickedItemOfThatNameOrAddsItInOneEdit() = test {
+        val (repo, store) = counting()
+        val shop = repo.createProject("Groceries", ProjectType.SHOPPING)!!
+        val other = repo.createProject("Hardware store", ProjectType.SHOPPING)!!
+        val older = repo.add("Milk", projectId = shop, amount = 1, aisle = "Dairy")!!
+        val newer = repo.add("milk", projectId = shop, amount = 2, aisle = "Fridge")!!
+        val elsewhere = repo.add("Milk", projectId = other)!!
+        repo.tick(older, "2026-12-10T10:00:00Z")
+        repo.tick(newer, "2026-12-10T10:05:00Z")
+        repo.tick(elsewhere, "2026-12-10T10:06:00Z")
+        val before = repo.tasks.first()
+        var edits = store.edits
+
+        // The name matches with case ignored; only this list's newest ticked one comes back, with its amount and aisle.
+        assertEquals(newer, repo.pickSuggestion(projectId = shop, item = BoughtItem("Milk", amount = 2, aisle = "Fridge")))
+
+        assertEquals(edits + 1, store.edits)
+        assertEquals(before.map { if (it.id == newer) it.copy(doneAt = null) else it }, repo.tasks.first())
+
+        // Nothing ticked of that name: it is added, with the amount and aisle the suggestion remembers.
+        edits = store.edits
+        val eggs = repo.pickSuggestion(projectId = shop, item = BoughtItem("Eggs", amount = 12, aisle = "Dairy"))!!
+
+        assertEquals(edits + 1, store.edits)
+        val added = repo.item(eggs)
+        assertEquals(listOf("Eggs", 12, "Dairy", shop, false), listOf(added.text, added.amount, added.aisle, added.projectId, added.isDone))
+        assertEquals(before.size + 1, repo.tasks.first().size)
+    }
+
+    @Test
     fun clearCheckedWithNothingTickedStoresNothing() = test {
         val handle = open()
         val repo = handle.repo

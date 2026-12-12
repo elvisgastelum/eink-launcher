@@ -153,6 +153,16 @@ object ShoppingRules {
             .take(limit)
     }
 
+    /**
+     * The newest ticked item of [projectId] named [text] (trimmed, case ignored), or null: picking its suggestion
+     * unticks it instead of adding a second one.
+     */
+    fun newestTicked(tasks: List<Task>, projectId: Long, text: String): Task? {
+        val name = text.trim()
+        return TaskRules.sortedDone(tasks.filter { it.projectId == projectId })
+            .firstOrNull { it.text.equals(name, ignoreCase = true) }
+    }
+
     /** Applies [change] to the shopping data of project [id]; other projects stay, an unknown id changes nothing. */
     fun updateShopping(projects: List<Project>, id: Long, change: (ShoppingData) -> ShoppingData): List<Project> =
         projects.map { if (it.id == id) it.copy(shopping = change(it.shopping ?: ShoppingData())) else it }

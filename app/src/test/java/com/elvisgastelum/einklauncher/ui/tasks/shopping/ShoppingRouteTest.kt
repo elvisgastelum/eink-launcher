@@ -362,6 +362,30 @@ class ShoppingRouteTest {
     }
 
     @Test
+    fun pickingTheSuggestionOfAnItemInTheCartUnticksIt() {
+        val id = makeProject("Groceries", ProjectType.SHOPPING)
+        item("Rye bread", id, aisle = "Bakery")
+        item("Milk", id, 2, "Dairy", done = true)
+        show()
+        switchTo("Groceries")
+        waitForText("IN THE CART")
+        enterTouchMode()
+        compose.onNodeWithTag(TASK_FIELD_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag(TASK_FIELD_TAG).performTextInput("mi")
+        waitForText("Milk ×2 · Dairy")
+        compose.onNodeWithTag(SUGGESTION_TAG).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored("Milk", id)?.isDone == false }
+        // The one in the cart is back in its aisle with its amount; no second Milk is added.
+        assertEquals(1, tasks().count { it.text == "Milk" })
+        assertEquals(2, stored("Milk", id)!!.amount)
+        waitForGone("IN THE CART")
+        assertEquals(listOf("DAIRY", "BAKERY"), headings())
+        assertAbove("#DAIRY", "Milk")
+        row("Milk").assert(hasText("×2"))
+        assertEquals("", fieldText(TASK_FIELD_TAG))
+    }
+
+    @Test
     fun theItemMenuSetsTheAmountAndTheAisle() {
         val id = groceries()
         item("Napkins", id)
