@@ -80,7 +80,11 @@ object HabitHeatMap {
                 val inMap = !date.isBefore(first) && !date.isAfter(last)
                 HeatDay(
                     date = date,
-                    shade = if (inMap) HabitStats.shade(habit, days, start, date, today) else HabitShade.BLANK,
+                    shade = if (inMap) {
+                        HabitStats.shade(habit, days, start = start, date = date, today = today)
+                    } else {
+                        HabitShade.BLANK
+                    },
                     isToday = date == today,
                 )
             }
