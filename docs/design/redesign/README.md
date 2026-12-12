@@ -201,7 +201,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
 | 26 · Enter PIN | [png](png/26-enter-pin.png) | MVP-76 | Typing the 6th digit sends the PIN at once. **Open** stays as a hint and for pasted PINs. After 5 wrong PINs the phone makes a new one. |
-| 27 · Files | [png](png/27-files.png) | MVP-76, MVP-77 | The folder is in the address as **?path=Books**, so a link or refresh lands in the same folder. Storage root is **hibreak.local/**. |
+| 27 · Files | [png](png/27-files.png) | MVP-76, MVP-77 | The folder is in the address as **?path=Books**, so a link or refresh lands in the same folder. Storage root is **/files**; the root, **/**, is the hub (30). |
 | 27a · Several selected | [png](png/27a-several-selected.png) | MVP-78 | Ticking boxes replaces the toolbar with a black selection bar: **Download .zip**, **Move**, **Delete** and **Clear**. A box in the header selects everything in the folder. Delete asks once for the whole selection. |
 | 27b · Move to… | [png](png/27b-move-to.png) | MVP-77, MVP-78 | Only the address changed: it is now **?path=**. |
 | 27c · Delete confirmation | [png](png/27c-delete-confirmation.png) | MVP-77, MVP-78 | Every delete (one file, a folder or a selection) asks first and names what goes. A folder's message says how many files are inside. |

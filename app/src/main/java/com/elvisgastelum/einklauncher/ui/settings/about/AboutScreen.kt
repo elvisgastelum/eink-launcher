@@ -82,7 +82,8 @@ internal const val PRIVACY_TEXT =
         "sharing, the phone also answers for its name, such as hibreak.local, on that Wi-Fi. The connection is " +
         "not encrypted (plain HTTP), so share only on a Wi-Fi you trust.\n\n" +
         "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
-        "anywhere in the phone's shared storage, and nowhere else. Android's internet permission is there only " +
+        "anywhere in the phone's shared storage, and see how many tasks are open and due today, and nothing " +
+        "else. Android's internet permission is there only " +
         "so the phone can accept these connections.\n\n" +
         "LAN sharing needs All files access, which is off until you turn it on in Android's settings. The " +
         "launcher reads your files only to serve them while sharing.\n\n" +
