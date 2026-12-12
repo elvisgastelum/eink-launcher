@@ -25,6 +25,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import com.elvisgastelum.einklauncher.domain.tasks.shopping.BoughtItem
 import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
@@ -259,7 +260,7 @@ class TasksRepository(
         var change: StateChange? = null
         dataStore.edit { prefs ->
             val current = readTasks(prefs)
-            change = DevelopmentStateRules.change(current, id, state) ?: return@edit
+            change = DevelopmentStateRules.change(current, id, state, now = now) ?: return@edit
             writeTasks(prefs, DevelopmentStateRules.setState(current, id, state, now))
         }
         return change
@@ -338,6 +339,32 @@ class TasksRepository(
 
     /** Plans task [id] at [points] of [EffortRules.SCALE]; null, or a value off the scale, clears it. */
     suspend fun setEffort(id: Long, points: Int?) = update { EffortRules.setEffort(it, id, points) }
+
+    // Time spent (MVP-129): a stored total and start per task, so nothing runs in the background ([TimerRules]). Each
+    // change is one edit: a start pauses the running task in it, and [setState] stops the minutes in its own.
+
+    /** The clock's instant, at which the minutes shown are worked out. */
+    fun now(): Instant = clock.instant()
+
+    /** The running task of a Development project, for home's running line; null when none runs. */
+    val running: Flow<Task?> = combine(tasks, projects) { list, projects ->
+        val development = projects.filter { it.type == ProjectType.DEVELOPMENT }.map { it.id }.toSet()
+        TimerRules.running(list.filter { it.projectId in development })
+    }.distinctUntilChanged()
+
+    /** Start task: task [id] goes to In progress and its minutes start; the running task pauses in the same edit. */
+    suspend fun startTimer(id: Long) = clock.instant().let { now -> update { TimerRules.start(it, id, now) } }
+
+    /** Pause: the minutes of task [id] stop, keeping the whole minutes counted. */
+    suspend fun pauseTimer(id: Long) = clock.instant().let { now -> update { TimerRules.pause(it, id, now) } }
+
+    /** −5 and +5: changes the total of task [id] by [minutes], never below 0; a running timer keeps running. */
+    suspend fun addMinutes(id: Long, minutes: Int) =
+        clock.instant().let { now -> update { TimerRules.addMinutes(it, id, minutes, now) } }
+
+    /** Set…: makes the total of task [id] [minutes] whole minutes, never below 0; a running timer keeps running. */
+    suspend fun setMinutes(id: Long, minutes: Int) =
+        clock.instant().let { now -> update { TimerRules.setMinutes(it, id, minutes, now) } }
 
     /** Adds [name] after the last aisle of project [projectId]; a blank or listed name changes nothing. */
     suspend fun addAisle(projectId: Long, name: String) =

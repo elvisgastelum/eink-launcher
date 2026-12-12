@@ -113,10 +113,14 @@ object TaskRules {
         return update(tasks, id) { it.copy(text = normalized) }
     }
 
-    /** Marking done keeps an existing doneAt; restoring clears it and keeps priority, date and order. */
+    /**
+     * Marking done keeps an existing doneAt and stops running minutes at [now] ([TimerRules.stop]); restoring clears it
+     * and keeps priority, date and order.
+     */
     fun setDone(tasks: List<Task>, id: Long, done: Boolean, now: Instant): List<Task> =
         update(tasks, id) { task ->
-            task.copy(doneAt = if (done) task.doneAt ?: now else null)
+            val stopped = if (done) TimerRules.stop(task, now) else task
+            stopped.copy(doneAt = if (done) task.doneAt ?: now else null)
         }
 
     /** A new priority sends the task to the end of its new group. */

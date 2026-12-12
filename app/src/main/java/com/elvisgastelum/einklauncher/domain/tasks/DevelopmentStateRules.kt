@@ -8,6 +8,11 @@ data class StateChange(
     val fromState: DevelopmentState?,
     val fromDoneAt: Instant?,
     val to: DevelopmentState,
+    /**
+     * When the move stopped the task's running minutes (MVP-129), where they count from again on Undo: the start moved
+     * on by the whole minutes the stop added to the total ([TimerRules.fold]). Null when the move stopped none.
+     */
+    val resumeFrom: Instant? = null,
 )
 
 /**
@@ -34,35 +39,60 @@ object DevelopmentStateRules {
         else -> task.state
     }
 
-    /** The tasks that show [state], in priority order ([TaskRules.priorityOrder]). */
+    /**
+     * The tasks that show [state], in priority order ([TaskRules.priorityOrder]); the running task (MVP-129) leads its
+     * section, so Start task puts it at the top of In progress.
+     */
     fun section(tasks: List<Task>, state: DevelopmentState): List<Task> =
-        tasks.filter { stateOf(it) == state }.sortedWith(TaskRules.priorityOrder)
+        tasks.filter { stateOf(it) == state }
+            .sortedWith(compareBy<Task> { !TimerRules.isRunning(it) }.then(TaskRules.priorityOrder))
 
-    /** What moving task [id] to [state] would replace; null when there is no such task or it already shows [state]. */
-    fun change(tasks: List<Task>, id: Long, state: DevelopmentState): StateChange? {
+    /**
+     * What moving task [id] to [state] at [now] would replace; null when there is no such task or it already shows
+     * [state].
+     */
+    fun change(tasks: List<Task>, id: Long, state: DevelopmentState, now: Instant): StateChange? {
         val task = tasks.firstOrNull { it.id == id } ?: return null
         if (stateOf(task) == state) return null
-        return StateChange(taskId = id, fromState = task.state, fromDoneAt = task.doneAt, to = state)
+        val stops = TimerRules.isRunning(task) && state in TimerRules.STOPPING_STATES
+        return StateChange(
+            taskId = id,
+            fromState = task.state,
+            fromDoneAt = task.doneAt,
+            to = state,
+            resumeFrom = if (stops) TimerRules.fold(task, now).startedAt else null,
+        )
     }
 
     /**
      * Moves task [id] to [state]. Only the state and the done time change: Done stamps [now] (keeping a done time the
-     * task has, as [TaskRules.setDone]), any other state clears it. An unknown id changes nothing.
+     * task has, as [TaskRules.setDone]), any other state clears it. In review and Done also stop its minutes at [now]
+     * (MVP-129, [TimerRules.stop]). An unknown id changes nothing.
      */
     fun setState(tasks: List<Task>, id: Long, state: DevelopmentState, now: Instant): List<Task> {
-        val withState = tasks.map { if (it.id == id) it.copy(state = state) else it }
+        val withState = tasks.map {
+            if (it.id != id) return@map it
+            val stopped = if (state in TimerRules.STOPPING_STATES) TimerRules.stop(it, now) else it
+            stopped.copy(state = state)
+        }
         return TaskRules.setDone(withState, id, state == DevelopmentState.DONE, now)
     }
 
     /**
      * Puts back exactly what [change] replaced (the stored state and done time) while the task still shows
-     * [StateChange.to]; once it shows another state, or is gone, nothing changes.
+     * [StateChange.to]; once it shows another state, or is gone, nothing changes. Minutes the move stopped run again
+     * from [StateChange.resumeFrom], keeping the total as it is now, unless another task runs now (one at a time).
      */
-    fun undo(tasks: List<Task>, change: StateChange): List<Task> = tasks.map {
-        if (it.id == change.taskId && stateOf(it) == change.to) {
-            it.copy(state = change.fromState, doneAt = change.fromDoneAt)
-        } else {
-            it
+    fun undo(tasks: List<Task>, change: StateChange): List<Task> {
+        val othersRun = tasks.any { it.id != change.taskId && TimerRules.isRunning(it) }
+        return tasks.map {
+            if (it.id == change.taskId && stateOf(it) == change.to) {
+                val back = it.copy(state = change.fromState, doneAt = change.fromDoneAt)
+                val resume = change.resumeFrom?.takeIf { back.startedAt == null && !othersRun }
+                if (resume != null) back.copy(startedAt = resume) else back
+            } else {
+                it
+            }
         }
     }
 }
