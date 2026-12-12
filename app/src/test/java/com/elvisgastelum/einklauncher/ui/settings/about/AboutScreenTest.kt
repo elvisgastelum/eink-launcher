@@ -381,8 +381,9 @@ class AboutScreenTest {
             "The connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust.",
             "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
                 "anywhere in the phone's shared storage, see how many tasks are open and due today and how many " +
-                "habits are left today, and read, add, change and delete the tasks of Simple list, Shopping, " +
-                "Checklist and To-do projects, and nothing else. Android's internet permission is there only so " +
+                "habits are left today, read, add, change and delete the tasks of Simple list, Shopping, " +
+                "Checklist and To-do projects, and see each habit's days and tick or untick its past days, and " +
+                "nothing else. Android's internet permission is there only so " +
                 "the phone can accept these connections.",
             "All files access, which is off until you turn it on",
             "On Android 17 and later, Start sharing also asks for Android's Nearby devices permission",
