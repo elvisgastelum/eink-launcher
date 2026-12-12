@@ -127,8 +127,11 @@ data class LauncherSettings(
     val showNotificationCount: Boolean = true,
     val showNotificationBadges: Boolean = true,
     val tasksOnHome: TasksOnHome = TasksOnHome.DEFAULT,
-    /** Always valid and lowercase (see [LanName]); the LAN page answers as `<lanName>.local`. */
-    val lanName: String = LanName.DEFAULT,
+    /**
+     * Always valid and lowercase (see [LanName]); the LAN page answers as `<lanName>.local`. [SettingsRepository] fills
+     * in the default made from the phone's name when none is stored.
+     */
+    val lanName: String = LanName.FALLBACK,
     val hapticFeedback: HapticFeedback = HapticFeedback.DEFAULT,
 ) {
     /** Full refresh every N page flips; dark theme ghosts more, so its default is lower. */

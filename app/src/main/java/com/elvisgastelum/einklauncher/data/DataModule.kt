@@ -4,6 +4,7 @@ import android.content.Context
 import com.elvisgastelum.einklauncher.data.apps.AndroidLauncherAppsSource
 import com.elvisgastelum.einklauncher.data.apps.AppCatalog
 import com.elvisgastelum.einklauncher.data.apps.AppLauncher
+import com.elvisgastelum.einklauncher.data.settings.DeviceNameSource
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +19,7 @@ class DataModule(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settingsRepository: SettingsRepository by lazy {
-        SettingsRepository(SettingsDataStore.get(appContext))
+        SettingsRepository(SettingsDataStore.get(appContext), DeviceNameSource.android(appContext))
     }
 
     // One LauncherApps wrapper lists apps for the catalog and starts them for the launcher.

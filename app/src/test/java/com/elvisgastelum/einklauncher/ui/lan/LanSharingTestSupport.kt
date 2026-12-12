@@ -195,7 +195,7 @@ internal class FakeLanSharing(
         private set
 
     /** The stored LAN name the Ready screen shows. */
-    val lanName = MutableStateFlow(LanName.DEFAULT)
+    val lanName = MutableStateFlow(LanName.FALLBACK)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     val controller = LanSharingController(server, this.wifi, Executor(Runnable::run), scope)

@@ -54,7 +54,7 @@ class LanSharingDeps(
     val openWifiSettings: () -> Boolean,
     val wifiNameAccess: WifiNameAccess,
     val now: () -> Long = SystemClock::uptimeMillis,
-    val lanName: Flow<String> = flowOf(LanName.DEFAULT),
+    val lanName: Flow<String> = flowOf(LanName.FALLBACK),
     val notificationAccess: NotificationAccess,
     val keepSharing: () -> Boolean,
     val localNetworkAccess: LocalNetworkAccess,

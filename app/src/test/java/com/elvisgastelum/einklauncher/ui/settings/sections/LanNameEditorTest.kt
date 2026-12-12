@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.DeviceNameSource
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
@@ -64,12 +65,14 @@ class LanNameEditorTest {
     private var job = Job()
     private lateinit var repository: SettingsRepository
     private var backs = 0
+    private var phoneName: String? = "Hibreak S"
 
     @Before
     fun setUp() {
         compose.mainClock.autoAdvance = false
         repository = SettingsRepository(
             SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
+            DeviceNameSource { phoneName },
         )
     }
 
@@ -87,7 +90,7 @@ class LanNameEditorTest {
     }
 
     /** Shows the editor with [name] stored, inside the theme and a pop-up host as in the settings pages. */
-    private fun render(name: String = "hibreak") {
+    private fun render(name: String = "hibreak-s") {
         compose.setContent {
             EInkTheme {
                 // The screen paints its own background; the test paints it too so the pixels under the field are the background.
@@ -194,14 +197,26 @@ class LanNameEditorTest {
     }
 
     @Test
-    fun resetPutsHibreakBackAndSaveIsOnAgain() {
+    fun resetPutsThePhonesNameBackAndSaveIsOnAgain() {
         render("kitchen")
         type("bad name")
         save().assertIsNotEnabled()
         click("Reset")
         save().assertIsEnabled()
-        field().assertTextEquals("hibreak", includeEditableText = true)
-        assertEquals("hibreak", stored().lanName)
+        field().assertTextEquals("hibreak-s", includeEditableText = true)
+        assertEquals("hibreak-s", stored().lanName)
+        assertEquals(0, backs)
+    }
+
+    @Test
+    fun resetOnAPhoneWithNoUsableNamePutsEinkLauncher() {
+        phoneName = "!!!"
+        render("kitchen")
+        type("bad name")
+        click("Reset")
+        save().assertIsEnabled()
+        field().assertTextEquals("eink-launcher", includeEditableText = true)
+        assertEquals("eink-launcher", stored().lanName)
         assertEquals(0, backs)
     }
 
@@ -234,7 +249,7 @@ class LanNameEditorTest {
         render()
         type("kitchen")
         click("Back")
-        assertEquals("hibreak", stored().lanName)
+        assertEquals("hibreak-s", stored().lanName)
         assertEquals(1, backs)
     }
 
@@ -246,7 +261,7 @@ class LanNameEditorTest {
         settle()
         Thread.sleep(200)
         settle()
-        assertEquals("hibreak", stored().lanName)
+        assertEquals("hibreak-s", stored().lanName)
         assertEquals(0, backs)
     }
 

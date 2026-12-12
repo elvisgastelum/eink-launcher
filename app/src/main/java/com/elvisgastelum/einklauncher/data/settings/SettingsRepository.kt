@@ -29,7 +29,10 @@ import java.io.IOException
  *   reads or writes them; they stay in the store exactly as saved (no migration, no deletion).
  * Unknown or malformed stored values decode to defaults and are dropped on the next write.
  */
-class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+class SettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+    private val deviceName: DeviceNameSource = DeviceNameSource { null },
+) {
     // A read failure must not crash the home screen: show defaults once, then keep retrying with
     // backoff so long-lived collectors pick up the real values when the file is readable again.
     private val preferences: Flow<Preferences> = dataStore.data.retryWhen { error, attempt ->
@@ -180,11 +183,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
         // Added with Tasks; stores written before it load as This week.
         tasksOnHome = TasksOnHome.fromStorageId(prefs[Keys.TASKS_ON_HOME]),
-        // Added with MVP-80; stores written before it, or holding a name that is not valid, load as hibreak.
-        lanName = prefs[Keys.LAN_NAME]?.let(LanName::validOrNull) ?: LanName.DEFAULT,
+        // Added with MVP-80; while no valid name is stored (stores written before it, or a stored name that is not
+        // valid, which is left as stored), the name is the phone-made default, never written.
+        lanName = prefs[Keys.LAN_NAME]?.let(LanName::validOrNull) ?: defaultLanName(),
         // Added with MVP-103; stores written before it load as Light.
         hapticFeedback = HapticFeedback.fromStorageId(prefs[Keys.HAPTIC_FEEDBACK]),
     )
+
+    /**
+     * The LAN name used while no valid one is stored: made from the phone's own name each time it is read (so a
+     * renamed phone is followed) and never stored.
+     */
+    fun defaultLanName(): String = LanName.fromDeviceName(deviceName.deviceName())
 
     private fun readFavorites(prefs: Preferences): List<AppKey> =
         prefs[Keys.FAVORITES].orEmpty()

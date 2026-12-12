@@ -47,7 +47,8 @@ internal const val LAN_NAME_HINT_TAG = "lan_name_hint"
 
 /**
  * The name a computer opens as `http://<name>.local` (screen 25): a focused field prefilled with the current name,
- * Reset to put hibreak back in the field and Save to store the name and return. An invalid name keeps Save off and
+ * Reset to put the default name back in the field (made from the phone's own name, see
+ * [SettingsRepository.defaultLanName]) and Save to store the name and return. An invalid name keeps Save off and
  * explains why. Back discards.
  */
 @Composable
@@ -125,7 +126,7 @@ internal fun LanNameEditor(
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextAction("Reset", onClick = { text = LanName.DEFAULT })
+            TextAction("Reset", onClick = { text = repository.defaultLanName() })
             TextAction("Save", onClick = { save() }, style = TextActionStyle.Main, enabled = problem == null)
         }
     }

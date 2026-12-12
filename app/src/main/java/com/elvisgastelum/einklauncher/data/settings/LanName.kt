@@ -1,5 +1,8 @@
 package com.elvisgastelum.einklauncher.data.settings
 
+import android.content.Context
+import android.provider.Settings
+
 /** Why a typed name cannot be the LAN page's name (screen 25). */
 enum class LanNameProblem {
     /** Nothing but spaces was typed. */
@@ -21,7 +24,8 @@ enum class LanNameProblem {
  * case, so names are kept in lowercase.
  */
 object LanName {
-    const val DEFAULT = "hibreak"
+    /** The name when no valid one is stored and the phone's own name leaves nothing usable. */
+    const val FALLBACK = "eink-launcher"
     const val MAX_LENGTH = 63
     const val SUFFIX = ".local"
 
@@ -44,8 +48,43 @@ object LanName {
         }
     }
 
+    /**
+     * The default name made from the phone's own name in Android settings ([deviceName], null when it has none):
+     * [normalize]d, spaces become hyphens, every other character outside a to z, 0 to 9 and hyphen is dropped, hyphens
+     * are trimmed from both ends, the result is cut to [MAX_LENGTH] characters and a hyphen left at the end by the cut
+     * is trimmed. [FALLBACK] when nothing usable is left.
+     */
+    fun fromDeviceName(deviceName: String?): String {
+        val label = normalize(deviceName.orEmpty())
+            .replace(' ', '-')
+            .filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }
+            .trim('-')
+            .take(MAX_LENGTH)
+            .trimEnd('-')
+        return validOrNull(label) ?: FALLBACK
+    }
+
     fun isValid(input: String): Boolean = problem(input) == null
 
     /** The [normalize]d [input] when it is valid, otherwise null. */
     fun validOrNull(input: String): String? = normalize(input).takeIf { problem(it) == null }
+}
+
+/** The phone's own name, the one Android settings show and let the owner change, or null when it has none. */
+fun interface DeviceNameSource {
+    fun deviceName(): String?
+
+    companion object {
+        /** Reads [Settings.Global.DEVICE_NAME], which needs no permission; a failed read counts as no name. */
+        fun android(context: Context): DeviceNameSource {
+            val resolver = context.applicationContext.contentResolver
+            return DeviceNameSource {
+                try {
+                    Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME)
+                } catch (e: RuntimeException) {
+                    null
+                }
+            }
+        }
+    }
 }
