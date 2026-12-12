@@ -5,6 +5,10 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import com.elvisgastelum.einklauncher.domain.habits.Habit
+import com.elvisgastelum.einklauncher.domain.habits.HabitDraft
+import com.elvisgastelum.einklauncher.domain.habits.HabitHistory
+import com.elvisgastelum.einklauncher.domain.habits.HabitRules
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Project
@@ -39,6 +43,8 @@ import java.util.Locale
  * only by the [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
  * The task flows below show every task of every project. Home and the LAN hub read only [counts], which counts the
  * tasks of To-do projects ([TaskRules.toDoTasks]); auto clear clears only those too.
+ * Habit tracker projects keep their habits and every day of their history under the optional `habits`, `habit_history`
+ * and `next_habit_id` ([habits], [habitHistory]); a file without them has no habits.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
  * they are read on every use, and the date-based flows re-check them at least once a minute.
  */
@@ -154,7 +160,8 @@ class TasksRepository(
     /**
      * Project writes keep every stored project entry this build cannot read ([ProjectCodec.encodeOver]).
      *
-     * Deletes the project [id] and every task in it, open and done, in one edit; an unknown id changes nothing. The
+     * Deletes the project [id] and every task and habit in it, open and done, with the habits' history, in one edit; an
+     * unknown id changes nothing. The
      * other keys stay as they are: `store_version` and the old keys from before projects included, so deleting the
      * last project leaves an empty list (`[]`) and the Inbox move never runs again.
      */
@@ -166,6 +173,8 @@ class TasksRepository(
             val tasks = readTasks(prefs)
             val next = TaskRules.deleteProject(tasks, id)
             if (next != tasks) writeTasks(prefs, next)
+            // Habit tracker (MVP-134): its habits and their history go in the same edit.
+            deleteHabitsOf(prefs, id)
         }
     }
 
@@ -298,6 +307,72 @@ class TasksRepository(
         enabled = prefs[TasksKeys.AUTO_CLEAR] ?: false,
         delay = AutoClearDelay.fromDays(prefs[TasksKeys.AUTO_CLEAR_DAYS]) ?: AutoClearDelay.DEFAULT,
     )
+
+    // Habit tracker (MVP-134): the habits of Habit tracker projects and their daily history, in this same file under
+    // their own optional keys (`habits`, `habit_history`, `next_habit_id`). Nothing here prunes the history.
+
+    /** Every habit, in stored order. */
+    val habits: Flow<List<Habit>> = preferences.map(::readHabits).distinctUntilChanged()
+
+    /** Every habit's count per day. */
+    val habitHistory: Flow<HabitHistory> =
+        preferences.map { HabitHistoryCodec.decode(it[TasksKeys.HABIT_HISTORY]) }.distinctUntilChanged()
+
+    /**
+     * Adds [draft] to the project [projectId] after the last habit, made today ([calendar]); returns its id, or null when
+     * the draft is invalid ([HabitRules.isValid]) or there is no such project (nothing stored). Ids are never given twice.
+     */
+    suspend fun addHabit(projectId: Long, draft: HabitDraft): Long? {
+        if (!HabitRules.isValid(draft)) return null
+        val today = calendar().today
+        var added: Long? = null
+        dataStore.edit { prefs ->
+            if (readProjects(prefs).none { it.id == projectId }) return@edit
+            val stored = prefs[TasksKeys.HABITS]
+            val habits = HabitCodec.decode(stored)
+            // Above the ids of stored entries this build cannot read too, and of any stored history.
+            val storedIds = HabitCodec.storedIds(stored) + HabitHistoryCodec.storedIds(prefs[TasksKeys.HABIT_HISTORY])
+            val storedNext = listOfNotNull(prefs[TasksKeys.NEXT_HABIT_ID], storedIds.maxOrNull()?.plus(1)).maxOrNull()
+            val id = HabitRules.nextId(habits, storedNext)
+            prefs[TasksKeys.HABITS] = HabitCodec.encodeOver(stored, HabitRules.create(habits, id, projectId, draft, today))
+            prefs[TasksKeys.NEXT_HABIT_ID] = id + 1
+            added = id
+        }
+        return added
+    }
+
+    /** A tap on the habit's box for today ([calendar]): a yes or no habit turns, a count habit adds one ([HabitRules.tick]). */
+    suspend fun tickHabit(id: Long) {
+        val today = calendar().today
+        dataStore.edit { prefs ->
+            val habit = readHabits(prefs).firstOrNull { it.id == id } ?: return@edit
+            val stored = prefs[TasksKeys.HABIT_HISTORY]
+            val count = HabitHistoryCodec.decode(stored).count(id, today)
+            writeHabitHistory(prefs, HabitHistoryCodec.withCount(stored, id, today, HabitRules.tick(habit, count)))
+        }
+    }
+
+    /**
+     * Part of [deleteProject]'s one edit: removes the habits of [projectId], readable or not, and their history. Leaves the
+     * habit keys untouched when the project has none, so a file without habits stays without them.
+     */
+    private fun deleteHabitsOf(prefs: MutablePreferences, projectId: Long) {
+        val stored = prefs[TasksKeys.HABITS]
+        val ids = HabitCodec.idsOfProject(stored, projectId)
+        if (ids.isEmpty()) return
+        val kept = HabitRules.deleteProject(HabitCodec.decode(stored), projectId)
+        prefs[TasksKeys.HABITS] = HabitCodec.encodeOver(stored, kept, deletedProject = projectId)
+        // An id a kept habit still has (a repeated id) keeps its history.
+        val gone = ids - kept.map { it.id }.toSet()
+        val history = prefs[TasksKeys.HABIT_HISTORY]
+        if (history != null) writeHabitHistory(prefs, HabitHistoryCodec.without(history, gone))
+    }
+
+    private fun writeHabitHistory(prefs: MutablePreferences, json: String?) {
+        if (json == null) prefs.remove(TasksKeys.HABIT_HISTORY) else prefs[TasksKeys.HABIT_HISTORY] = json
+    }
+
+    private fun readHabits(prefs: Preferences): List<Habit> = HabitCodec.decode(prefs[TasksKeys.HABITS])
 
     companion object {
         private const val READ_RETRY_BASE_MS = 500L
