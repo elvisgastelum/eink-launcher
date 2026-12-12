@@ -136,7 +136,7 @@ Also, at "Text size: XL":
 | 4.15 | Go home and tap "Stop" on the bar. | Sharing stops at once: the bar goes, the favorites take back its rows, and the computer can no longer reach the phone. "LAN sharing" shows the ready state with "Start sharing". | ☐ Pass ☐ Fail |
 | 4.16 | Start sharing, then on home long-press a favorite and tap "Move". Tap the bar outside "Stop", then tap "Stop". | The bar stays during the move. A tap on it outside "Stop" does nothing; "Stop" stops sharing and the bar goes. | ☐ Pass ☐ Fail |
 | 4.17 | Start sharing and stop it from the notification's "Stop sharing". Start it again and leave it 30 minutes with no computer connected. Then look at home each time. | The bar is gone from home after each stop. | ☐ Pass ☐ Fail |
-| 4.18 | Settings > "LAN sharing" > "Name": set a long name, for example "kitchen-tablet-on-the-shelf", start sharing and look at home. | The address shrinks so it stays on one line in the bar and never runs under "Stop". | ☐ Pass ☐ Fail |
+| 4.18 | Settings > "LAN sharing" > "Name": set a long name, for example "kitchen-tablet-on-the-shelf", start sharing and look at home. | The address shrinks so it stays on one line in the bar and never runs under "Stop". Stop sharing and put the name back to "hibreak" when done. | ☐ Pass ☐ Fail |
 
 ## 5. Paging
 
