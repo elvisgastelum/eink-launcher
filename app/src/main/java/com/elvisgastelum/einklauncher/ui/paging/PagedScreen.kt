@@ -23,7 +23,6 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.haptics.rememberPageTick
 import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
-import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
 
 /**
  * A screen of [pageCount] pages showing [content] for [currentPage] with [PageDots] at the end edge: the right edge,
@@ -114,7 +113,7 @@ private fun rememberPageTurn(page: Int, onPageChange: (Int) -> Unit): (Int) -> U
 
 /**
  * Marks [PagedScreen] content as its paged text, for a text area inside the screen's side margin
- * (`EInkTheme.spacing.M`): it ends the area [PagedTextEndInset] earlier, 48 dp from the screen's end edge where the
+ * ([EInkSizes.Margin]): it ends the area [PagedTextEndInset] earlier, 48 dp from the screen's end edge where the
  * page dots' strip begins, and keeps the dots level with the area.
  */
 fun Modifier.pagedText(): Modifier = this
@@ -132,7 +131,7 @@ fun Modifier.pagedText(): Modifier = this
  * How much [pagedText] narrows a text area that sits inside the screen's side margin: the page dots' strip, as wide as
  * the touch minimum, less that margin (48 - 16 = 32 dp).
  */
-val PagedTextEndInset: Dp = EInkSizes.MinTouchTarget - EInkSpacing.M
+val PagedTextEndInset: Dp = EInkSizes.MinTouchTarget - EInkSizes.Margin
 
 /** The top and bottom of the content's paged text, from [pagedText]; several areas give the highest top and lowest bottom. */
 private val PagedTextTop = HorizontalAlignmentLine { a, b -> minOf(a, b) }

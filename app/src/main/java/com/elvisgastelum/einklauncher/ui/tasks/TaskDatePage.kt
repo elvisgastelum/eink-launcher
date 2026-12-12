@@ -62,7 +62,7 @@ internal fun TaskDatePage(
     var month by rememberSaveable { mutableStateOf(YearMonth.from(initial)) }
     var chosen by rememberSaveable { mutableStateOf(initial) }
     val firstDay = WeekFields.of(locale).firstDayOfWeek
-    val space = EInkTheme.spacing.M
+    val space = EInkTheme.sizes.Margin
     Column(
         modifier
             .fillMaxSize()

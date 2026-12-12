@@ -209,7 +209,7 @@ private fun AboutMain(
     val visible = if (fitsRow) pages.getOrElse(current) { emptyList() } else emptyList()
     SideEffect { onPageCount(pageCount) }
 
-    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+    Column(Modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
         SettingsTopBar("About", "Back", onBack)
         Text(
             text = "${stringResource(R.string.app_name)} \u00B7 Version $version",
@@ -300,7 +300,7 @@ private fun LicenceTextView(
     // Null until this page's text has laid out, so a test never reads a stale or missing result.
     var overflowed by remember(pageText, style, area) { mutableStateOf<Boolean?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+    Column(Modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
         SettingsTopBar(licence.title, "Back", onBack)
         Box(
             Modifier

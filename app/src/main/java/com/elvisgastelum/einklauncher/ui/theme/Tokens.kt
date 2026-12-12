@@ -13,12 +13,21 @@ object EInkSpacing {
     val XXL = 48.dp
 }
 
-/** Component sizes. Multiples of 4 dp, except the 2 dp [Hairline] divider. */
+/** Component sizes, the same at every text size. Multiples of 4 dp, except the 2 dp [Hairline] divider. */
 object EInkSizes {
     /** Minimum touch target for every interactive element. */
     val MinTouchTarget = 48.dp
     val Icon = 24.dp
     val FocusBorder = 4.dp
+
+    /**
+     * The margin between content and the screen's edges. It does not scale with the text size, so the page dots and the
+     * A–Z index, which sit inside it, keep their place.
+     */
+    val Margin = 16.dp
+
+    /** How far a pop-up's box stays in from the screen's left and right edges (screen 8). */
+    val PopUpMargin = 24.dp
 
     /** Divider thickness; the only token off the 4 dp grid. */
     val Hairline = 2.dp

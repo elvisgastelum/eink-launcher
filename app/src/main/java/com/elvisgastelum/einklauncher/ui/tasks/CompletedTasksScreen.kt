@@ -63,7 +63,7 @@ internal fun CompletedTasksScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val space = EInkTheme.spacing.M
+    val space = EInkTheme.sizes.Margin
     Column(
         modifier
             .fillMaxSize()
@@ -106,7 +106,7 @@ private fun AutoClearRow(autoClear: AutoClear, onChange: (Boolean) -> Unit, onCh
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = EInkTheme.spacing.M)
+            .padding(horizontal = EInkTheme.sizes.Margin)
             .heightIn(min = touch),
         verticalAlignment = Alignment.CenterVertically,
     ) {

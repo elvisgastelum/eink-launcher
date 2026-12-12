@@ -168,10 +168,10 @@ fun AppListScreen(
             modifier
                 .fillMaxSize()
                 .testTag(APP_LIST_SCREEN_TAG)
-                .padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.M),
+                .padding(start = EInkTheme.sizes.Margin, top = EInkTheme.sizes.Margin, bottom = EInkTheme.sizes.Margin),
         ) {
             SearchField(
-                modifier = Modifier.padding(end = EInkTheme.spacing.M),
+                modifier = Modifier.padding(end = EInkTheme.sizes.Margin),
                 focusRequester = searchFocus,
                 query = query,
                 onQueryChange = { text ->
@@ -233,7 +233,7 @@ fun AppListScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .padding(end = EInkTheme.spacing.M),
+                                .padding(end = EInkTheme.sizes.Margin),
                         )
                         if (query.isBlank()) {
                             val labels = shown.map { it.label }

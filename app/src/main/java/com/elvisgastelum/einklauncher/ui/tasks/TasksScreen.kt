@@ -86,7 +86,7 @@ internal fun TasksTitleRow(title: String, actionLabel: String?, onAction: () -> 
         modifier
             .fillMaxWidth()
             .heightIn(min = EInkTheme.sizes.MinTouchTarget)
-            .padding(horizontal = EInkTheme.spacing.M),
+            .padding(horizontal = EInkTheme.sizes.Margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -155,7 +155,7 @@ internal fun TasksScreen(
     followId: Long? = null,
     onAddingStart: () -> Unit = {},
 ) {
-    val space = EInkTheme.spacing.M
+    val space = EInkTheme.sizes.Margin
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -393,7 +393,7 @@ private fun CompletedBar(doneCount: Int, onOpen: () -> Unit) {
             .heightIn(min = EInkTheme.sizes.MinTouchTarget)
             .noMotionClickable(role = Role.Button, onClick = onOpen)
             .testTag(COMPLETED_BAR_TAG)
-            .padding(horizontal = EInkTheme.spacing.M),
+            .padding(horizontal = EInkTheme.sizes.Margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -417,7 +417,7 @@ internal fun TasksHeavyRule(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = EInkTheme.spacing.M)
+            .padding(horizontal = EInkTheme.sizes.Margin)
             .height(EInkTheme.sizes.FocusBorder)
             .background(EInkTheme.colors.content),
     )

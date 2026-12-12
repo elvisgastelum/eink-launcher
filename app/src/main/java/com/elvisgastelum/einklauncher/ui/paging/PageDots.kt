@@ -73,10 +73,10 @@ private const val PITCH_PER_SIDE = 1.8f
  *
  * The dots are too close together for a target each, so the group is one target: a strip as wide as the touch minimum
  * (48 dp), as tall as the group and at least that, centred in the height it is given. The dots' end edge is one side
- * margin (`EInkTheme.spacing.M`) in from the strip's end edge: its right edge, or its left in a right-to-left
- * language. A tap opens the next page, the last page wraps to the first, and the strip is spoken as "Page n of N".
- * When the dots do not fit the height, a window around the current page is shown (see [pageDotWindow]) and moving
- * the page moves the window. No scrolling and no animation.
+ * margin ([com.elvisgastelum.einklauncher.ui.theme.EInkSizes.Margin]) in from the strip's end edge: its right edge, or
+ * its left in a right-to-left language. A tap opens the next page, the last page wraps to the first, and the strip is
+ * spoken as "Page n of N". When the dots do not fit the height, a window around the current page is shown (see
+ * [pageDotWindow]) and moving the page moves the window. No scrolling and no animation.
  */
 @Composable
 fun PageDots(
@@ -89,7 +89,7 @@ fun PageDots(
     val current = Paging.clampPage(currentPage, pageCount)
     val style = pageDotStyle(EInkTheme.typography.favorites.fontSize.value)
     val target = EInkTheme.sizes.MinTouchTarget
-    val margin = EInkTheme.spacing.M
+    val margin = EInkTheme.sizes.Margin
     val color = EInkTheme.colors.content
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val maxVisible = if (constraints.hasBoundedHeight) style.fitting(maxHeight) else pageCount

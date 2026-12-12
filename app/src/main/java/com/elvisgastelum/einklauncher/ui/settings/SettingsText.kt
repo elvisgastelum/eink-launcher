@@ -275,7 +275,7 @@ internal fun SettingsPagedLayout(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(EInkTheme.spacing.M),
+                    .padding(EInkTheme.sizes.Margin),
             ) {
                 SettingsTopBar(title, exitLabel, onExit)
                 status()

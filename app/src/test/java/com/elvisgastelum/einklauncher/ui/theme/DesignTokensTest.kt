@@ -109,7 +109,8 @@ class DesignTokensTest {
         val EXPECTED_TOKENS = setOf(
             "EInkSpacing.None", "EInkSpacing.XS", "EInkSpacing.S", "EInkSpacing.M",
             "EInkSpacing.L", "EInkSpacing.XL", "EInkSpacing.XXL",
-            "EInkSizes.MinTouchTarget", "EInkSizes.Icon", "EInkSizes.FocusBorder", "EInkSizes.Hairline",
+            "EInkSizes.MinTouchTarget", "EInkSizes.Icon", "EInkSizes.FocusBorder", "EInkSizes.Margin",
+            "EInkSizes.PopUpMargin", "EInkSizes.Hairline",
             "EInkRadii.None", "EInkRadii.S", "EInkRadii.M",
         )
     }

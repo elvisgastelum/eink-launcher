@@ -166,7 +166,7 @@ fun PopUpFrame(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @C
         )
         Column(
             Modifier.align(Alignment.Center)
-                .padding(horizontal = EInkTheme.spacing.L)
+                .padding(horizontal = EInkTheme.sizes.PopUpMargin)
                 .fillMaxWidth()
                 .testTag(POP_UP_TAG)
                 .background(colors.background)
