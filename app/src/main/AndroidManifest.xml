@@ -40,6 +40,15 @@
          sharing runs without it too, only the notification stays hidden. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- LAN sharing on Android 17 and later: Android lets an app that targets it accept connections from devices on
+         the Wi-Fi, and send or receive multicast (the <name>.local answers), only with local network access, a
+         runtime permission in the Nearby devices group. Start sharing asks for it with Android's own dialog and
+         does not start without it. Android 16 and lower have no such permission, so it is requested only from
+         API 37. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_LOCAL_NETWORK"
+        android:minSdkVersion="37" />
+
     <!-- LauncherApps results are filtered by package visibility; this makes every launchable
          app visible without QUERY_ALL_PACKAGES. -->
     <queries>

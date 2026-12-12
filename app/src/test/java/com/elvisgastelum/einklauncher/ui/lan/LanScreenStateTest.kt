@@ -119,4 +119,48 @@ class LanScreenStateTest {
     fun anIdleStopSaysItWasThirtyMinutesWithNoComputer() {
         assertEquals("Sharing stopped after 30 minutes with no computer connected.", LanStopReason.Idle.message())
     }
+
+    @Test
+    fun refusedLocalNetworkAccessShowsItsOwnState() {
+        assertEquals(
+            LanScreenState.LocalNetworkRefused,
+            lanScreenState(true, wifi, stopped, null, false, localNetworkRefused = true),
+        )
+    }
+
+    @Test
+    fun allFilesAccessComesBeforeLocalNetworkAccess() {
+        assertEquals(
+            LanScreenState.NeedsAccess,
+            lanScreenState(false, wifi, stopped, null, false, localNetworkRefused = true),
+        )
+    }
+
+    @Test
+    fun refusedLocalNetworkAccessComesBeforeNoWifi() {
+        assertEquals(
+            LanScreenState.LocalNetworkRefused,
+            lanScreenState(true, null, stopped, LanStopReason.WifiLost, false, localNetworkRefused = true),
+        )
+    }
+
+    @Test
+    fun aRunningServerStillShowsItsAddressAndPin() {
+        assertEquals(
+            LanScreenState.Sharing(running.address, running.pin, busy = false),
+            lanScreenState(true, wifi, running, null, false, localNetworkRefused = true),
+        )
+    }
+
+    @Test
+    fun readySaysWhenLocalNetworkAccessIsStillNeeded() {
+        assertEquals(
+            LanScreenState.Ready("Home-5G", null, busy = false, needsLocalNetwork = true),
+            lanScreenState(true, wifi, stopped, null, false, needsLocalNetwork = true),
+        )
+        assertEquals(
+            LanScreenState.Ready("Home-5G", null, busy = false, needsLocalNetwork = false),
+            lanScreenState(true, wifi, stopped, null, false),
+        )
+    }
 }

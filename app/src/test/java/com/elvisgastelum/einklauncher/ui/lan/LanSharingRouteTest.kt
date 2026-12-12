@@ -819,7 +819,201 @@ class LanSharingRouteTest {
         assertFalse(fake.server.isRunning)
     }
 
+    /** Android 17 or later before local network access is allowed, while Android may still ask for it. */
+    private fun waitingForLocalNetwork() {
+        fake.localNetworkAccess.allowed = false
+        fake.localNetworkAccess.asks = true
+    }
+
+    @Test
+    fun readyGivesTheReasonForLocalNetworkAccessBeforeStart() {
+        waitingForLocalNetwork()
+        show()
+        assertShown(LOCAL_NETWORK_REASON, "Start sharing")
+        assertTrue(dialog.requests.isEmpty())
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun startAsksForLocalNetworkAccessAndStartsOnlyOnceItIsAllowed() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        assertEquals(listOf(listOf(LOCAL_NETWORK)), dialog.requests)
+        assertEquals(0, fake.server.starts)
+        assertEquals(0, fake.keeps)
+
+        fake.localNetworkAccess.allowed = true
+        answer(LOCAL_NETWORK)
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, fake.keeps)
+        assertEquals(1, fake.localNetworkAccess.answers.size)
+        assertEquals(1, dialog.requests.size)
+    }
+
+    @Test
+    fun localNetworkAndNotificationsAreAskedInOneDialogLocalNetworkFirst() {
+        waitingForLocalNetwork()
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(listOf(listOf(LOCAL_NETWORK, NOTIFICATIONS)), dialog.requests)
+        assertEquals(0, fake.server.starts)
+
+        // Notifications refused: sharing starts all the same.
+        fake.localNetworkAccess.allowed = true
+        answer(LOCAL_NETWORK)
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, fake.localNetworkAccess.answers.size)
+        assertEquals(1, fake.notificationAccess.answers.size)
+    }
+
+    @Test
+    fun startIsIgnoredWhileTheLocalNetworkDialogIsOpen() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        fake.settle()
+        tap("Start sharing")
+        assertEquals(1, dialog.requests.size)
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun refusingLocalNetworkAccessStartsNothingAndOffersAndroidsSettings() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        answer()
+        assertShown(LOCAL_NETWORK_REFUSED, LOCAL_NETWORK_SETTINGS_NOTE, "Open settings")
+        assertNotShown("Start sharing")
+        assertEquals(0, fake.server.starts)
+        assertEquals(0, fake.keeps)
+        assertFalse(fake.server.isRunning)
+
+        tap("Open settings")
+        assertEquals(1, fake.appSettingsOpened)
+        assertEquals(0, fake.server.starts)
+        assertNotShown("This phone has no settings page to open.")
+    }
+
+    @Test
+    fun refusingLocalNetworkAccessWhileAllowingNotificationsStillStartsNothing() {
+        waitingForLocalNetwork()
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        fake.notificationAccess.allowed = true
+        answer(NOTIFICATIONS)
+        assertShown(LOCAL_NETWORK_REFUSED, "Open settings")
+        assertEquals(0, fake.server.starts)
+        assertEquals(0, fake.keeps)
+    }
+
+    @Test
+    fun whenAndroidNoLongerAsksStartShowsTheRefusedStateWithoutADialog() {
+        fake.localNetworkAccess.allowed = false
+        fake.localNetworkAccess.asks = false
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertTrue(dialog.requests.isEmpty())
+        assertShown(LOCAL_NETWORK_REFUSED, "Open settings")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun openSettingsShowsALineWhenThePageIsUnavailable() {
+        waitingForLocalNetwork()
+        fake.appSettingsAvailable = false
+        show()
+        tap("Start sharing")
+        answer()
+        tap("Open settings")
+        assertShown("This phone has no settings page to open.")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
+    fun allowingInAndroidsSettingsAndComingBackShowsReadyWithoutStarting() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        answer()
+        tap("Open settings")
+
+        // Android's settings cover the launcher; the owner allows the permission there and comes back.
+        dialogCoversTheScreen()
+        fake.localNetworkAccess.allowed = true
+        moveTo(Lifecycle.State.RESUMED)
+        assertShown("Start sharing")
+        assertNotShown(LOCAL_NETWORK_REFUSED)
+        assertNotShown(LOCAL_NETWORK_REASON)
+        assertEquals(0, fake.server.starts)
+
+        fake.settle()
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, dialog.requests.size)
+    }
+
+    /** Start sharing reads the permission again whichever way it gets there, so a dialog's answer never bypasses it. */
+    @Test
+    fun localNetworkAccessGoneByTheNotificationAnswerStartsNothing() {
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(listOf(listOf(NOTIFICATIONS)), dialog.requests)
+
+        fake.localNetworkAccess.allowed = false
+        answer()
+        assertShown(LOCAL_NETWORK_REFUSED, "Open settings")
+        assertEquals(0, fake.server.starts)
+        assertEquals(0, fake.keeps)
+    }
+
+    @Test
+    fun comingBackAfterARefusalAsksAgainBeforeSharing() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        answer()
+        assertShown("Open settings")
+
+        shown = false
+        compose.waitForIdle()
+        shown = true
+        compose.waitForIdle()
+        assertShown(LOCAL_NETWORK_REASON, "Start sharing")
+        assertEquals(0, fake.server.starts)
+
+        fake.settle()
+        tap("Start sharing")
+        assertEquals(2, dialog.requests.size)
+        assertEquals(0, fake.server.starts)
+    }
+
+    /** Android 16 and lower: AndroidLocalNetworkAccess reads as allowed there (see AndroidLocalNetworkAccessTest). */
+    @Test
+    fun noLocalNetworkLineOrDialogWhereAndroidDoesNotNeedIt() {
+        show()
+        assertNotShown(LOCAL_NETWORK_REASON)
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertTrue(dialog.requests.isEmpty())
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, fake.keeps)
+    }
+
     private companion object {
+        const val LOCAL_NETWORK = ACCESS_LOCAL_NETWORK
+        const val LOCAL_NETWORK_REFUSED =
+            "Sharing needs the Nearby devices permission so computers on your Wi-Fi can reach this phone."
+        const val LOCAL_NETWORK_SETTINGS_NOTE =
+            "Android opens the launcher's settings. Under Permissions, allow Nearby devices, then come back."
         const val NOTIFICATIONS = android.Manifest.permission.POST_NOTIFICATIONS
         const val FINE = android.Manifest.permission.ACCESS_FINE_LOCATION
         const val COARSE = android.Manifest.permission.ACCESS_COARSE_LOCATION
