@@ -5,9 +5,11 @@ import java.time.LocalDate
 
 /** Pure list operations; each returns a new list and leaves untouched tasks as they were. */
 object TaskRules {
-    /** Open tasks by priority (High first), then manual order, then id. */
-    fun sortedOpen(tasks: List<Task>): List<Task> = tasks.filter { !it.isDone }
-        .sortedWith(compareBy<Task>({ it.priority.ordinal }, { it.order }, { it.id }))
+    /** Priority order: High first, then manual order, then id. */
+    val priorityOrder: Comparator<Task> = compareBy({ it.priority.ordinal }, { it.order }, { it.id })
+
+    /** Open tasks in [priorityOrder]. */
+    fun sortedOpen(tasks: List<Task>): List<Task> = tasks.filter { !it.isDone }.sortedWith(priorityOrder)
 
     /** Done tasks, newest done first, then higher id first. */
     fun sortedDone(tasks: List<Task>): List<Task> = tasks.filter { it.isDone }
@@ -19,13 +21,17 @@ object TaskRules {
     /** One past the highest order over all tasks, open and done; 1 for an empty list. */
     fun nextOrder(tasks: List<Task>): Long = (tasks.maxOfOrNull { it.order } ?: 0L) + 1
 
-    /** Appends a Medium task to [projectId] at the end; blank text leaves the list unchanged. */
+    /**
+     * Appends a Medium task to [projectId] at the end, in [state] when given (a Development project's); blank text leaves
+     * the list unchanged.
+     */
     fun add(
         tasks: List<Task>,
         id: Long,
         text: String,
         dueDate: LocalDate? = null,
         projectId: Long = Project.INBOX_ID,
+        state: DevelopmentState? = null,
     ): List<Task> {
         val normalized = normalizeText(text) ?: return tasks
         return tasks + Task(
@@ -35,6 +41,7 @@ object TaskRules {
             dueDate = dueDate,
             order = nextOrder(tasks),
             projectId = projectId,
+            state = state,
         )
     }
 

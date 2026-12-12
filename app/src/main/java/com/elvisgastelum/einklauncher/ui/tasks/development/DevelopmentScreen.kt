@@ -1,0 +1,268 @@
+package com.elvisgastelum.einklauncher.ui.tasks.development
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
+import com.elvisgastelum.einklauncher.domain.tasks.StateChange
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
+import com.elvisgastelum.einklauncher.ui.components.TextAction
+import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.tasks.TaskMenuItem
+import com.elvisgastelum.einklauncher.ui.tasks.TasksScreen
+import com.elvisgastelum.einklauncher.ui.tasks.dueLabel
+import com.elvisgastelum.einklauncher.ui.tasks.launchWrite
+import com.elvisgastelum.einklauncher.ui.tasks.showTaskMenu
+import com.elvisgastelum.einklauncher.ui.tasks.taskTitle
+import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import java.time.Instant
+import java.util.Locale
+
+/**
+ * A Development project (design page 02): the Tasks screen with its title, ⋯ and add field, showing the project's
+ * [tasks] in the sections In progress, In review, To do and Done, priority order in each, then "Backlog · n ›". While
+ * [backlogOpen] it is the Backlog page instead: "Backlog" with Back (which, as the system Back the caller handles, calls
+ * [onBacklogOpenChange] with false), the Backlog tasks under "No epic", and a field that adds to the Backlog.
+ *
+ * Tapping a box moves its task one state forward (Done stays Done) and long-pressing it picks any state in the "Move
+ * to" pop-up; each change is one write through [repository]. Tapping or long-pressing a task's text opens its menu:
+ * "Move to…" (the same pop-up), then the caller's [menuItems]. After a change the Undo bar names the task and its new
+ * state; Undo puts back what the task held. The bar stays until the next action: another change, Add or Save, starting
+ * to type, a menu, the title, ⋯, or opening or leaving the Backlog page (by Back or the system Back). Every action also
+ * calls [onAction], so the caller stops keeping a new task in view, as a tap on a To-do task does.
+ *
+ * Add and Save pass the field's text to [onSubmit] with the state a new task gets: To do on the list, Backlog on the
+ * Backlog page. The caller owns the field ([text], [editingId]), the task to keep in view ([followId]) and the writes of
+ * the field, as for the other types.
+ */
+@Composable
+internal fun DevelopmentScreen(
+    repository: TasksRepository,
+    projectName: String,
+    tasks: List<Task>,
+    backlogOpen: Boolean,
+    onBacklogOpenChange: (Boolean) -> Unit,
+    calendar: TaskCalendar,
+    locale: Locale,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSubmit: (text: String, state: DevelopmentState) -> Unit,
+    editingId: Long?,
+    followId: Long?,
+    onAddingStart: () -> Unit,
+    menuItems: (Task) -> List<TaskMenuItem>,
+    onAction: () -> Unit,
+    title: String,
+    onTitleClick: (() -> Unit)?,
+    onMenu: (() -> Unit)?,
+    onClose: () -> Unit,
+    onGoHome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val popUps = LocalPopUps.current
+    var undo by rememberSaveable(stateSaver = StateChangeSaver) { mutableStateOf<StateChange?>(null) }
+    // Counts actions, so a change whose write ends after the next action never brings its Undo back.
+    var actions by remember { mutableIntStateOf(0) }
+    // The state changes still being written, by task id and state.
+    val writing = remember { mutableSetOf<Pair<Long, DevelopmentState>>() }
+    // The page the Undo belongs to: leaving or opening the Backlog by any way (the system Back included) ends it. Saved,
+    // so a configuration change keeps it.
+    var undoPage by rememberSaveable { mutableStateOf(backlogOpen) }
+    val pageLeft = undoPage != backlogOpen
+    LaunchedEffect(pageLeft) {
+        if (pageLeft) {
+            undoPage = backlogOpen
+            undo = null
+        }
+    }
+    val undoTask = undo?.takeUnless { pageLeft }?.let { change -> tasks.firstOrNull { it.id == change.taskId } }
+    // A task deleted meanwhile takes its Undo with it.
+    val undoGone = undo != null && !pageLeft && undoTask == null
+    LaunchedEffect(undoGone) { if (undoGone) undo = null }
+
+    // Every action ends the Undo bar's time first.
+    fun act() {
+        undo = null
+        actions++
+        onAction()
+    }
+    fun move(task: Task, state: DevelopmentState) {
+        val target = task.id to state
+        // A second tap before the list shows the first one's result (a double tap) is the same change: not an action.
+        if (DevelopmentStateRules.stateOf(task) == state || target in writing) return
+        act()
+        val at = actions
+        writing += target
+        scope.launchWrite {
+            try {
+                repository.setState(task.id, state)?.let { if (actions == at) undo = it }
+            } finally {
+                writing -= target
+            }
+        }
+    }
+    val pickState: (Task) -> Unit = { task ->
+        act()
+        val states = DevelopmentState.entries
+        popUps.showChoice(
+            title = MOVE_TO_TITLE,
+            options = states.map { it.label() },
+            current = DevelopmentStateRules.stateOf(task).ordinal,
+            onChoose = { move(task, states[it]) },
+        )
+    }
+    val openMenu: (Task) -> Unit = { task ->
+        act()
+        popUps.showTaskMenu(task.text, listOf(TaskMenuItem("$MOVE_TO_TITLE…") { pickState(task) }) + menuItems(task))
+    }
+    val undoBar: (@Composable () -> Unit)? = undo?.let { change ->
+        undoTask?.let { task ->
+            {
+                UndoBar(undoLabel(task.text, change.to)) {
+                    act()
+                    scope.launchWrite { repository.undoState(change) }
+                }
+            }
+        }
+    }
+    // A Done row shows no due line: it is done.
+    val subtitle: (Task) -> String? = {
+        if (DevelopmentStateRules.stateOf(it) == DevelopmentState.DONE) null else dueLabel(it, calendar, locale)
+    }
+    val entries = remember(tasks, calendar, locale, backlogOpen) {
+        if (backlogOpen) backlogEntries(tasks, ::taskTitle, subtitle) else listEntries(tasks, ::taskTitle, subtitle)
+    }
+    val newState = if (backlogOpen) DevelopmentState.BACKLOG else DevelopmentState.TO_DO
+    // The list and the Backlog page each start on their first page with a fresh field focus.
+    key(backlogOpen) {
+        TasksScreen(
+            tab = null,
+            onTabChange = {},
+            text = text,
+            onTextChange = onTextChange,
+            tasks = emptyList(),
+            doneCount = null,
+            calendar = calendar,
+            locale = locale,
+            onSubmit = {
+                act()
+                onSubmit(it, newState)
+            },
+            onToggleDone = {},
+            onOpenCompleted = {},
+            onClose = if (backlogOpen) {
+                {
+                    act()
+                    onBacklogOpenChange(false)
+                }
+            } else {
+                onClose
+            },
+            modifier = modifier,
+            onGoHome = onGoHome,
+            editingId = editingId,
+            followId = followId,
+            onAddingStart = {
+                act()
+                onAddingStart()
+            },
+            title = if (backlogOpen) "Backlog" else title,
+            onTitleClick = onTitleClick?.takeUnless { backlogOpen }?.let { click ->
+                {
+                    act()
+                    click()
+                }
+            },
+            onMenu = onMenu?.takeUnless { backlogOpen }?.let { menu ->
+                {
+                    act()
+                    menu()
+                }
+            },
+            hint = if (backlogOpen) "Add to Backlog" else "Add to $projectName",
+            list = { follow, listModifier ->
+                DevelopmentPagedList(
+                    entries = entries,
+                    followId = follow,
+                    onTap = { task, item -> move(task, item.state.next()) },
+                    onPick = pickState,
+                    onOpen = openMenu,
+                    onOpenBacklog = {
+                        act()
+                        onBacklogOpenChange(true)
+                    },
+                    modifier = listModifier,
+                )
+            },
+            bottomBar = undoBar,
+            closeLabel = if (backlogOpen) "Back" else "Close",
+        )
+    }
+}
+
+/** The Undo bar: what changed ([label], on one line) and the Undo action. */
+@Composable
+private fun UndoBar(label: String, onUndo: () -> Unit) {
+    val space = EInkTheme.sizes.Margin
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag(UNDO_BAR_TAG)
+            .padding(start = space, end = space, top = EInkTheme.spacing.S),
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = EInkTheme.typography.value,
+            color = EInkTheme.colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextAction("Undo", onClick = onUndo, style = TextActionStyle.Main)
+    }
+}
+
+/** Keeps a pending Undo across a configuration change: the task, what it held and its new state, as stored ids. */
+private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
+    save = { change ->
+        change?.let { listOf(it.taskId, it.fromState?.storageId, it.fromDoneAt?.toString(), it.to.storageId) }
+    },
+    restore = { saved ->
+        val to = DevelopmentState.fromStorageId(saved[3] as? String)
+        val id = saved[0] as? Long
+        if (to == null || id == null) {
+            null
+        } else {
+            StateChange(
+                taskId = id,
+                fromState = DevelopmentState.fromStorageId(saved[1] as? String),
+                fromDoneAt = (saved[2] as? String)?.let(Instant::parse),
+                to = to,
+            )
+        }
+    },
+)

@@ -1,0 +1,38 @@
+package com.elvisgastelum.einklauncher.ui.tasks.development
+
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+
+/** Test tag of each task's state box: its 48 dp touch target, described as "<task>, <state>" (for example "Milk, To do"). */
+internal const val STATE_BOX_TAG = "stateBox"
+
+/** Test tag of a Development task row. */
+internal const val STATE_ROW_TAG = "stateRow"
+
+/** Test tag of the "Backlog · n ›" row at the end of a Development project's list. */
+internal const val BACKLOG_LINK_TAG = "backlogLink"
+
+/** Test tag of the Undo bar. */
+internal const val UNDO_BAR_TAG = "undoBar"
+
+/** Title of the long-press state pop-up and of the task menu item that opens it ("Move to…"). */
+internal const val MOVE_TO_TITLE = "Move to"
+
+/** The Backlog page's group for tasks with no epic; the only group until epics come (MVP-131). */
+internal const val NO_EPIC = "No epic"
+
+internal fun DevelopmentState.label(): String = when (this) {
+    DevelopmentState.BACKLOG -> "Backlog"
+    DevelopmentState.TO_DO -> "To do"
+    DevelopmentState.IN_PROGRESS -> "In progress"
+    DevelopmentState.IN_REVIEW -> "In review"
+    DevelopmentState.DONE -> "Done"
+}
+
+/** What a state box says to accessibility services and tests: the task's text and its state. */
+internal fun stateBoxDescription(text: String, state: DevelopmentState): String = "$text, ${state.label()}"
+
+/** The "Backlog · n" label of the row that opens the Backlog page. */
+internal fun backlogLinkLabel(count: Int): String = "Backlog · $count"
+
+/** The Undo bar's text: the task and the state it moved to. */
+internal fun undoLabel(text: String, state: DevelopmentState): String = "$text → ${state.label()}"
