@@ -9,6 +9,7 @@ import com.elvisgastelum.einklauncher.domain.habits.Habit
 import com.elvisgastelum.einklauncher.domain.habits.HabitDraft
 import com.elvisgastelum.einklauncher.domain.habits.HabitHistory
 import com.elvisgastelum.einklauncher.domain.habits.HabitRules
+import com.elvisgastelum.einklauncher.domain.habits.HabitStats
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
@@ -51,7 +52,8 @@ import java.util.Locale
  * A Checklist's date, groups and group used last are optional fields of its project entry, and a step's group one of
  * its task entry (see ChecklistCodec): written only when set, kept under every type, gone with the project's delete.
  * The task flows below show every task of every project. Home and the LAN hub read only [counts], which counts the
- * tasks of To-do projects ([TaskRules.toDoTasks]); auto clear clears only those too.
+ * tasks of To-do and Development projects ([TaskRules.countedTasks]) and the habits left today; auto clear still
+ * clears only the tasks of To-do projects ([TaskRules.toDoTasks]).
  * Habit tracker projects keep their habits and every day of their history under the optional `habits`, `habit_history`
  * and `next_habit_id` ([habits], [habitHistory]); a file without them has no habits.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
@@ -77,6 +79,13 @@ class TasksRepository(
 
     /** Every task, open and done, in stored order. */
     val tasks: Flow<List<Task>> = preferences.map(::readTasks).distinctUntilChanged()
+
+    /** Every habit, in stored order. */
+    val habits: Flow<List<Habit>> = preferences.map(::readHabits).distinctUntilChanged()
+
+    /** Every habit's count per day. */
+    val habitHistory: Flow<HabitHistory> =
+        preferences.map { HabitHistoryCodec.decode(it[TasksKeys.HABIT_HISTORY]) }.distinctUntilChanged()
 
     /** The id of every stored project entry, readable or not, which [counts] needs to tell a missing project apart. */
     private val storedProjectIds: Flow<Set<Long>> = preferences.map(::readStoredProjectIds).distinctUntilChanged()
@@ -109,13 +118,21 @@ class TasksRepository(
         combine(tasks, calendars) { list, _ -> calendar().openTasks(list, filter) }.distinctUntilChanged()
 
     /**
-     * Open task count per filter for the home indicator and the LAN hub: the tasks of To-do projects only
-     * ([TaskRules.toDoTasks]). Re-evaluated when the tasks or the projects change and at each local midnight.
+     * Open task count per filter for the home indicator and the LAN hub: the tasks of To-do and Development projects
+     * ([TaskRules.countedTasks]), plus the habits of Habit tracker projects left today ([TaskCounts.habitsLeft]). Auto
+     * clear still clears only To-do tasks. Re-evaluated when the tasks, projects, habits or their history change and at
+     * each local midnight.
      */
-    val counts: Flow<TaskCounts> =
-        combine(tasks, projects, storedProjectIds, calendars) { list, projects, storedIds, _ ->
-            calendar().counts(TaskRules.toDoTasks(list, projects, storedIds))
-        }.distinctUntilChanged()
+    val counts: Flow<TaskCounts> = combine(
+        combine(tasks, projects, storedProjectIds) { list, projects, storedIds -> Triple(list, projects, storedIds) },
+        combine(habits, habitHistory) { habits, history -> habits to history },
+        calendars,
+    ) { (list, projects, storedIds), (habits, history), _ ->
+        val calendar = calendar()
+        calendar.counts(TaskRules.countedTasks(list, projects, storedIds)).copy(
+            habitsLeft = HabitStats.leftToday(HabitRules.inHabitTrackers(habits, projects), history, calendar),
+        )
+    }.distinctUntilChanged()
 
     /** Today and the week rule from the injected clock, zone and locale. */
     fun calendar(): TaskCalendar = TaskCalendar.of(clock, zone(), locale())
@@ -469,14 +486,8 @@ class TasksRepository(
     )
 
     // Habit tracker (MVP-134): the habits of Habit tracker projects and their daily history, in this same file under
-    // their own optional keys (`habits`, `habit_history`, `next_habit_id`). Nothing here prunes the history.
-
-    /** Every habit, in stored order. */
-    val habits: Flow<List<Habit>> = preferences.map(::readHabits).distinctUntilChanged()
-
-    /** Every habit's count per day. */
-    val habitHistory: Flow<HabitHistory> =
-        preferences.map { HabitHistoryCodec.decode(it[TasksKeys.HABIT_HISTORY]) }.distinctUntilChanged()
+    // their own optional keys (`habits`, `habit_history`, `next_habit_id`). Nothing here prunes the history. The two
+    // flows are declared with [tasks], above [counts], which reads them.
 
     /**
      * Adds [draft] to the project [projectId] after the last habit, made today ([calendar]); returns its id, or null when

@@ -1,5 +1,7 @@
 package com.elvisgastelum.einklauncher.domain.habits
 
+import com.elvisgastelum.einklauncher.domain.tasks.Project
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import java.time.LocalDate
 
 /** Pure habit list operations; each returns a new list and leaves untouched habits as they were. */
@@ -60,6 +62,15 @@ object HabitRules {
     fun ofProject(habits: List<Habit>, projectId: Long): List<Habit> = habits
         .filter { it.projectId == projectId }
         .sortedWith(compareBy({ it.group?.ordinal ?: -1 }, { it.order }, { it.id }))
+
+    /**
+     * The habits of Habit tracker projects among [projects], in list order. Habits of a project of another type (kept
+     * for switching back), of a missing project or of a stored project this build cannot read stay out.
+     */
+    fun inHabitTrackers(habits: List<Habit>, projects: List<Project>): List<Habit> {
+        val trackers = projects.filter { it.type == ProjectType.HABIT_TRACKER }.mapTo(HashSet()) { it.id }
+        return habits.filter { it.projectId in trackers }
+    }
 
     /** Drops every habit of [projectId]. */
     fun deleteProject(habits: List<Habit>, projectId: Long): List<Habit> = habits.filter { it.projectId != projectId }

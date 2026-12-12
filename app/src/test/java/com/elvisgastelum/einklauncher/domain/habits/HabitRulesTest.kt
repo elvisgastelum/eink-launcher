@@ -1,6 +1,9 @@
 package com.elvisgastelum.einklauncher.domain.habits
 
 import java.time.DayOfWeek
+import com.elvisgastelum.einklauncher.domain.tasks.Project
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
+import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,5 +132,14 @@ class HabitRulesTest {
         assertEquals(5L, HabitRules.nextId(listOf(habit(4), habit(2)), null))
         assertEquals(9L, HabitRules.nextId(listOf(habit(4)), 9))
         assertEquals(5L, HabitRules.nextId(listOf(habit(4)), 3))
+    }
+
+    @Test
+    fun inHabitTrackersKeepsOnlyTheHabitsOfHabitTrackerProjects() {
+        fun project(id: Long, type: ProjectType) =
+            Project(id = id, name = "P$id", type = type, order = id, createdAt = Instant.parse("2026-12-10T10:00:00Z"))
+        val projects = listOf(project(3, ProjectType.HABIT_TRACKER), project(4, ProjectType.SIMPLE_LIST), project(5, ProjectType.HABIT_TRACKER))
+        val habits = listOf(habit(1, project = 3), habit(2, project = 4), habit(3, project = 99), habit(4, project = 5))
+        assertEquals(listOf(1L, 4L), HabitRules.inHabitTrackers(habits, projects).map { it.id })
     }
 }

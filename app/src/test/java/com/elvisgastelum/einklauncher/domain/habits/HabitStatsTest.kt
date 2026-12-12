@@ -209,4 +209,45 @@ class HabitStatsTest {
         )
         assertEquals(DoneToday(done = 3, due = 5), HabitStats.doneToday(habits, history, uk))
     }
+
+    private fun left(habit: Habit, vararg counts: Pair<LocalDate, Int>, calendar: TaskCalendar = uk): Int =
+        HabitStats.leftToday(listOf(habit), HabitHistory(mapOf(habit.id to mapOf(*counts))), calendar)
+
+    @Test
+    fun anEveryDayHabitIsLeftUntilItIsDoneToday() {
+        assertEquals(1, left(habit()))
+        assertEquals(0, left(habit(), today to 1))
+    }
+
+    @Test
+    fun aDaysHabitIsLeftOnItsDaysAndNotOnADayOff() {
+        // Today is a Saturday.
+        assertEquals(1, left(habit(HabitSchedule.Days(setOf(SATURDAY, MONDAY)))))
+        assertEquals(0, left(habit(monWedFri)))
+    }
+
+    @Test
+    fun aTimesAWeekHabitIsLeftWhileTheWeekIsNotMetAndNotDoneToday() {
+        val twice = habit(HabitSchedule.TimesAWeek(2))
+        assertEquals(1, left(twice, dec(7) to 1))
+        // Met by Monday and Tuesday: not due, so not left.
+        assertEquals(0, left(twice, dec(7) to 1, dec(8) to 1))
+        // Met with today: done today, not left.
+        assertEquals(0, left(twice, dec(7) to 1, today to 1))
+    }
+
+    @Test
+    fun aCountHabitIsLeftBelowItsTargetAndNotAtIt() {
+        val water = habit(kind = HabitKind.COUNT, target = 3)
+        assertEquals(1, left(water, today to 2))
+        assertEquals(0, left(water, today to 3))
+        assertEquals(0, left(water, today to 4))
+    }
+
+    @Test
+    fun leftTodayCountsEveryHabitLeft() {
+        val habits = listOf(habit(id = 1), habit(id = 2), habit(monWedFri, id = 3))
+        val history = HabitHistory(mapOf(2L to mapOf(today to 1)))
+        assertEquals(1, HabitStats.leftToday(habits, history, uk))
+    }
 }

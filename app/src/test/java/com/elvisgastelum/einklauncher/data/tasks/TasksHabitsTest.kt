@@ -367,7 +367,7 @@ class TasksHabitsTest {
     }
 
     @Test
-    fun habitsLeaveTheHomeAndHubCountsAsTheyWere() = test {
+    fun habitsLeaveTheTaskCountsAsTheyWereAndOnlyRaiseHabitsLeft() = test {
         val repo = open().repo
         repo.add("Pay rent", today)
         val counts = repo.counts.first()
@@ -375,7 +375,8 @@ class TasksHabitsTest {
         val read = repo.addHabit(habits, draft("Read"))!!
         repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))
         repo.tickHabit(read)
-        assertEquals(counts, repo.counts.first())
+        // Read is done and Water is left; the task numbers are untouched.
+        assertEquals(counts.copy(habitsLeft = 1), repo.counts.first())
     }
 
     @Test
