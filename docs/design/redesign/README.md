@@ -57,7 +57,7 @@ The phone drawings show text size M on a 720 × 1440 screen. They are proportion
 
 ### Known deviation
 
-Android stops apps from listening on ports below 1024, and the HiBreak S refuses port 80, so the LAN page is served on 8080. The owner chose to keep `http://hibreak.local:8080` (2026-12-11). Screens 23, 26 and 27 show the address without the port; screens 28 onward show it as the HiBreak does, with the port. When the address is too long for one line, the phone shrinks it to fit.
+Android stops apps from listening on ports below 1024, and the HiBreak S refuses port 80, so the LAN page is served on 8080. The owner chose to keep `http://<name>.local:8080` (2026-12-11). Screens 23, 26 and 27 show the address without the port; screens 28 onward show it with the port, as the phone serves it. When the address is too long for one line, the phone shrinks it to fit.
 
 ## Standards (measured on the HiBreak S)
 
@@ -210,7 +210,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | 22 · Ready | [png](png/22-ready.png) | MVP-79 | Nothing listens on the network until you tap **Start sharing**. |
 | 23 · Sharing | [png](png/23-sharing.png) | MVP-79 | The screen is kept awake so transfers aren't interrupted. Back, Home, a sideways swipe or **Stop sharing** all stop it. A new PIN is made every time. Replaced by 28 (MVP-108): sharing now keeps running after you leave the screen. |
 | 24 · No Wi-Fi | [png](png/24-no-wi-fi.png) | MVP-79 | If Wi-Fi drops while sharing, sharing stops and this screen shows. |
-| 25 · Name | [png](png/25-name.png) | MVP-80 | The default name is **hibreak**, and **Reset** restores it. An invalid name keeps Save off and explains why. |
+| 25 · Name | [png](png/25-name.png) | MVP-80 | The default name is the phone's name from Android settings made into a .local name, or **eink-launcher** when nothing usable is left, and **Reset** restores it. An invalid name keeps Save off and explains why. |
 
 ### LAN sharing in the computer's browser
 
@@ -232,7 +232,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 #### Notification while sharing (MVP-108)
 
 - Title: **LAN sharing is on**
-- Text: **Open http://hibreak.local:8080 on your computer.** (the address the phone serves, with the port when 80 is refused)
+- Text: **Open http://e-ink.local:8080 on your computer.** (the address the phone serves, with the port when 80 is refused)
 - Expanded text adds: **It stops after 30 minutes with no computer connected.**
 - Action: **Stop sharing**. Tapping the notification opens LAN sharing (28).
 - It is silent, can't be swiped away while sharing runs, and never shows the PIN, so the PIN stays off the lock screen.
@@ -241,7 +241,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
-| 30 · Hub | [png](png/30-hub.png) | MVP-110 | The PIN now opens this hub. **Files** opens the file page (27) unchanged and **Tasks** opens 31. The hub is the root, **hibreak.local:8080/**; Files moves to **/files?path=**, and old **/?path=** links still open the same folder. Files and Tasks pages start with a top line: **HiBreak** (back here) on the left and the live sign on the right. The PIN page (26) reads **HiBreak** instead of HiBreak storage. The Tasks line counts open tasks and, like home (E), today's tasks with the overdue ones. |
+| 30 · Hub | [png](png/30-hub.png) | MVP-110 | The PIN now opens this hub. **Files** opens the file page (27) unchanged and **Tasks** opens 31. The hub is the root, **e-ink.local:8080/**; Files moves to **/files?path=**, and old **/?path=** links still open the same folder. Files and Tasks pages start with a top line: **E-Ink Launcher** (back here) on the left and the live sign on the right. The PIN page (26) reads **E-Ink Launcher**. Tabs read **E-Ink Launcher** on the hub, and **Sign in · E-Ink Launcher**, **Files · E-Ink Launcher**, **<folder> · E-Ink Launcher** and **Tasks · E-Ink Launcher** on the other pages. The Tasks line counts open tasks and, like home (E), today's tasks with the overdue ones. |
 | 31 · Tasks · All | [png](png/31-tasks-all.png) | MVP-111, MVP-113 | The same tasks, order and rules as the phone (A–A3): High first, then Medium, then Low in grey; overdue tasks keep their place. The tab is in the address (**?tab=today**, **?tab=week**), so a refresh stays on it; **/tasks** opens All. A task added on Today gets today's date, and on This week the week's last day. **Add** turns black once there is text, and Enter adds too. Ticking a box completes the task. **● Live** means changes from the phone show here at once, without reloading. With no open tasks a tab shows "Nothing to do." (D). |
 | 31a · Editing a task | [png](png/31a-editing-a-task.png) | MVP-111, MVP-113 | Clicking a task's text, or **Edit** in its menu (31b), turns the row into a field. Enter or **Save** keeps the change; Esc or **Cancel** drops it. A change from the phone never replaces the text you are typing. If the task is deleted on the phone first, Save says "This task is no longer on the phone." and the row goes. |
 | 31b · Task menu | [png](png/31b-task-menu.png) | MVP-111 | The same actions as the phone's task menu (C), without Move: order changes stay on the phone. **Set date** and **Priority** open 31c and 31d. **Delete** asks first (31e). |
