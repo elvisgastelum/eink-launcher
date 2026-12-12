@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
 import com.elvisgastelum.einklauncher.data.tasks.checklist.ChecklistCodec
+import com.elvisgastelum.einklauncher.data.tasks.shopping.ShoppingCodec
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import org.json.JSONArray
@@ -58,6 +59,8 @@ internal object ProjectCodec {
         .put("order", project.order)
         .put("createdAt", project.createdAt.toString())
         .also { ChecklistCodec.writeProject(it, project) }
+        // Shopping (MVP-132): optional, written only once set, so an entry without it is stored as before.
+        .apply { project.shopping?.let { put(ShoppingCodec.KEY, ShoppingCodec.toJson(it)) } }
 
     private fun parse(json: String?): JSONArray? {
         if (json.isNullOrBlank()) return null
@@ -72,7 +75,8 @@ internal object ProjectCodec {
 
     /**
      * Malformed payloads read as no projects; an entry without a number id or order, a non-blank name, a known type or a
-     * created time is skipped instead of failing, and a repeated id keeps the first.
+     * created time is skipped instead of failing, and a repeated id keeps the first. A missing or malformed `shopping`
+     * object reads as none ([ShoppingCodec]).
      */
     fun decode(json: String?): List<Project> {
         val array = parse(json) ?: return emptyList()
@@ -96,6 +100,17 @@ internal object ProjectCodec {
         } catch (_: DateTimeParseException) {
             null
         } ?: return null
-        return ChecklistCodec.readProject(entry, Project(id = id, name = name, type = type, order = order, createdAt = createdAt))
+        return ChecklistCodec.readProject(
+            entry,
+            Project(
+                id = id,
+                name = name,
+                type = type,
+                order = order,
+                createdAt = createdAt,
+                // Shopping (MVP-132): read whatever the type, so changing the type away and back keeps it.
+                shopping = ShoppingCodec.fromJson(entry.opt(ShoppingCodec.KEY)),
+            ),
+        )
     }
 }

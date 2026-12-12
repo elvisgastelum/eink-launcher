@@ -24,6 +24,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -41,8 +42,9 @@ import java.util.Locale
 
 /**
  * Every project, every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
- * Stored keys are stable ([TasksKeys]): `store_version` (int), `projects` (JSON, see ProjectCodec), `project_tasks`
- * (JSON, see TaskCodec), `next_id` (long), `next_project_id` (long), `auto_clear` (boolean), `auto_clear_days` (int),
+ * Stored keys are stable ([TasksKeys]): `store_version` (int), `projects` (JSON, see ProjectCodec; a Shopping project
+ * may hold its aisles and history, see ShoppingCodec), `project_tasks` (JSON, see TaskCodec; a Shopping item may hold
+ * an amount and an aisle), `next_id` (long), `next_project_id` (long), `auto_clear` (boolean), `auto_clear_days` (int),
  * `last_tab` (string, a TaskFilter storage id). The task list from before projects (`format_version`, `tasks`) is read
  * only by the [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
  * A Checklist's date, groups and group used last are optional fields of its project entry, and a step's group one of
@@ -120,7 +122,7 @@ class TasksRepository(
     /**
      * Adds a Medium task to [projectId] at the end of the list; returns its id, or null for blank text (nothing stored).
      * The Today tab passes today's date; a Development project passes the new task's [state]; a Checklist passes the
-     * [group] its step goes in.
+     * [group] its step goes in; a Shopping suggestion passes the [amount] and [aisle] it remembers.
      */
     suspend fun add(
         text: String,
@@ -128,6 +130,8 @@ class TasksRepository(
         projectId: Long = Project.INBOX_ID,
         state: DevelopmentState? = null,
         group: String? = null,
+        amount: Int? = null,
+        aisle: String? = null,
     ): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
@@ -135,7 +139,9 @@ class TasksRepository(
             val current = readTasks(prefs)
             // Ids are never reused, even after deleting the newest task.
             val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
-            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group))
+            val next = TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group)
+            // Shopping (MVP-132).
+            writeTasks(prefs, ShoppingRules.setAisle(ShoppingRules.setAmount(next, id, amount), id, aisle))
             prefs[TasksKeys.NEXT_ID] = id + 1
             added = id
         }
@@ -173,8 +179,8 @@ class TasksRepository(
     /**
      * Project writes keep every stored project entry this build cannot read ([ProjectCodec.encodeOver]).
      *
-     * Deletes the project [id] and every task and habit in it, open and done, with the habits' history, in one edit; an
-     * unknown id changes nothing. The
+     * Deletes the project [id] and every task and habit in it, open and done, with the habits' history and all the
+     * project entry holds (a Shopping list's aisles and history included), in one edit; an unknown id changes nothing. The
      * other keys stay as they are: `store_version` and the old keys from before projects included, so deleting the
      * last project leaves an empty list (`[]`) and the Inbox move never runs again.
      */
@@ -252,6 +258,64 @@ class TasksRepository(
     suspend fun moveDown(id: Long, filter: TaskFilter = TaskFilter.ALL) {
         val calendar = calendar()
         update { TaskRules.move(it, id, +1) { task -> calendar.matches(task, filter) } }
+    }
+
+    // Shopping (MVP-132): an item's amount and aisle, a project's aisle list and Clear checked.
+
+    /** Sets how many of item [id] to buy; null, 0 or more than the most ([ShoppingRules.normalizeAmount]) clears it. */
+    suspend fun setAmount(id: Long, amount: Int?) = update { ShoppingRules.setAmount(it, id, amount) }
+
+    /** Puts item [id] in [aisle], by name; null or blank takes it out of every aisle. */
+    suspend fun setAisle(id: Long, aisle: String?) = update { ShoppingRules.setAisle(it, id, aisle) }
+
+    /** Adds [name] after the last aisle of project [projectId]; a blank or listed name changes nothing. */
+    suspend fun addAisle(projectId: Long, name: String) =
+        updateProjects { ShoppingRules.editAisles(it, projectId) { aisles -> ShoppingRules.addAisle(aisles, name) } }
+
+    /** Swaps aisle [name] of project [projectId] with its neighbour at [offset] (-1 up, +1 down). */
+    suspend fun moveAisle(projectId: Long, name: String, offset: Int) = updateProjects {
+        ShoppingRules.editAisles(it, projectId) { aisles -> ShoppingRules.moveAisle(aisles, name, offset) }
+    }
+
+    /** Takes aisle [name] off project [projectId]'s list; its items keep the name and show under Other. */
+    suspend fun deleteAisle(projectId: Long, name: String) =
+        updateProjects { ShoppingRules.editAisles(it, projectId) { aisles -> ShoppingRules.deleteAisle(aisles, name) } }
+
+    /**
+     * Renames aisle [old] of project [projectId] to [new] in one edit: in the list, on the project's items in it and in
+     * the items it remembers. A blank name, or one another aisle has, changes nothing.
+     */
+    suspend fun renameAisle(projectId: Long, old: String, new: String) {
+        dataStore.edit { prefs ->
+            val projects = readProjects(prefs)
+            val renamed = ShoppingRules.editAisles(projects, projectId) { ShoppingRules.renameAisle(it, old, new) }
+            if (renamed == projects) return@edit
+            val next = ShoppingRules.updateShopping(renamed, projectId) {
+                it.copy(history = ShoppingRules.renameAisleInHistory(it.history, old, new))
+            }
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
+            val tasks = readTasks(prefs)
+            val nextTasks = ShoppingRules.renameAisleOfItems(tasks, projectId, old, new)
+            if (nextTasks != tasks) writeTasks(prefs, nextTasks)
+        }
+    }
+
+    /**
+     * Clear checked: deletes the ticked items of [projectId] only and, in the same edit, remembers them in the project's
+     * history ([ShoppingRules.remember]) so they come back as suggestions. Nothing ticked changes nothing.
+     */
+    suspend fun clearChecked(projectId: Long) {
+        dataStore.edit { prefs ->
+            val tasks = readTasks(prefs)
+            val cleared = tasks.filter { it.isDone && it.projectId == projectId }
+            if (cleared.isEmpty()) return@edit
+            val projects = readProjects(prefs)
+            val next = ShoppingRules.updateShopping(projects, projectId) {
+                it.copy(history = ShoppingRules.remember(it.history, cleared))
+            }
+            if (next != projects) prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
+            writeTasks(prefs, TaskRules.clearDone(tasks, projectId))
+        }
     }
 
     /** Clear list: deletes every done task. */
