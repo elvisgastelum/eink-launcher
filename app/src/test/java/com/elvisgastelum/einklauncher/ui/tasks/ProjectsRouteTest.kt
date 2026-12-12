@@ -29,6 +29,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -45,10 +47,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -83,18 +87,33 @@ class ProjectsRouteTest {
     private val clock = TestClock(Instant.parse("2026-12-10T10:00:00Z"))
     private val zone: ZoneId = ZoneOffset.UTC
     private val job = Job()
+    private lateinit var store: GatedStore
     private lateinit var repository: TasksRepository
     private var closes = 0
 
     @Before
     fun setUp() {
-        val store = TasksDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "tasks.preferences_pb"))
+        store = GatedStore(TasksDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "tasks.preferences_pb")))
         repository = TasksRepository(store, clock, { zone }, { Locale.US })
     }
 
     @After
     fun tearDown() {
+        store.gate?.complete(Unit)
         runBlocking { job.cancelAndJoin() }
+    }
+
+    /** The tasks store, whose writes wait while [gate] is set and not completed, so a test can act before one lands. */
+    private class GatedStore(private val inner: DataStore<Preferences>) : DataStore<Preferences> {
+        @Volatile
+        var gate: CompletableDeferred<Unit>? = null
+
+        override val data: Flow<Preferences> = inner.data
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            gate?.await()
+            return inner.updateData(transform)
+        }
     }
 
     /** Shows the route and waits for [title], the title of the project it opens on. */
@@ -295,6 +314,26 @@ class ProjectsRouteTest {
         waitForGone("Rename project")
         waitForText("Inbox ▾")
         assertEquals(listOf("Inbox"), projects().map { it.name })
+    }
+
+    @Test
+    fun deletingTheFirstToDoProjectShowsTheNextOneAtOnceSoNothingIsAddedToTheDeletedOne() {
+        item("Milk")
+        val later = makeProject("Later", ProjectType.TO_DO)
+        show()
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        openMenu("Delete")
+        popUpAction("Delete").performClick()
+        // The delete is not stored yet, yet the title and the add field already belong to Later.
+        compose.onNodeWithText("Later ▾").assertExists()
+        assertEquals(listOf("Inbox", "Later"), projects().map { it.name })
+        compose.onNodeWithTag(TASK_FIELD_TAG).performTextInput("Oops")
+        action("Add").performClick()
+        hold.complete(Unit)
+        compose.waitUntil(timeoutMillis = 5_000) { projects().size == 1 && tasks().any { it.text == "Oops" } }
+        assertEquals(listOf("Later"), projects().map { it.name })
+        assertEquals(listOf("Oops" to later), tasks().map { it.text to it.projectId })
     }
 
     @Test
