@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,10 +26,15 @@ import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.tasks.PROJECT_NAME_FIELD_TAG
+import com.elvisgastelum.einklauncher.ui.tasks.TASK_DATE_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_FIELD_TAG
+import com.elvisgastelum.einklauncher.ui.tasks.TASKS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_ROW_TAG
 import com.elvisgastelum.einklauncher.ui.tasks.TasksRoute
+import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.io.File
 import java.time.Clock
@@ -166,6 +172,9 @@ class ChecklistRouteTest {
         show()
         switchTo("Inbox ▾", name)
     }
+
+    /** Presses Back through the activity, as the system Back button does. */
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     @Test
     fun stepsShowUnderTheirGroupsWithTheDateAndProgressLine() {
@@ -368,5 +377,136 @@ class ChecklistRouteTest {
         assertEquals(listOf("Pack"), project("Lisbon trip").groups)
         assertEquals(LocalDate.of(2026, 12, 19), project("Lisbon trip").date)
         assertEquals("Pack", task("Passport").group)
+    }
+
+    @Test
+    fun groupsPopUpPagesWithMoreBeyondFiveGroups() {
+        val id = makeProject("Lisbon trip")
+        groups(id, "A", "B", "C", "D", "E", "F")
+        showChecklist()
+        waitForText("Add to F")
+        openMenu("Groups")
+        compose.waitUntil(timeoutMillis = 5_000) { exists("ADD STEPS TO") }
+        // The pop-up opens on the page holding the group used last.
+        listOf("E", "F", "More", "New group…").forEach { popUpAction(it).assertExists() }
+        assertTrue(compose.onAllNodes(inPopUp("A")).fetchSemanticsNodes().isEmpty())
+        popUpAction("More").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { exists("ADD STEPS TO") }
+        listOf("A", "B", "C", "D", "More", "New group…").forEach { popUpAction(it).assertExists() }
+        assertTrue(compose.onAllNodes(inPopUp("E")).fetchSemanticsNodes().isEmpty())
+        popUpAction("B").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { project("Lisbon trip").lastGroup == "B" }
+        waitForText("Add to B")
+    }
+
+    @Test
+    fun pickADateOpensTheMonthPageWhichSetsClearsOrLeavesTheDate() {
+        val id = makeProject("Lisbon trip")
+        showChecklist()
+        openMenu("Set date")
+        compose.waitUntil(timeoutMillis = 5_000) { exists("DATE") }
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        compose.onNodeWithTag(TASK_DATE_PAGE_TAG).assertExists()
+        compose.onNodeWithText("19").performClick()
+        action("Set Sat, Dec 19").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { project("Lisbon trip").date == LocalDate.of(2026, 12, 19) }
+        waitForGone("December 2026")
+        waitForText("Sat, Dec 19 · in 7 days · 0 of 0 done")
+        statusLine().assert(hasText("Sat, Dec 19 · in 7 days · 0 of 0 done"))
+        // Back changes nothing.
+        openMenu("Set date")
+        compose.waitUntil(timeoutMillis = 5_000) { exists("DATE") }
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        action("Back").performClick()
+        waitForGone("December 2026")
+        assertEquals(LocalDate.of(2026, 12, 19), projects().first { it.id == id }.date)
+        // Clear removes the date.
+        openMenu("Set date")
+        compose.waitUntil(timeoutMillis = 5_000) { exists("DATE") }
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        action("Clear").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { projects().first { it.id == id }.date == null }
+        waitForGone("December 2026")
+        waitForText("0 of 0 done")
+        statusLine().assert(hasText("0 of 0 done"))
+    }
+
+    @Test
+    fun systemBackClosesTheNewGroupAndDatePagesWithoutAChange() {
+        val id = makeProject("Lisbon trip")
+        showChecklist()
+        waitForText("Add to Lisbon trip")
+        // New group page: Back by the system button closes it and adds nothing.
+        openMenu("Groups")
+        waitForText("New group")
+        compose.onNodeWithTag(PROJECT_NAME_FIELD_TAG).performTextInput("Pack")
+        pressBack()
+        waitForText("Add to Lisbon trip")
+        assertTrue(projects().first { it.id == id }.groups.isEmpty())
+        // Date page: system Back closes the month page and leaves the date unset.
+        openMenu("Set date")
+        compose.waitUntil(timeoutMillis = 5_000) { exists("DATE") }
+        popUpAction("Pick a date…").performClick()
+        waitForText("December 2026")
+        pressBack()
+        waitForGone("December 2026")
+        assertEquals(null, projects().first { it.id == id }.date)
+        waitForText("Add to Lisbon trip")
+    }
+
+    @Config(qualifiers = "w400dp-h500dp")
+    @Test
+    fun aGroupHeaderAlwaysShowsOnThePageOfItsFirstStep() {
+        val id = makeProject("Lisbon trip")
+        // Five steps fill the first page so that what is left under them is at least the PACK header's height but
+        // less than that header plus the Passport row: a layout that paged the header apart from its first step
+        // would put PACK alone at the bottom of that page.
+        (1..5).forEach { step("Step $it", id) }
+        groups(id, "Pack")
+        step("Passport", id, "Pack")
+        step("Charger", id, "Pack")
+        showChecklist()
+        waitForText("Step 1")
+        val (first, count) = compose.pageDotsPosition()
+        assertEquals(0, first)
+        assertTrue("the list should page on a short screen, not $count page", count > 1)
+        var lastBottom: Dp? = null
+        var pagesWithBoth = 0
+        for (page in 0 until count) {
+            val header = exists("PACK")
+            val passport = exists("Passport")
+            assertEquals("page ${page + 1} of $count: PACK shows exactly when Passport does", passport, header)
+            if (header && passport) {
+                pagesWithBoth++
+                val before = checkNotNull(lastBottom) { "PACK should not be on the first page" }
+                // The PACK node is the header's whole slot: the 16 dp gap above, the text and the 4 dp gap below.
+                val headerHeight = compose.onNodeWithText("PACK").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+                val headerBounds = compose.onNodeWithText("PACK").getUnclippedBoundsInRoot()
+                val passportBounds = row("Passport").getUnclippedBoundsInRoot()
+                // The header stacks above its first step, never over it.
+                assertTrue(
+                    "PACK ($headerBounds) should end where the Passport row ($passportBounds) starts",
+                    headerBounds.bottom <= passportBounds.top,
+                )
+                val passportRow = passportBounds.bottom - passportBounds.top
+                // The paged list ends at the screen's bottom less its bottom padding (EInkSizes.Margin).
+                val listBottom = compose.onNodeWithTag(TASKS_SCREEN_TAG).getUnclippedBoundsInRoot().bottom - EInkSizes.Margin
+                val room = listBottom - before
+                assertTrue(
+                    "room left on the page before PACK ($room) should be at least the header ($headerHeight) " +
+                        "and less than header plus Passport row (${headerHeight + passportRow})",
+                    room >= headerHeight && room < headerHeight + passportRow,
+                )
+            }
+            if (!header) {
+                lastBottom = compose.onAllNodes(hasTestTag(TASK_ROW_TAG)).fetchSemanticsNodes().indices
+                    .maxOf { compose.onAllNodes(hasTestTag(TASK_ROW_TAG))[it].getUnclippedBoundsInRoot().bottom }
+            }
+            if (page + 1 < count) compose.tapPageDots(compose::waitForIdle)
+        }
+        assertTrue("at least one page should show the header with its first step", pagesWithBoth >= 1)
     }
 }
