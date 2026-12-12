@@ -108,7 +108,7 @@ The 48 dp minimum row height holds the pitch still through S and M, so the gap s
 
 ### Spacing between items (MVP-105)
 
-- One-line rows are 1.3 × their text size apart, baseline to baseline, so the empty gap between them is small: about a third of the text size where the line height allows it. MVP-105 used 1.75 ×, a gap of about the text size, after inkOS (1.05 ×).
+- One-line rows are 1.3 × their text size apart, baseline to baseline, so the empty gap between them is about half the text size. MVP-105 used 1.75 ×, a gap of about the text size, after inkOS (1.05 ×).
 - Favorites, app list rows and Settings rows with only a name have no 48 dp floor. Each is exactly its pitch tall, and never shorter than the text's own line height. Menu and pop-up rows keep their own 48 dp minimum.
 
 | Row pitch | S | M | L | XL |
@@ -135,7 +135,7 @@ The gaps live in one place, the spacing tokens in `ui/theme/Tokens.kt` (`EInkSpa
 | Menu and pop-up rows (app menu, task menu, choice pop-ups) | 48 dp | 48 dp | 55 dp | 69 dp |
 | Gap tokens XS, S, M, L, XL | 3, 7, 14, 21, 27 dp | 4, 8, 16, 24, 32 dp | 5, 9, 18, 27, 37 dp | 6, 11, 23, 34, 46 dp |
 
-- The row pitch is the row's least height: a one-line row is exactly the pitch tall, with its label centred. A row of text that wraps keeps (pitch − line height) / 2 above and below, so wrapped rows keep a gap.
+- The row pitch is the row's least height: a one-line row is exactly the pitch tall, with its label centred. A row of text that wraps keeps (pitch − line height) / 2 above and below, which is 0 where the line height sets the pitch (Settings names at S and M).
 - Menu and pop-up rows were 48 dp at every size, so at L and XL the labels touched; now each row is 48 dp scaled by the factor, never under 48 dp.
 - Everything else scales through the gap tokens: settings rows with a value (S above and below), section headers (M above, XS below), task rows, buttons in a row (S between), pop-up and sheet padding (M), the gap under the clock (L) and above the footer (S).
 - Margins do not scale. Content stays 16 dp from the screen's edges at every size and a pop-up's box 24 dp from its sides, so the page dots and the A–Z index keep the places MVP-104 and MVP-119 gave them.
