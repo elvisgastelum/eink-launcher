@@ -1,14 +1,20 @@
 package com.elvisgastelum.einklauncher.ui.tasks.checklist
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 
+// Robolectric, for the phone's own character boundaries (android.icu), which the pop-up's cut uses.
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
 class ChecklistLabelsTest {
     private val today = LocalDate.of(2026, 12, 12)
     private val progress = ChecklistRules.Progress(done = 4, total = 11)
@@ -53,6 +59,33 @@ class ChecklistLabelsTest {
         assertEquals(1, groupPageCount(groups))
         assertEquals(listOf("A", "B", "C", "D", "E", "New group…"), groupChoices(groups, 0).map { it.label })
         assertEquals(listOf("New group…"), groupChoices(emptyList(), 0).map { it.label })
+    }
+
+    @Test
+    fun aLongGroupNameIsCutInThePopUpButTheChoiceKeepsTheWholeName() {
+        val long = "Everything for the night before the flight"
+        val choice = groupChoices(listOf("Pack", long), 0)[1] as GroupChoice.Group
+
+        assertEquals("Everything for…", choice.label)
+        assertEquals(long, choice.name)
+        assertEquals("Pack", groupChoices(listOf("Pack", long), 0)[0].label)
+        assertEquals("Sixteen letters!", groupChoices(listOf("Sixteen letters!"), 0)[0].label)
+        assertEquals("Seventeen lette…", groupChoices(listOf("Seventeen letters"), 0)[0].label)
+    }
+
+    @Test
+    fun theCutCountsCharactersSoAnEmojiIsNeverSplitInHalf() {
+        val choice = groupChoices(listOf("Packing list 🧳🧳🧳 extra"), 0)[0]
+        assertEquals("Packing list 🧳🧳…", choice.label)
+    }
+
+    @Test
+    fun theCutNeverSplitsACharacterMadeOfSeveralCodePoints() {
+        // A flag is two code points, a family three people joined by two joiners: each is one character on screen.
+        assertEquals("Trip to Lisbon🇵🇹…", groupChoices(listOf("Trip to Lisbon🇵🇹 and Porto"), 0)[0].label)
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        assertEquals("Family trip $family$family$family…", groupChoices(listOf("Family trip $family$family$family fun"), 0)[0].label)
+        assertEquals("Fifteen letters$family", groupChoices(listOf("Fifteen letters$family"), 0)[0].label)
     }
 
     @Test
