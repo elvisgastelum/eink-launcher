@@ -143,7 +143,8 @@ class LanFileServer(
     private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
     val activity: LanActivity = LanActivity { TimeUnit.NANOSECONDS.toMillis(nanoTime()) },
     private val taskCounts: () -> TaskCounts? = { null },
-    private val tasks: TasksRepository? = null,
+    /** The tasks the computer's Tasks pages read and change; null serves files only. Visible for tests. */
+    internal val tasks: TasksRepository? = null,
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -158,6 +159,20 @@ class LanFileServer(
     /** How many connections are open right now; for tests. */
     internal val openConnections: Int
         get() = synchronized(this) { session?.connections?.size ?: 0 }
+
+    /**
+     * The router every session answers with, over this server's storage, pages, task counts and [tasks]; [isAllowedHost]
+     * is the session's Host check. Tests use it to send requests the way a session does, without a Wi-Fi network.
+     */
+    internal fun newRouter(auth: LanAuth, isAllowedHost: (String) -> Boolean): LanRouter = LanRouter(
+        SharedStorage(storageRoot, random),
+        auth,
+        LanPages(pageTitle, clock),
+        random,
+        taskCounts,
+        tasks,
+        isAllowedHost,
+    )
 
     /** Starts sharing and returns the new state. Starting while running changes nothing. */
     @Synchronized
@@ -264,14 +279,9 @@ class LanFileServer(
         val connections: MutableSet<Connection> = ConcurrentHashMap.newKeySet()
         private val lockoutStop = AtomicBoolean(false)
         val auth = LanAuth(random, nanoTime, sleep, onPinRenewed = ::pinRenewed)
-        private val router = LanRouter(
-            SharedStorage(storageRoot, random),
-            auth,
-            LanPages(pageTitle, clock),
-            random,
-            taskCounts,
-            tasks,
-        ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, announcedHost) }
+        private val router = newRouter(auth) { host ->
+            isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, announcedHost)
+        }
         private val workers = ThreadPoolExecutor(
             0,
             MAX_CONNECTIONS,
