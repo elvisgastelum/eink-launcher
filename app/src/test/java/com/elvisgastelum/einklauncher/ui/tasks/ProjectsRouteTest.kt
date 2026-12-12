@@ -438,6 +438,8 @@ class ProjectsRouteTest {
         openMenu("Delete")
         compose.onNode(inPopUp("\"Empty\" is deleted from the phone. It holds no items.")).assertExists()
         popUpAction("Delete").performClick()
+        // The title is already "Later ▾" before the delete is stored (Later was first in order), so wait for the store.
+        compose.waitUntil(timeoutMillis = 5_000) { projects().size == 2 }
         waitForText("Later ▾")
         assertEquals(listOf("Later", "Ideas"), projects().map { it.name })
         assertEquals(setOf("Plan", "Spark"), tasks().map { it.text }.toSet())
