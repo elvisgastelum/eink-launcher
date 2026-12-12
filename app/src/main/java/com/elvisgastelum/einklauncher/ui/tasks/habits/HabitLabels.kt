@@ -61,6 +61,13 @@ internal fun howOftenLabel(schedule: HabitSchedule, calendar: TaskCalendar, loca
     is HabitSchedule.TimesAWeek -> "${times(schedule.times, "time")} a week"
 }
 
+/**
+ * The line over the habits of a Habit tracker project that still stores [count] list items, open or done, from before
+ * its type changed: the habit list shows none of them.
+ */
+internal fun hiddenItemsLine(count: Int): String =
+    "${if (count == 1) "1 list item" else "$count list items"} hidden · Change type to see them"
+
 /** The "Target a day" value of a count habit. */
 internal fun targetLabel(target: Int): String = "$target a day"
 

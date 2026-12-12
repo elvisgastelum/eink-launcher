@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.habits.Habit
 import com.elvisgastelum.einklauncher.domain.habits.HabitBox
@@ -67,15 +68,20 @@ import java.util.Locale
 /** Test tag of the [HabitsScreen] column. */
 internal const val HABITS_SCREEN_TAG = "habitsScreen"
 
-/** One line of the paged list: a group's header, or a habit. */
+/** One line of the paged list: the hidden list items' line, a group's header, or a habit. */
 private sealed interface HabitItem {
+    data class Hidden(val count: Int) : HabitItem
     data class Header(val group: HabitGroup) : HabitItem
     data class Row(val habit: Habit) : HabitItem
 }
 
-/** [habits] (already in list order) with a header before the first habit of each group; none when no habit has a group. */
-private fun habitItems(habits: List<Habit>): List<HabitItem> {
+/**
+ * [habits] (already in list order) with a header before the first habit of each group (none when no habit has a group),
+ * after the [hiddenItemsLine] when the project stores [hiddenItems] list items.
+ */
+private fun habitItems(habits: List<Habit>, hiddenItems: Int): List<HabitItem> {
     val items = mutableListOf<HabitItem>()
+    if (hiddenItems > 0) items += HabitItem.Hidden(hiddenItems)
     var group: HabitGroup? = null
     habits.forEach { habit ->
         if (habit.group != null && habit.group != group) items += HabitItem.Header(habit.group)
@@ -108,7 +114,8 @@ internal fun habitPages(headers: List<Boolean>, heightsPx: List<Int>, areaHeight
 /**
  * The list of a Habit tracker project: the [title] (a button when [onTitleClick] is set) with "⋯" ([onMenu]) and Close, the
  * add field with its Add action, the line of today ([todayLine]), and the [habits] (list order, [HabitRules.ofProject]) in
- * pages with a header before each group. Add, the keyboard's Done and a hardware Enter pass the typed [text], trimmed, to
+ * pages with a header before each group. When the project still stores [hiddenItems] list items, the first page starts
+ * with the [hiddenItemsLine], text only. Add, the keyboard's Done and a hardware Enter pass the typed [text], trimmed, to
  * [onAdd], which opens the New habit page; blank text only closes the keyboard. While the field has a focus it got in
  * touch mode, Close and "⋯" hide and Back only clears that focus, as on the Tasks screen. A tap on a habit's box calls
  * [onTick]. When the habit [followId] (the one just created) lands on another page, that page is shown, as the Tasks
@@ -132,6 +139,7 @@ internal fun HabitsScreen(
     locale: Locale,
     onTick: (Habit) -> Unit,
     modifier: Modifier = Modifier,
+    hiddenItems: Int = 0,
     followId: Long? = null,
 ) {
     val space = EInkTheme.sizes.Margin
@@ -198,6 +206,7 @@ internal fun HabitsScreen(
                 page = page,
                 onPageChange = { page = it },
                 onTick = onTick,
+                hiddenItems = hiddenItems,
                 followId = followId,
                 modifier = Modifier.weight(1f).padding(start = space),
             )
@@ -221,9 +230,10 @@ private fun HabitPagedList(
     onPageChange: (Int) -> Unit,
     onTick: (Habit) -> Unit,
     modifier: Modifier = Modifier,
+    hiddenItems: Int = 0,
     followId: Long? = null,
 ) {
-    val items = habitItems(habits)
+    val items = habitItems(habits, hiddenItems)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val rowStyle = EInkTheme.typography.appRow
@@ -242,7 +252,19 @@ private fun HabitPagedList(
                 header + spacing.S.roundToPx() + spacing.XS.roundToPx()
         }
     }
-    val heights = items.map { if (it is HabitItem.Header) headerHeight else rowHeight }
+    // The hidden items' line may wrap, so it is measured at the area's width.
+    val hiddenHeight = remember(hiddenItems, area.width, measurer, lineStyle, spacing, density) {
+        val text = hiddenItemsLine(hiddenItems)
+        val width = Constraints(maxWidth = area.width.coerceAtLeast(1))
+        measurer.measure(text, lineStyle, constraints = width).size.height + with(density) { spacing.XS.roundToPx() * 2 }
+    }
+    val heights = items.map {
+        when (it) {
+            is HabitItem.Hidden -> hiddenHeight
+            is HabitItem.Header -> headerHeight
+            is HabitItem.Row -> rowHeight
+        }
+    }
     val pages = habitPages(items.map { it is HabitItem.Header }, heights, area.height)
     val followIndex = followId?.let { id ->
         items.indexOfFirst { it is HabitItem.Row && it.habit.id == id }.takeIf { it >= 0 }
@@ -267,20 +289,24 @@ private fun HabitPagedList(
                 .pagedText()
                 .onSizeChanged { area = it },
         ) {
-            if (items.isEmpty()) {
-                // Gives up the dots' width at the start too, so the note stays centred on the screen.
-                Column(
-                    Modifier.fillMaxSize().padding(start = PagedTextEndInset),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("No habits yet.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
-                    Text("Type above to add a habit.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
+            if (habits.isEmpty()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (hiddenItems > 0) HiddenItemsLine(hiddenItems)
+                    // Gives up the dots' width at the start too, so the note stays centred on the screen.
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().padding(start = PagedTextEndInset),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("No habits yet.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
+                        Text("Type above to add a habit.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
+                    }
                 }
             } else {
                 Column {
                     pages.getOrNull(shown).orEmpty().forEach { index ->
                         when (val item = items[index]) {
+                            is HabitItem.Hidden -> HiddenItemsLine(item.count)
                             is HabitItem.Header -> GroupHeader(item.group)
                             is HabitItem.Row -> HabitRow(item.habit, history, calendar, locale, onTick)
                         }
@@ -289,6 +315,17 @@ private fun HabitPagedList(
             }
         }
     }
+}
+
+/** The [hiddenItemsLine] in the due lines' style: plain text, with no action. */
+@Composable
+private fun HiddenItemsLine(count: Int) {
+    Text(
+        text = hiddenItemsLine(count),
+        style = EInkTheme.typography.value,
+        color = EInkTheme.colors.content,
+        modifier = Modifier.padding(vertical = EInkTheme.spacing.XS),
+    )
 }
 
 @Composable
