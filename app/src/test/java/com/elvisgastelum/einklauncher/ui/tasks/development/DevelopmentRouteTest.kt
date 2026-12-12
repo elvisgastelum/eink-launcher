@@ -38,6 +38,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -94,19 +96,38 @@ class DevelopmentRouteTest {
     @After
     fun tearDown() {
         store.gate?.complete(Unit)
+        store.shown?.complete(Unit)
         runBlocking { job.cancelAndJoin() }
     }
 
-    /** The tasks store, whose writes wait while [gate] is set and not completed, so a test can act before one lands. */
+    /**
+     * The tasks store, whose writes wait while [gate] is set and not completed, so a test can act before one lands. While
+     * [shown] is set and not completed, the screen is not told about new data yet, so a test can act after a write
+     * returns and before the list shows it.
+     */
     private class GatedStore(private val inner: DataStore<Preferences>) : DataStore<Preferences> {
         @Volatile
         var gate: CompletableDeferred<Unit>? = null
 
-        override val data: Flow<Preferences> = inner.data
+        @Volatile
+        var shown: CompletableDeferred<Unit>? = null
+
+        private val started = AtomicInteger()
+        private val ended = AtomicInteger()
+
+        /** True when every write started so far has returned. */
+        val settled: Boolean get() = started.get() == ended.get()
+
+        override val data: Flow<Preferences> = inner.data.onEach { shown?.await() }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-            gate?.await()
-            return inner.updateData(transform)
+            started.incrementAndGet()
+            try {
+                gate?.await()
+                return inner.updateData(transform)
+            } finally {
+                ended.incrementAndGet()
+            }
         }
     }
 
@@ -389,6 +410,68 @@ class DevelopmentRouteTest {
         waitForStored("Plan", DevelopmentState.IN_PROGRESS)
         waitForText(undoLabel("Plan", DevelopmentState.IN_PROGRESS))
         waitForBox("Plan", DevelopmentState.IN_PROGRESS)
+    }
+
+    @Test
+    fun aSecondTapAfterTheChangeIsStoredButBeforeTheListShowsItKeepsItsUndo() {
+        seed("Plan", DevelopmentState.TO_DO)
+        show()
+        waitForBox("Plan", DevelopmentState.TO_DO)
+        val shown = CompletableDeferred<Unit>()
+        store.shown = shown
+        box("Plan").performClick()
+        // The change is stored and its Undo is up, while the list still shows To do.
+        waitForText(undoLabel("Plan", DevelopmentState.IN_PROGRESS))
+        assertTrue(boxExists("Plan", DevelopmentState.TO_DO))
+        box("Plan").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
+        compose.waitForIdle()
+        shown.complete(Unit)
+        store.shown = null
+        waitForBox("Plan", DevelopmentState.IN_PROGRESS)
+        assertTrue(barExists())
+        assertEquals(DevelopmentState.IN_PROGRESS, stored("Plan").state)
+    }
+
+    @Test
+    fun aBoxTapWhileUndoIsBeingStoredChangesNothingMore() {
+        seed("Plan", DevelopmentState.TO_DO)
+        show()
+        waitForBox("Plan", DevelopmentState.TO_DO)
+        box("Plan").performClick()
+        waitForStored("Plan", DevelopmentState.IN_PROGRESS)
+        waitForText(undoLabel("Plan", DevelopmentState.IN_PROGRESS))
+        waitForBox("Plan", DevelopmentState.IN_PROGRESS)
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        action("Undo").performClick()
+        // The list still shows In progress: the tap lands before Undo is stored.
+        box("Plan").performClick()
+        hold.complete(Unit)
+        store.gate = null
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
+        waitForBox("Plan", DevelopmentState.TO_DO)
+        assertEquals(DevelopmentState.TO_DO, stored("Plan").state)
+        assertTrue(!barExists())
+    }
+
+    @Test
+    fun aBacklogChangeStoredAfterTheSystemBackBringsNoUndoToTheList() {
+        seed("Idea", DevelopmentState.BACKLOG)
+        show()
+        openBacklog()
+        waitForBox("Idea", DevelopmentState.BACKLOG)
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        box("Idea").performClick()
+        pressBack()
+        waitForText("Work ▾")
+        hold.complete(Unit)
+        store.gate = null
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
+        waitForBox("Idea", DevelopmentState.TO_DO)
+        compose.waitForIdle()
+        assertTrue(!barExists())
     }
 
     @Test
