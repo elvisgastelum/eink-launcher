@@ -157,6 +157,34 @@ class LanHubTest {
     }
 
     @Test
+    fun hubTasksLineAddsTheHabitsLeftAfterTheTasks() {
+        counts = TaskCounts(all = 6, today = 2, thisWeek = 3, thisSprint = 4, thisMonth = 5, habitsLeft = 2)
+        assertTrue(hub().contains("<b>Tasks</b><span>6 open · 2 today · 2 habits left</span></a>"))
+    }
+
+    @Test
+    fun hubTasksLineSaysOneHabitLeftInTheSingular() {
+        counts = TaskCounts(all = 6, today = 0, thisWeek = 3, thisSprint = 4, thisMonth = 5, habitsLeft = 1)
+        assertTrue(hub().contains("<b>Tasks</b><span>6 open · 1 habit left</span></a>"))
+    }
+
+    @Test
+    fun hubTasksLineShowsOnlyTheHabitsWithNoOpenTasks() {
+        counts = TaskCounts(all = 0, today = 0, thisWeek = 0, thisSprint = 0, thisMonth = 0, habitsLeft = 2)
+        val html = hub()
+        assertTrue(html.contains("<b>Tasks</b><span>2 habits left</span></a>"))
+        assertFalse(html.contains("Nothing to do."))
+    }
+
+    @Test
+    fun hubTasksLineIsUnchangedWithNoHabitsLeft() {
+        counts = TaskCounts(all = 6, today = 2, thisWeek = 3, thisSprint = 4, thisMonth = 5, habitsLeft = 0)
+        assertTrue(hub().contains("<b>Tasks</b><span>6 open · 2 today</span></a>"))
+        counts = TaskCounts(all = 0, today = 0, thisWeek = 0, thisSprint = 0, thisMonth = 0, habitsLeft = 0)
+        assertTrue(hub().contains("<b>Tasks</b><span>Nothing to do.</span></a>"))
+    }
+
+    @Test
     fun hubTasksLineIsLeftOutWhenTheCountsAreUnavailable() {
         counts = null
         assertTrue(hub().contains("""<a class="choice" href="/tasks"><b>Tasks</b></a>"""))

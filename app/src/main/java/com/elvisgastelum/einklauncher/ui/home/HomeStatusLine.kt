@@ -47,17 +47,18 @@ const val HOME_STATUS_DATE_TAG = "home_status_date"
 const val HOME_STATUS_BATTERY_TAG = "home_status_battery"
 const val HOME_STATUS_NOTIFICATIONS_TAG = "home_status_notifications"
 const val HOME_STATUS_TASKS_TAG = "home_status_tasks"
+const val HOME_STATUS_HABITS_TAG = "home_status_habits"
 const val HOME_STATUS_MOVING_TAG = "home_status_moving"
 
 private const val SEPARATOR = " · "
 
 /**
  * The status line under the home clock: date (when Date is on), battery percent, when the notification
- * count is on and access is available the total with a bell, and last the open task count of the period
- * chosen in Tasks on home ([taskCounts]; null while it loads). Segments that are absent are skipped; with
- * none the line renders nothing and takes no space. It reads only state, so it never triggers a refresh by
- * itself. Any spacing it needs goes inside itself. Tapping the task count calls [onOpenTasks] with the
- * Tasks tab it opens. [now] is a seam for tests.
+ * count is on and access is available the total with a bell, then the open task count of the period chosen
+ * in Tasks on home, and last the habits left today ([taskCounts]; null while it loads; neither shows with
+ * Off). Segments that are absent are skipped; with none the line renders nothing and takes no space. It reads
+ * only state, so it never triggers a refresh by itself. Any spacing it needs goes inside itself. Tapping the
+ * task count or the habits calls [onOpenTasks] with the Tasks tab it opens. [now] is a seam for tests.
  *
  * Nothing on the line is cut. The segments flow like words: one that does not fit beside the segment before it
  * starts a second line at the left edge, in the same order and without its separator (at text size XL on a phone
@@ -81,8 +82,10 @@ fun HomeStatusLine(
     val period = settings.tasksOnHome
     val taskCount = period.filter?.let { taskCounts?.get(it) } ?: 0
     val tasksText = homeTaskCountText(period, taskCount)
+    val habitsLeft = if (period == TasksOnHome.OFF) 0 else taskCounts?.habitsLeft ?: 0
+    val habitsText = homeHabitsLeftText(habitsLeft)
 
-    if (!showDate && batteryText == null && count == null && tasksText == null) return
+    if (!showDate && batteryText == null && count == null && tasksText == null && habitsText == null) return
 
     val style = EInkTheme.typography.body
     val color = EInkTheme.colors.content
@@ -125,6 +128,19 @@ fun HomeStatusLine(
                     .semantics { contentDescription = description },
             )
         }
+        if (habitsText != null) {
+            if (showDate || batteryText != null || count != null || tasksText != null) Separator(style, color)
+            val description = if (habitsLeft == 1) "1 habit left today" else "$habitsLeft habits left today"
+            Text(
+                habitsText,
+                style = style,
+                color = color,
+                modifier = Modifier
+                    .testTag(HOME_STATUS_HABITS_TAG)
+                    .noMotionClickable(onClickLabel = "Open Tasks", role = Role.Button) { onOpenTasks(period.tab) }
+                    .semantics { contentDescription = description },
+            )
+        }
     }
 }
 
@@ -158,6 +174,13 @@ internal fun homeTaskCountText(period: TasksOnHome, count: Int): String? {
         TasksOnHome.THIS_SPRINT -> "$count this sprint"
         TasksOnHome.THIS_MONTH -> "$count this month"
     }
+}
+
+/** The habits left today as the status line shows them: "2 habits left" ("1 habit left"); null with none left. */
+internal fun homeHabitsLeftText(count: Int): String? = when {
+    count <= 0 -> null
+    count == 1 -> "1 habit left"
+    else -> "$count habits left"
 }
 
 /** What TalkBack says for the count, which alone would not say what is counted: "3 open tasks this week". */

@@ -92,7 +92,7 @@ class FavoriteMove(val key: AppKey, val onUp: () -> Unit, val onDown: () -> Unit
  * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run their fixed
  * actions, and the home button always opens the app list. A tap on a row launches the app at once and a long press calls [onLongPress].
  * [favorites] are already resolved (see [resolveFavorites]); with none, a hint is shown instead of rows.
- * [taskCounts] feed the open task count at the end of the status line; tapping it calls [onOpenTasks] with its tab.
+ * [taskCounts] feed the open task count and the habits left today at the end of the status line; tapping either calls [onOpenTasks] with its tab.
  *
  * During a [move] (screen 5a) the status line reads "Moving <app>", the footer and the icons hide, and Up, Down and
  * Done (the main action) sit at the bottom centre. The moved favorite is underlined and its page stays shown, so the

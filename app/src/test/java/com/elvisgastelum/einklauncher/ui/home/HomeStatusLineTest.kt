@@ -18,8 +18,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -491,5 +493,96 @@ class HomeStatusLineTest {
         assertEquals("9 this month", homeTaskCountText(TasksOnHome.THIS_MONTH, 9))
         assertNull(homeTaskCountText(TasksOnHome.OFF, 5))
         TasksOnHome.entries.forEach { assertNull(it.name, homeTaskCountText(it, 0)) }
+    }
+
+    private fun left(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.left
+
+    private fun right(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.right
+
+    @Test
+    fun habitsLeftFollowTheTaskCountWithOneSeparator() {
+        show(settingsFor(TasksOnHome.THIS_WEEK), counts.copy(habitsLeft = 2))
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("3 this week")
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertTextEquals("2 habits left")
+        assertTrue(left(HOME_STATUS_HABITS_TAG) > right(HOME_STATUS_TASKS_TAG))
+        // The gap between the task count and the habits is the same one separator as between battery and tasks.
+        assertEquals(
+            left(HOME_STATUS_TASKS_TAG) - right(HOME_STATUS_BATTERY_TAG),
+            left(HOME_STATUS_HABITS_TAG) - right(HOME_STATUS_TASKS_TAG),
+            0.5f,
+        )
+        assertEquals(right(HOME_STATUS_HABITS_TAG), compose.onNodeWithTag(LINE_TAG).fetchSemanticsNode().boundsInRoot.right, 0.5f)
+    }
+
+    @Test
+    fun oneHabitLeftIsSingular() {
+        show(settingsFor(TasksOnHome.ALL), counts.copy(habitsLeft = 1))
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertTextEquals("1 habit left")
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertContentDescriptionEquals("1 habit left today")
+    }
+
+    @Test
+    fun noHabitsLeftShowNoHabitsAndNoTrailingSeparator() {
+        show(settingsFor(TasksOnHome.THIS_WEEK), counts.copy(habitsLeft = 0))
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertDoesNotExist()
+        val lineRight = compose.onNodeWithTag(LINE_TAG).fetchSemanticsNode().boundsInRoot.right
+        assertEquals(right(HOME_STATUS_TASKS_TAG), lineRight, 0.5f)
+    }
+
+    @Test
+    fun habitsLeftShowAloneAfterTheBatteryWhenNothingIsDue() {
+        show(
+            settingsFor(TasksOnHome.TODAY),
+            TaskCounts(all = 4, today = 0, thisWeek = 3, thisSprint = 4, thisMonth = 9, habitsLeft = 2),
+        )
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertTextEquals("2 habits left")
+        val lineRight = compose.onNodeWithTag(LINE_TAG).fetchSemanticsNode().boundsInRoot.right
+        assertEquals(right(HOME_STATUS_HABITS_TAG), lineRight, 0.5f)
+        assertTrue(left(HOME_STATUS_HABITS_TAG) > right(HOME_STATUS_BATTERY_TAG))
+    }
+
+    @Test
+    fun offShowsNoHabitsEither() {
+        show(settingsFor(TasksOnHome.OFF), counts.copy(habitsLeft = 2))
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun noCountsShowNoHabits() {
+        show(settingsFor(TasksOnHome.ALL), null)
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingTheHabitsOpensThePeriodsTab() {
+        val opened = mutableListOf<TaskFilter>()
+        show(settingsFor(TasksOnHome.TODAY), counts.copy(habitsLeft = 2)) { opened += it }
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(TaskFilter.TODAY), opened)
+        val click = compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        assertEquals("Open Tasks", click.label)
+    }
+
+    @Test
+    fun theHabitsAreSpokenWithTodayAndTheSeparatorStaysSilent() {
+        show(settingsFor(TasksOnHome.THIS_WEEK), counts.copy(habitsLeft = 2))
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertContentDescriptionEquals("2 habits left today")
+        compose.onAllNodesWithText(" · ").assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutHabitsTheLineIsExactlyTheOldOne() {
+        show(settingsFor(TasksOnHome.THIS_WEEK), TaskCounts(all = 4, today = 2, thisWeek = 3, thisSprint = 4, thisMonth = 9))
+        compose.onNodeWithTag(HOME_STATUS_TASKS_TAG).assertTextEquals("3 this week")
+        compose.onNodeWithTag(HOME_STATUS_HABITS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun habitsLeftText() {
+        assertEquals("2 habits left", homeHabitsLeftText(2))
+        assertEquals("1 habit left", homeHabitsLeftText(1))
+        assertNull(homeHabitsLeftText(0))
     }
 }
