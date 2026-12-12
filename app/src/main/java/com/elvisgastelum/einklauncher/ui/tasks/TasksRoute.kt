@@ -159,6 +159,8 @@ fun TasksRoute(
     var groupName by rememberSaveable { mutableStateOf("") }
     // Shopping (MVP-132): its Aisles, Aisle and Amount pages.
     val shoppingPages = rememberShoppingPages()
+    // Habit heat maps (MVP-135): a Habit tracker's year page, opened from its "⋯" menu.
+    var habitYearShown by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -194,6 +196,7 @@ fun TasksRoute(
         leaveCompleted()
         backlogOpen = false
         taskPageFor = null
+        habitYearShown = false
     }
     // MVP-128: closing a task's page follows that task, so the list (which the page replaced) opens on the page holding it.
     fun closeTaskPage() {
@@ -346,6 +349,8 @@ fun TasksRoute(
                     ProjectType.SHOPPING -> popUps.shoppingProjectMenuItems(shoppingPages, doneCount) {
                         scope.launchWrite { repository.clearChecked(current.id) }
                     }
+                    // Habit heat maps (MVP-135).
+                    ProjectType.HABIT_TRACKER -> listOf(TaskMenuItem("Year") { habitYearShown = true })
                     else -> emptyList()
                 },
                 onDelete = {
@@ -572,6 +577,8 @@ fun TasksRoute(
                     onClose = onClose,
                     onGoHome = onGoHome,
                     modifier = modifier,
+                    yearShown = habitYearShown,
+                    onCloseYear = { habitYearShown = false },
                 )
             }
         } else {
