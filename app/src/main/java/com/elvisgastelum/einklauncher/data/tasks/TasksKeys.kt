@@ -26,6 +26,9 @@ internal object TasksKeys {
     /** Every task of every project (JSON, see [TaskCodec]). */
     val PROJECT_TASKS = stringPreferencesKey("project_tasks")
 
+    /** The id the next project gets, so a deleted project's id is never given again. */
+    val NEXT_PROJECT_ID = longPreferencesKey("next_project_id")
+
     // Shared by both layouts; each means the same in both.
     val NEXT_ID = longPreferencesKey("next_id")
     val AUTO_CLEAR = booleanPreferencesKey("auto_clear")
