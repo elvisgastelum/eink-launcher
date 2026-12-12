@@ -18,7 +18,9 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -43,6 +45,20 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+/** Design 03 (docs/design/redesign/screens.html, `.az`) is drawn at text size M with 0.72 CSS px per dp. */
+private const val DESIGN_PX_PER_DP = 0.72f
+
+/** `.az`: a 15.5 px line with 1 px between the letters. */
+private const val DESIGN_PITCH_DP = (15.5f + 1f) / DESIGN_PX_PER_DP
+
+/** `.az b`: the current letter is 16 px. */
+private const val DESIGN_CURRENT_SP = 16f / DESIGN_PX_PER_DP
+
+/** `.az` reaches 10 px into the 16 px margin, so its letters are centred about 11.5 px (16 dp) in from the edge. */
+private const val DESIGN_LETTER_CENTRE_DP = 16f
+
+private const val INDEX_TAG = "index"
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
@@ -146,14 +162,97 @@ class LetterIndexBarTest {
         }
         val current = letterStyle('C')
         assertEquals("C weight: expected Black but was ${current.fontWeight}", FontWeight.Black, current.fontWeight)
-        assertEquals("C size: expected 24.sp but was ${current.fontSize}", 24.sp, current.fontSize)
+        assertNear("C size in sp (design 03 `.az b`: 16 px)", DESIGN_CURRENT_SP, current.fontSize.value, 0.1f)
+    }
+
+    @Test
+    fun lettersFollowTheDesignPitch() {
+        val letters = ('A'..'Z').toList() + '#'
+        showTopEnd(letters)
+        val first = slot('A').center.y
+        val last = slot('#').center.y
+        val pitch = with(compose.density) { ((last - first) / (letters.size - 1)).toDp().value }
+        assertNear("pitch in dp (design 03 `.az`: 15.5 px line + 1 px gap)", DESIGN_PITCH_DP, pitch, 0.2f)
+    }
+
+    @Test
+    fun lettersAreCentredOneMarginInFromTheRightEdgeOfAFortyEightDpColumn() {
+        val letters = listOf('A', 'I', 'M', 'W', '#')
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                    LetterIndexBar(letters, 'M', { selected += it }, Modifier.testTag(INDEX_TAG))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val column = compose.onNodeWithTag(INDEX_TAG).fetchSemanticsNode().boundsInRoot
+        fun px(dp: Float) = with(compose.density) { dp.dp.toPx() }
+        assertNear("touch column width", px(48f), column.width, 1f)
+        assertNear("touch column right edge", root.right, column.right, 1f)
+        letters.forEach { letter ->
+            val slot = slot(letter)
+            assertNear("$letter slot left", column.left, slot.left, 1f)
+            assertNear("$letter slot right", column.right, slot.right, 1f)
+            val glyph = compose.onNode(hasText(letter.toString()) and hasAnyAncestor(jump(letter)), useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertNear("$letter centre", root.right - px(DESIGN_LETTER_CENTRE_DP), glyph.center.x, 1f)
+        }
+    }
+
+    @Test
+    fun aWideCurrentLetterAtTheLargestTextSizeEndsInsideTheScreen() {
+        val letters = listOf('A', 'W', '#')
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                    LetterIndexBar(letters, 'W', { selected += it })
+                }
+            }
+        }
+        compose.waitForIdle()
+        val right = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        fun glyph(letter: Char) = compose.onNode(hasText(letter.toString()) and hasAnyAncestor(jump(letter)), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val w = glyph('W')
+        assertTrue("current W at XL ends at ${w.right}, past the screen's right edge $right", w.right <= right + 0.5f)
+        assertNear("A centre at XL", right - with(compose.density) { DESIGN_LETTER_CENTRE_DP.dp.toPx() }, glyph('A').center.x, 1f)
+    }
+
+    @Test
+    fun aTapOnTheDrawnLetterOrClearOfTheBackZoneSelectsIt() {
+        showTopEnd(listOf('A', 'C', '#'))
+        val right = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        val y = slot('C').center.y
+        // On the drawn letter, then 40 dp in: past the HiBreak's Back gesture zone (51 px at 1.725 px/dp, about 30 dp).
+        listOf(DESIGN_LETTER_CENTRE_DP, 40f).forEach { inset ->
+            val x = right - with(compose.density) { inset.dp.toPx() }
+            compose.onRoot().performTouchInput { click(Offset(x, y)) }
+            compose.waitForIdle()
+        }
+        assertEquals(listOf('C', 'C'), selected)
+    }
+
+    @Test
+    fun aSlideDownTheDrawnLettersSelectsThemLetterByLetter() {
+        showTopEnd(listOf('A', 'C', '#'))
+        val x = compose.onRoot().fetchSemanticsNode().boundsInRoot.right - with(compose.density) { DESIGN_LETTER_CENTRE_DP.dp.toPx() }
+        compose.onRoot().performTouchInput {
+            down(Offset(x, slot('A').center.y))
+            moveTo(Offset(x, slot('C').center.y))
+            moveTo(Offset(x, slot('#').center.y))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf('A', 'C', '#'), selected)
     }
 
     @Test
     fun lettersFormATightColumnFromTheTop() {
         showTopEnd(listOf('A', 'C', '#'))
         val rootTop = compose.onRoot().fetchSemanticsNode().boundsInRoot.top
-        val slotPx = with(compose.density) { 24.dp.toPx() }
+        val slotPx = with(compose.density) { DESIGN_PITCH_DP.dp.toPx() }
         val a = slot('A')
         val c = slot('C')
         val hash = slot('#')
@@ -172,7 +271,9 @@ class LetterIndexBarTest {
         val a = slot('A')
         val density = compose.density
         assertNear("A slot centre below root top", rootTop + with(density) { 26.dp.toPx() }, a.center.y, 1f)
-        assertNear("A slot height", with(density) { 24.dp.toPx() }, a.height, 1f)
+        assertNear("A slot height", with(density) { DESIGN_PITCH_DP.dp.toPx() }, a.height, 1f)
+        // Design 03 `.az` top: half a pitch above the first row's centre.
+        assertNear("A slot top below root top", rootTop + with(density) { (26f - DESIGN_PITCH_DP / 2).dp.toPx() }, a.top, 1f)
     }
 
     @Test
@@ -307,8 +408,12 @@ class LetterIndexBarTest {
         val last = compose.onNode(jump('#')).getUnclippedBoundsInRoot()
         val density = compose.density
         fun gap(a: Dp, b: Dp) = with(density) { abs(a.roundToPx() - b.roundToPx()) }
-        assertTrue("first slot top is ${gap(root.top, first.top)} px off", gap(root.top, first.top) <= 1)
+        // The 27 letters fit the height on the design's pitch, so the column is centred: nothing is taken off its top,
+        // bottom or right for the gesture zones, and its slots keep their height.
+        val above = gap(root.top, first.top)
+        val below = gap(root.bottom, last.bottom)
+        assertTrue("column is $above px from the top but $below px from the bottom", abs(above - below) <= 1)
         assertTrue("first slot right is ${gap(root.right, first.right)} px off", gap(root.right, first.right) <= 1)
-        assertTrue("last slot bottom is ${gap(root.bottom, last.bottom)} px off", gap(root.bottom, last.bottom) <= 1)
+        assertNear("first slot height", with(density) { DESIGN_PITCH_DP.dp.toPx() }, with(density) { (first.bottom - first.top).toPx() }, 1f)
     }
 }
