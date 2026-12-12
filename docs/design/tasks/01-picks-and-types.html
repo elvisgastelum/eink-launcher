@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+/* Standalone theme: dark fallbacks for the variables the design viewer supplied, so the page renders the same in a plain browser. */
+:root{color-scheme:dark;--background:#111113;--foreground:#ececee;--card:#19191c;--border:#2c2c31;--muted-foreground:#9f9fa9;--secondary:#27272b;--secondary-foreground:#ececee;--success:#5fc77d;--warning:#e5a83b;--accent-surface:#1f1f23;--radius:10px;--font-sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{background:var(--background);color:var(--foreground);padding:16px}
+:root{--ph-w:160px;--ph-h:320px}
+body{margin:0;font-family:var(--font-sans)}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:13.5px;margin:14px 0 6px}
+p.lead{margin:0 0 10px;color:var(--muted-foreground);font-size:13px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:0 0 14px}
+.txt{font-size:12.5px;line-height:1.45}
+.txt ul,.txt ol{margin:4px 0 6px;padding-left:18px}
+.txt li{margin:3px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--secondary);color:var(--secondary-foreground);margin-left:4px;vertical-align:1px}
+.good{color:var(--success)} .cost{color:var(--warning)} .mut{color:var(--muted-foreground)}
+.row4{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.cell{width:var(--ph-w)}
+.cap{font-size:11.5px;color:var(--muted-foreground);margin-top:6px;line-height:1.38}
+.cap b{color:var(--foreground)}
+/* type cards */
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ty{border:1px solid var(--border);border-radius:var(--radius);padding:10px 11px;font-size:12px;line-height:1.42;background:var(--background)}
+.ty b{font-size:13px;display:block;margin-bottom:3px}
+.ty .ex{color:var(--muted-foreground);font-size:11.5px;margin-top:5px}
+.ty.dev{border-color:var(--foreground)}
+.mx{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+.mx th,.mx td{border-bottom:1px solid var(--border);padding:4px 5px;text-align:center;vertical-align:top}
+.mx th{font-size:11px;color:var(--muted-foreground);font-weight:700}
+.mx td:first-child,.mx th:first-child{text-align:left;color:var(--foreground);font-weight:600}
+.mx .n{color:var(--muted-foreground)}
+/* e-ink phone */
+.ph{width:var(--ph-w);height:var(--ph-h);background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:13px;padding:11px 10px 10px;box-sizing:border-box;position:relative;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+.ph .t{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;margin-bottom:4px;white-space:nowrap}
+.ph .t i{font-style:normal;font-size:14px;font-weight:800;letter-spacing:1px}
+.ph .t small{font-size:8px;font-weight:800}
+.crumb{font-size:7.5px;font-weight:700;color:#555;margin-bottom:1px}
+.tabs{font-size:7px;font-weight:800;letter-spacing:.4px;display:flex;gap:8px;margin-bottom:3px;white-space:nowrap}
+.tabs u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.sec{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:6px 0 2px;display:flex;justify-content:space-between}
+.r{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;margin:3.5px 0;white-space:nowrap}
+.r .x{flex:1;overflow:hidden;text-overflow:ellipsis}
+.r .q{font-size:8px;font-weight:800;color:#555;flex:none}
+.r.done .x{color:#8a8a8a;text-decoration:line-through}
+.r.low{color:#8a8a8a}
+.bx{width:8px;height:8px;border:1.5px solid currentColor;flex:none;box-sizing:content-box}
+.bx.f{background:#000;border-color:#000}
+.bx.half{background:linear-gradient(90deg,#000 50%,#fff 50%)}
+.bx.dot{display:flex;align-items:center;justify-content:center}.bx.dot:after{content:"";width:3px;height:3px;background:#000}
+.bx.dash{border-style:dashed}
+.p{font-size:7.5px;font-weight:800;border:1.2px solid currentColor;border-radius:3px;padding:0 3px;flex:none}
+.tm{font-size:7px;font-weight:800;padding:1px 3px;background:#000;color:#fff;flex:none}
+.add{position:absolute;left:10px;right:10px;bottom:11px;display:flex;align-items:center;gap:6px}
+.add .f{flex:1;border-bottom:1.5px solid #000;font-size:8.5px;color:#8a8a8a;padding-bottom:2px;font-weight:600}
+.btn{font-size:8px;font-weight:800;padding:3px 6px;background:#000;color:#fff;display:inline-block}
+.btn.g{background:#d6d6d6}
+.btn.o{background:#fff;color:#000;border:1.3px solid #000;padding:2px 5px}
+.more{display:flex;justify-content:space-between;font-size:9px;font-weight:800;margin:7px 0 0;border-top:1px solid #ccc;padding-top:5px}
+.dim:after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.6);z-index:1}
+.pop{position:absolute;left:11px;right:11px;background:#fff;border:2.5px solid #000;padding:8px 9px;z-index:2}
+.pop .h{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin-bottom:3px}
+.pop .o{font-size:10.5px;font-weight:700;margin:5px 0;white-space:nowrap}
+.pop .o u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.pop .o s{text-decoration:none;color:#777;font-weight:600;font-size:8px;margin-left:3px}
+.undo{position:absolute;left:0;right:0;bottom:0;background:#000;color:#fff;font-size:8px;font-weight:700;padding:7px 10px;display:flex;justify-content:space-between;z-index:3}
+.lbl{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:7px 0 3px}
+.bigt{font-size:21px;font-weight:800;line-height:1}
+.chips{display:flex;gap:3px}
+.chips span{font-size:8.5px;font-weight:800;border:1.3px solid #000;width:15px;text-align:center;padding:1px 0}
+.chips .on{background:#000;color:#fff}
+.states{display:flex;justify-content:space-between;font-size:6px;font-weight:800;text-align:center}
+.states span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.states .on{text-decoration:underline;text-decoration-thickness:1.3px;text-underline-offset:2px}
+.kv{display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;margin:2.5px 0}
+.kv span:last-child{font-weight:800}
+.kv.g{color:#777}
+.goal{font-size:8.5px;line-height:1.35;font-weight:600;margin:2px 0 5px;color:#222}
+.prog{height:4px;border:1.2px solid #000;margin:3px 0 2px}.prog b{display:block;height:100%;background:#000}
+.ep{border-bottom:1px solid #ccc;padding:5px 0}
+.ep .x{font-size:10.5px;font-weight:800}
+.ep .m{font-size:7.5px;font-weight:700;color:#444;margin-top:2px}
+.btnrow{display:flex;gap:3px;margin:6px 0 2px;flex-wrap:wrap}
+.home .big{font-size:15px;font-weight:700;margin:6px 0}
+.stat{font-size:7.5px;font-weight:700;color:#333;margin:2px 0 8px}
+.hd2{display:flex;justify-content:space-between;align-items:center;font-size:8px;font-weight:700;color:#555}
+.grid9{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,3px);gap:2px}.grid9 i{width:3px;height:3px;background:#000}
+.legend{font-size:11.5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:4px 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .bx{border-color:var(--foreground)} .legend .bx.half{background:linear-gradient(90deg,var(--foreground) 50%,transparent 50%)}
+.legend .bx.f{background:var(--foreground)} .legend .bx.dot:after{background:var(--foreground)}
+/* computer */
+.desk{background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:10px;padding:12px;font-family:Inter,system-ui,sans-serif;margin-bottom:8px}
+.desk .top{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:700;margin-bottom:6px}
+.desk .top b{font-size:16px;font-weight:800}
+.seg{display:inline-flex;border:1.5px solid #000;font-size:9px;font-weight:800}.seg span{padding:2px 8px}.seg .on{background:#000;color:#fff}
+.bar2{display:flex;justify-content:space-between;align-items:center;font-size:9px;font-weight:800;margin:2px 0 4px}
+.chip{border:1.5px solid #000;padding:2px 7px;font-size:9px;font-weight:800}
+.chip.k{background:#000;color:#fff}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.col{background:#f2f2f2;padding:6px;min-height:120px}
+.col .hd{font-size:8px;font-weight:800;letter-spacing:.5px;display:flex;justify-content:space-between;margin-bottom:5px}
+.cardk{border:1.5px solid #000;padding:5px 6px;margin:0 0 5px;background:#fff}
+.cardk .x{font-size:10px;font-weight:800}
+.cardk .m{font-size:7.5px;font-weight:700;margin-top:2px;color:#333;display:flex;justify-content:space-between;align-items:center}
+.cardk.done .x{color:#888;text-decoration:line-through}
+.drop{border:1.5px dashed #000;height:26px;margin-bottom:5px;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:#555}
+.drag{transform:rotate(-3deg);box-shadow:3px 4px 0 #0003}
+.addk{font-size:9px;font-weight:700;color:#555;margin-bottom:5px}
+.nums{display:flex;gap:14px;font-size:9px;font-weight:700;margin:4px 0 2px;flex-wrap:wrap}
+.nums b{font-size:12px;font-weight:800;display:block}
+.tbl{width:100%;border-collapse:collapse;font-size:9.5px;font-weight:700}
+.tbl th{font-size:7.5px;letter-spacing:.5px;text-align:left;border-bottom:1.5px solid #000;padding:3px 4px}
+.tbl td{border-bottom:1px solid #ddd;padding:4px}
+.cmp{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.cmp .desk{flex:1;min-width:250px;margin:0}
+.dec li{margin:6px 0}
+.dec .alt{color:var(--muted-foreground)}
+</style></head><body>
+<div class="card">
+<h2>Tasks with projects: the design to approve</h2>
+<p class="lead">Rough drawings at text size M, in black and white with no animation. Built from your picks. Nothing is built until you approve; the decisions still open are at the end.</p>
+<div class="txt"><b>Your picks, as drawn</b>
+<ul>
+<li><b>Flow 2 + flow 4:</b> the title is the project, and one tap on it switches. Tap a task's box to move it one state forward, with an Undo bar.</li>
+<li><b>Backlog is its own list</b>, opened from the bottom of the project on the phone and from a button on the computer. It is never a section or a board column.</li>
+<li><b>Start task</b> counts the minutes spent. You can take off 5, add 5, or set the minutes yourself.</li>
+<li><b>Planned effort</b> (what you expect) and <b>spent effort</b> (worked out from the minutes) are kept apart, and <b>Stats</b> compares them.</li>
+<li>A <b>Development project</b> has <b>epics</b> with an optional goal. Each epic has its own board on the computer and shows the time spent and the time left.</li>
+<li>Every project has a <b>type</b>: six types, from a plain list to a development project.</li>
+<li>Home uses <b>icon A</b>. LAN sharing never says "HiBreak".</li>
+</ul>
+<b>Kept from before:</b> effort 1, 2, 3, 5, 8 or 13; priority inside each section; swipe down on page 1 opens the Add field with the keyboard.</div>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">Project types</h3>
+<p class="lead">Each type organizes things its own way. You pick one when you make a project.</p>
+<div class="types">
+ <div class="ty"><b>Simple list</b>Just items with a box: no dates, states, groups or numbers.<div class="ex">Ideas · Gifts · Films to watch</div></div>
+ <div class="ty"><b>Shopping</b>Items grouped by aisle, with an optional amount (×2). Checked items drop to the bottom; <i>Clear checked</i> empties them. Things you bought before come back as suggestions as you type.<div class="ex">Groceries · Hardware store</div></div>
+ <div class="ty"><b>Checklist</b>Steps in groups you name, with an optional date (in 3 days). <i>Reset</i> unticks everything so you can use the list again.<div class="ex">Trip packing · Moving house · Weekly clean</div></div>
+ <div class="ty"><b>Habit tracker</b>Yes-or-no and count habits, every day or on the days you pick, with optional groups such as Morning and Evening. Each habit keeps its history as a heat map, with streaks.<div class="ex">Mornings · Water · Reading</div></div>
+ <div class="ty"><b>To-do</b>Today's Tasks: due dates, priority, the All / Today / This week tabs, and To do and Done. Inbox is a To-do project.<div class="ex">Inbox · Home · Errands</div></div>
+ <div class="ty dev"><b>Development project</b>Epics with an optional goal. Backlog, To do, In progress, In review and Done; effort points; a timer; planned against spent effort; and a board on the computer.<div class="ex">Work · E-ink launcher · Thesis</div></div>
+</div>
+<table class="mx">
+<tr><th></th><th>Simple</th><th>Shopping</th><th>Checklist</th><th>Habit tracker</th><th>To-do</th><th>Development</th></tr>
+<tr><td>Box to tick</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>5 states</td></tr>
+<tr><td>Groups</td><td class="n">–</td><td>aisles</td><td>your groups</td><td>Morning, Evening</td><td class="n">–</td><td>epics</td></tr>
+<tr><td>Backlog list</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>✓</td></tr>
+<tr><td>Dates</td><td class="n">–</td><td class="n">–</td><td>one per list</td><td>repeat days</td><td>per task</td><td>per task</td></tr>
+<tr><td>Priority</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>✓</td><td>✓</td></tr>
+<tr><td>Effort, timer and Stats</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>streaks, heat map</td><td class="n">–</td><td>✓</td></tr>
+<tr><td>On the computer</td><td>list</td><td>list</td><td>list</td><td>year heat map</td><td>list</td><td>board + list</td></tr>
+<tr><td>Counts on home</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>left today</td><td>due today</td><td>due today</td></tr>
+</table>
+<p class="cap" style="width:auto">You can change a project's type later from ⋯. A simpler type hides the extra fields but keeps them, so switching back restores everything.</p>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">Making a project, and the two simplest types</h3>
+<div class="row4">
+ <div class="cell"><div class="ph dim">
+  <div class="t">Work ▾<i>⋯</i></div>
+  <div class="pop" style="top:28px">
+   <div class="h">PROJECT</div>
+   <div class="o">All projects <s>14</s></div>
+   <div class="o">Inbox <s>3</s></div>
+   <div class="o"><u>Work</u> <s>6</s></div>
+   <div class="o">Groceries <s>5</s></div>
+   <div class="o">Lisbon trip <s>9</s></div>
+   <div class="o">Mornings <s>4</s></div>
+   <div class="o">Ideas <s>7</s></div>
+   <div class="o" style="margin-top:8px">+ New project</div>
+  </div></div>
+  <div class="cap">Tap the title to switch projects or make a new one. The number is what's still open.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">New project</div>
+  <div class="lbl">NAME</div>
+  <div style="font-size:11px;font-weight:700;border-bottom:1.5px solid #000;padding-bottom:2px">Groceries</div>
+  <div class="lbl" style="margin-top:9px">TYPE</div>
+  <div class="o r"><span class="x">Simple list</span></div>
+  <div class="o r"><span class="x"><u style="text-decoration-thickness:1.5px;text-underline-offset:2px">Shopping</u></span></div>
+  <div class="o r"><span class="x">Checklist</span></div>
+  <div class="o r"><span class="x">Habit tracker</span></div>
+  <div class="o r"><span class="x">To-do</span></div>
+  <div class="o r"><span class="x">Development project</span></div>
+  <div style="font-size:7.5px;font-weight:700;color:#555;margin-top:6px;line-height:1.35">Shopping: items by aisle, an amount, and Clear checked.</div>
+  <div class="add"><span class="f"></span><span class="btn">Create</span></div></div>
+  <div class="cap">The line under the list explains the type you've picked.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">Groceries ▾<i>⋯</i></div>
+  <div class="sec"><span>PRODUCE</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Bananas</span><span class="q">×6</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Spinach</span></div>
+  <div class="sec"><span>DAIRY</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Milk</span><span class="q">×2</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Eggs</span><span class="q">×12</span></div>
+  <div class="sec"><span>BAKERY</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Rye bread</span></div>
+  <div class="sec"><span>IN THE CART</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Coffee</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Apples</span></div>
+  <div class="add"><span class="f">Add to Groceries</span><span class="btn g">Add</span></div></div>
+  <div class="cap"><b>Shopping:</b> typing "mi" offers "Milk ×2" from last time. ⋯ holds <i>Clear checked</i> and the aisles.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">Ideas ▾<i>⋯</i></div>
+  <div class="r"><span class="bx"></span><span class="x">Pocket notebook app</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Learn the bandoneon</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Plant a lemon tree</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Weekend in Porto</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Read Middlemarch</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Fix the bike light</span></div>
+  <div class="add"><span class="f">Add to Ideas</span><span class="btn g">Add</span></div></div>
+  <div class="cap"><b>Simple list:</b> only items and boxes. No tabs, sections, dates or numbers.</div></div>
+</div>
+</div>
+</body></html>
