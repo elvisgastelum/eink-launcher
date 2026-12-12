@@ -632,13 +632,8 @@ fun TasksRoute(
                         ShoppingRules.suggestions(fieldText, projectTasks, history).map { bought ->
                             FieldSuggestion(suggestionLabel(bought)) {
                                 scope.launchWrite {
-                                    val id = repository.add(
-                                        bought.text,
-                                        projectId = project.id,
-                                        amount = bought.amount,
-                                        aisle = bought.aisle,
-                                    )
-                                    id?.let { addedId = it }
+                                    repository.pickSuggestion(projectId = project.id, item = bought)
+                                        ?.let { addedId = it }
                                 }
                                 fieldText = ""
                             }

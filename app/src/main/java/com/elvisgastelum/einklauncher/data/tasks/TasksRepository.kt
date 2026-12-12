@@ -24,6 +24,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.BoughtItem
 import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -136,16 +137,30 @@ class TasksRepository(
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
         dataStore.edit { prefs ->
-            val current = readTasks(prefs)
-            // Ids are never reused, even after deleting the newest task.
-            val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
-            val next = TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group)
-            // Shopping (MVP-132).
-            writeTasks(prefs, ShoppingRules.setAisle(ShoppingRules.setAmount(next, id, amount), id, aisle))
-            prefs[TasksKeys.NEXT_ID] = id + 1
-            added = id
+            added = addIn(prefs, text, dueDate, projectId, state = state, group = group, amount = amount, aisle = aisle)
         }
         return added
+    }
+
+    /** [add]'s write, inside an edit that is already open; returns the new task's id. */
+    private fun addIn(
+        prefs: MutablePreferences,
+        text: String,
+        dueDate: LocalDate?,
+        projectId: Long,
+        state: DevelopmentState?,
+        group: String?,
+        amount: Int?,
+        aisle: String?,
+    ): Long {
+        val current = readTasks(prefs)
+        // Ids are never reused, even after deleting the newest task.
+        val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
+        val next = TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group)
+        // Shopping (MVP-132).
+        writeTasks(prefs, ShoppingRules.setAisle(ShoppingRules.setAmount(next, id, amount), id, aisle))
+        prefs[TasksKeys.NEXT_ID] = id + 1
+        return id
     }
 
     /**
@@ -261,6 +276,38 @@ class TasksRepository(
     }
 
     // Shopping (MVP-132): an item's amount and aisle, a project's aisle list and Clear checked.
+
+    /**
+     * A picked suggestion, in one edit: the newest ticked item of [projectId] with [item]'s name (case ignored) is
+     * unticked, back in its aisle with its amount; with none, [item] is added with the amount and aisle it remembers.
+     * Returns the item's id, or null for a blank name (nothing stored). One edit, so a Clear checked at the same moment
+     * either clears the item first (and it is added) or finds it open.
+     */
+    suspend fun pickSuggestion(projectId: Long, item: BoughtItem): Long? {
+        if (TaskRules.normalizeText(item.text) == null) return null
+        val now = clock.instant()
+        var picked = 0L
+        dataStore.edit { prefs ->
+            val tasks = readTasks(prefs)
+            val ticked = ShoppingRules.newestTicked(tasks, projectId, item.text)
+            picked = if (ticked != null) {
+                writeTasks(prefs, TaskRules.setDone(tasks, ticked.id, done = false, now = now))
+                ticked.id
+            } else {
+                addIn(
+                    prefs,
+                    item.text,
+                    dueDate = null,
+                    projectId = projectId,
+                    state = null,
+                    group = null,
+                    amount = item.amount,
+                    aisle = item.aisle,
+                )
+            }
+        }
+        return picked
+    }
 
     /** Sets how many of item [id] to buy; null, 0 or more than the most ([ShoppingRules.normalizeAmount]) clears it. */
     suspend fun setAmount(id: Long, amount: Int?) = update { ShoppingRules.setAmount(it, id, amount) }
