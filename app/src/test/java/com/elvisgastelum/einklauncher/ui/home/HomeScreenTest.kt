@@ -42,6 +42,7 @@ import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
 import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
 import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDot
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import androidx.compose.ui.semantics.SemanticsActions
@@ -568,6 +569,20 @@ class HomeScreenTest {
             assertEquals("page $page dots shown", shownOnFirstPage, compose.shownPageDots().size)
             compose.tapPageDots(::settle)
         }
+    }
+
+    @Test
+    fun `tapping each dot on home opens its page`() {
+        show(favorites(41))
+        val count = compose.pageDotsPosition().second
+        assertTrue("41 favorites need several pages", count >= 3)
+        assertEquals((0 until count).toList(), compose.shownPageDots())
+        pageFlips = 0
+        for (target in (count - 1) downTo 0) {
+            compose.tapPageDot(target, ::settle)
+            assertEquals(target to count, compose.pageDotsPosition())
+        }
+        assertEquals(count, pageFlips)
     }
 
     @Test

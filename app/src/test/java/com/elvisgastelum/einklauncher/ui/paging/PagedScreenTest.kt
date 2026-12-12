@@ -24,17 +24,20 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.LayoutDirection
@@ -206,24 +209,80 @@ class PagedScreenTest {
     }
 
     @Test
-    fun `a tap on the strip opens the next page and the last wraps to the first and it says Page n of N`() {
-        show(3)
-        compose.onNodeWithTag(PAGE_DOTS_TAG)
-            .assertContentDescriptionEquals("Page 1 of 3")
-            .assertHasClickAction()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        compose.tapPageDots(::settle)
-        assertEquals(listOf(1), changes)
-        compose.onNodeWithTag(PAGE_DOTS_TAG).assertContentDescriptionEquals("Page 2 of 3")
+    fun `tapping a dot opens that dot's page`() {
+        show(5)
+        listOf(3, 1, 4, 0).forEach { target ->
+            compose.tapPageDot(target, ::settle)
+            assertEquals(target, page)
+        }
+        assertEquals(listOf(3, 1, 4, 0), changes)
+        compose.assertPageDotsShow(0, 5)
+    }
 
-        // Anywhere on the strip is the same target: its top corner, away from every dot.
+    @Test
+    fun `tapping the current page's dot does nothing`() {
+        show(3, startPage = 1)
+        compose.tapPageDot(1, ::settle)
+        assertEquals(emptyList<Int>(), changes)
+        assertEquals(1, page)
+    }
+
+    @Test
+    fun `the strip has one band per dot reaching halfway to the next dot and the first and last reach its ends`() {
+        show(3, startPage = 1)
         val strip = strip()
-        compose.onRoot().performTouchInput { click(Offset(strip.left + px(2f), strip.top + px(2f))) }
+        val x = strip.left + px(2f)
+        val mid01 = (dot(0).center.y + dot(1).center.y) / 2
+        val mid12 = (dot(1).center.y + dot(2).center.y) / 2
+        listOf(
+            strip.top + px(1f),
+            mid01 + px(2f),
+            mid12 + px(2f),
+            mid12 - px(2f),
+            mid01 - px(2f),
+            strip.bottom - px(1f),
+        ).forEach { y ->
+            compose.onRoot().performTouchInput { click(Offset(x, y)) }
+            settle()
+        }
+        assertEquals(listOf(0, 1, 2, 1, 0, 2), changes)
+    }
+
+    @Test
+    fun `with two dots the first and last bands reach the ends of a 48 dp strip`() {
+        show(2, startPage = 1)
+        val strip = strip()
+        assertEquals(px(48f), strip.height, 0.5f)
+        assertTrue("strip is taller than the dots", strip.height > dot(1).bottom - dot(0).top)
+        val x = strip.left + px(2f)
+        compose.onRoot().performTouchInput { click(Offset(x, strip.top + px(1f))) }
         settle()
-        assertEquals(listOf(1, 2), changes)
-        compose.tapPageDots(::settle)
-        assertEquals(listOf(1, 2, 0), changes)
-        compose.assertPageDotsShow(0, 3)
+        assertEquals(0, page)
+        compose.onRoot().performTouchInput { click(Offset(x, strip.bottom - px(1f))) }
+        settle()
+        assertEquals(1, page)
+        assertEquals(listOf(0, 1), changes)
+    }
+
+    @Test
+    fun `TalkBack reads and activates each dot as Page n of N and the strip says the open page`() {
+        show(3)
+        compose.onNodeWithTag(PAGE_DOTS_TAG).assertContentDescriptionEquals("Page 1 of 3")
+        for (k in 1..3) {
+            compose.onNode(hasContentDescription("Page $k of 3") and hasClickAction())
+                .assertExists()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        }
+        compose.onNode(hasContentDescription("Page 3 of 3") and hasClickAction())
+            .performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        assertEquals(listOf(2), changes)
+        compose.onNodeWithTag(PAGE_DOTS_TAG).assertContentDescriptionEquals("Page 3 of 3")
+
+        compose.onNode(hasContentDescription("Page 3 of 3") and hasClickAction())
+            .performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        assertEquals(listOf(2), changes)
     }
 
     @Test
@@ -347,7 +406,7 @@ class PagedScreenTest {
     }
 
     @Test
-    fun `tapping row text beside the dots opens the row and tapping the strip turns the page`() {
+    fun `tapping row text beside the dots opens the row and tapping the strip beside a dot opens its page`() {
         show(2) {
             Box(Modifier.fillMaxSize().padding(end = MARGIN.dp)) {
                 Box(
@@ -370,14 +429,14 @@ class PagedScreenTest {
         assertEquals(1, rowClicks)
         assertEquals(emptyList<Int>(), changes)
 
-        compose.onRoot().performTouchInput { click(Offset(strip.left + px(2f), strip.center.y)) }
+        compose.onRoot().performTouchInput { click(Offset(strip.left + px(2f), dot(1).center.y)) }
         settle()
         assertEquals(listOf(1), changes)
         assertEquals(1, rowClicks)
     }
 
     @Test
-    fun `30 pages show a window of dots that fits the height and tapping reaches every page`() {
+    fun `30 pages show a window of dots that fits the height and a tapped dot opens its own page`() {
         show(30)
         val initial = compose.shownPageDots()
         // 640 dp holds (640 - 12) / 22 + 1 = 29 dots of the M size.
@@ -391,8 +450,12 @@ class PagedScreenTest {
         assertEquals(29, page)
         assertEquals((0..29).toSet(), seen)
         assertEquals((1..29).toList(), changes)
-        compose.tapPageDots(::settle)
-        assertEquals(0, page)
+        assertEquals((1..29).toList(), compose.shownPageDots())
+        compose.tapPageDot(1, ::settle)
+        assertEquals(1, page)
+        assertEquals((0..28).toList(), compose.shownPageDots())
+        compose.tapPageDot(28, ::settle)
+        assertEquals(28, page)
         assertTrue(strip().height <= screen().height)
     }
 

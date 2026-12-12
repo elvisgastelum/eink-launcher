@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.HapticFeedback
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDot
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
@@ -135,19 +136,36 @@ class PagedScreenPageTickTest {
     }
 
     @Test
-    fun `a tap on the dots ticks once for the next page`() {
+    fun `a tap on another page's dot opens it and ticks once`() {
         show(3)
-        tapDots()
-        assertEquals(1, page)
-        assertEquals(listOf(pageTickFeedback(HapticFeedback.LIGHT)), haptics.performed)
+        compose.tapPageDot(2, ::settle)
+        assertEquals(2, page)
+        assertEquals(listOf(light), haptics.performed)
     }
 
     @Test
-    fun `a tap on the dots on the last page wraps to the first and ticks once`() {
+    fun `a tap on the first dot from the last page opens it and ticks once`() {
         show(3, startPage = 2)
-        tapDots()
+        compose.tapPageDot(0, ::settle)
         assertEquals(0, page)
-        assertEquals(listOf(pageTickFeedback(HapticFeedback.LIGHT)), haptics.performed)
+        assertEquals(listOf(light), haptics.performed)
+    }
+
+    @Test
+    fun `a tap on the current page's dot asks for nothing and gives no tick`() {
+        show(3, startPage = 1)
+        compose.tapPageDot(1, ::settle)
+        assertEquals(1, page)
+        assertEquals(emptyList<Int>(), requests)
+        assertEquals(emptyList<Int>(), haptics.performed)
+    }
+
+    @Test
+    fun `with Strong a tap on a dot performs one strong tick`() {
+        show(4, initial = HapticFeedback.STRONG)
+        compose.tapPageDot(3, ::settle)
+        assertEquals(3, page)
+        assertEquals(listOf(strong), haptics.performed)
     }
 
     @Test
@@ -250,6 +268,15 @@ class PagedScreenPageTickTest {
         tapDots()
         assertEquals("the page was asked for", listOf(2), requests)
         assertEquals(1, page)
+        assertEquals(emptyList<Int>(), haptics.performed)
+    }
+
+    @Test
+    fun `a tap on the last page's dot the caller refuses leaves the page and gives no tick`() {
+        show(3, accept = false)
+        compose.tapPageDot(2, ::settle)
+        assertEquals(listOf(2), requests)
+        assertEquals(0, page)
         assertEquals(emptyList<Int>(), haptics.performed)
     }
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -28,10 +27,13 @@ import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlin.math.roundToInt
 
-/** The test tag of the page dots' one tap target: the strip at the end edge (the left in a right-to-left language). */
+/**
+ * The test tag of the page dots' strip at the end edge (the left in a right-to-left language): it holds one tap band per
+ * shown dot and says the open page.
+ */
 const val PAGE_DOTS_TAG = "pageDots"
 
-/** The test tag of the drawn dot for the 0-based [page]. It is a part of the strip, so only the unmerged tree has it. */
+/** The test tag of the drawn dot for the 0-based [page]. */
 fun pageDotTag(page: Int): String = "pageDot:$page"
 
 /**
@@ -71,12 +73,14 @@ private const val PITCH_PER_SIDE = 1.8f
  * Vertical page dots, one rounded square per page sized by the favorites text size ([pageDotStyle]): the current page
  * filled, the others outlined at the same outer size. Nothing is drawn for a single page.
  *
- * The dots are too close together for a target each, so the group is one target: a strip as wide as the touch minimum
- * (48 dp), as tall as the group and at least that, centred in the height it is given. The dots' end edge is one side
- * margin ([com.elvisgastelum.einklauncher.ui.theme.EInkSizes.Margin]) in from the strip's end edge: its right edge, or
- * its left in a right-to-left language. A tap opens the next page, the last page wraps to the first, and the strip is
- * spoken as "Page n of N". When the dots do not fit the height, a window around the current page is shown (see
- * [pageDotWindow]) and moving the page moves the window. No scrolling and no animation.
+ * The dots sit in a strip as wide as the touch minimum (48 dp), as tall as the group and at least that, centred in the
+ * height it is given; the dots' end edge is one side margin ([com.elvisgastelum.einklauncher.ui.theme.EInkSizes.Margin])
+ * in from the strip's end edge (its right edge, or its left in a right-to-left language). The strip is split into one
+ * tap band per shown dot ([pageDotBandEdges]): each reaches halfway to the next dot, and the first and last reach the
+ * strip's ends. A tap on a band opens its dot's page; the current page's dot does nothing. Each band is spoken as its
+ * page, "Page k of N", and the strip says the open page. When the dots do not fit the height, a window around the
+ * current page is shown (see [pageDotWindow]); a tapped dot opens its own page and moving the page moves the window.
+ * No scrolling and no animation.
  */
 @Composable
 fun PageDots(
@@ -94,35 +98,65 @@ fun PageDots(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val maxVisible = if (constraints.hasBoundedHeight) style.fitting(maxHeight) else pageCount
         val shown = pageDotWindow(current, pageCount, maxVisible)
-        Box(
-            Modifier
-                .width(target)
-                .height(maxOf(target, style.groupHeight(shown.count())))
-                .testTag(PAGE_DOTS_TAG)
-                .noMotionClickable(role = Role.Button) { onPageSelected((current + 1) % pageCount) }
-                .semantics { contentDescription = pageDotDescription(current, pageCount) },
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            // Placed by hand at whole multiples of the pitch, so rounding each dot and gap to pixels never adds up.
-            Layout(
-                content = {
+        // Placed by hand at whole multiples of the pitch, so rounding each dot and gap to pixels never adds up.
+        Layout(
+            contents = listOf(
+                {
                     for (index in shown) {
                         PageDot(filled = index == current, style, color, Modifier.testTag(pageDotTag(index)))
                     }
                 },
-                modifier = Modifier.padding(end = margin),
-            ) { measurables, _ ->
-                val side = style.side.roundToPx()
-                val pitch = style.pitch.toPx()
-                val dots = measurables.map { it.measure(Constraints.fixed(side, side)) }
-                val height = if (dots.isEmpty()) 0 else (pitch * dots.lastIndex).roundToInt() + side
-                layout(side, height) {
-                    dots.forEachIndexed { index, dot -> dot.place(0, (pitch * index).roundToInt()) }
-                }
+                {
+                    for (index in shown) {
+                        Box(
+                            Modifier
+                                .noMotionClickable(role = Role.Button) { if (index != current) onPageSelected(index) }
+                                .semantics { contentDescription = pageDotDescription(index, pageCount) },
+                        )
+                    }
+                },
+            ),
+            modifier = Modifier
+                .width(target)
+                .height(maxOf(target, style.groupHeight(shown.count())))
+                .testTag(PAGE_DOTS_TAG)
+                .semantics { contentDescription = pageDotDescription(current, pageCount) },
+        ) { (dotMeasurables, bandMeasurables), constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val side = style.side.roundToPx()
+            val tops = pageDotTops(height, dotMeasurables.size, side, style.pitch.toPx())
+            val edges = pageDotBandEdges(tops, side, height)
+            val dots = dotMeasurables.map { it.measure(Constraints.fixed(side, side)) }
+            val bands = bandMeasurables.mapIndexed { index, band ->
+                band.measure(Constraints.fixed(width, edges[index + 1] - edges[index]))
+            }
+            layout(width, height) {
+                val left = width - margin.roundToPx() - side
+                dots.forEachIndexed { index, dot -> dot.placeRelative(left, tops[index]) }
+                // Placed last, over the dots, so the bands take the taps.
+                bands.forEachIndexed { index, band -> band.placeRelative(0, edges[index]) }
             }
         }
     }
 }
+
+/**
+ * The tops of [count] dots [side] px tall, tops [pitch] px apart, in a strip [height] px tall: centred on the strip as a
+ * group, each dot at a whole multiple of the pitch from the first so rounding each dot and gap to pixels never adds up.
+ */
+internal fun pageDotTops(height: Int, count: Int, side: Int, pitch: Float): List<Int> {
+    val group = if (count <= 0) 0 else (pitch * (count - 1)).roundToInt() + side
+    val top = ((height - group) / 2f).roundToInt()
+    return List(count) { top + (pitch * it).roundToInt() }
+}
+
+/**
+ * The dots' tap bands as `tops.size + 1` edges from 0 to [height]: band i runs from edge i to edge i + 1. Each band
+ * reaches halfway to the next dot (between the two dots' centres), and the first and last reach the strip's ends.
+ */
+internal fun pageDotBandEdges(tops: List<Int>, side: Int, height: Int): List<Int> =
+    listOf(0) + tops.zipWithNext { a, b -> ((a + b + side) / 2f).roundToInt().coerceIn(0, height) } + height
 
 /** One dot: a rounded square, filled for the current page, otherwise outlined inside the same outer size and corners. */
 @Composable

@@ -102,7 +102,7 @@ The 48 dp minimum row height holds the pitch still through S and M, so the gap s
 
 - **Shape.** A rounded square. The current page is filled; the other pages are outlined, with the same outer size.
 - **Position.** The dots' right edge is 16 dp (one side margin) in from the screen's right edge. The group is centred vertically on the paged area, which is 50 % of the screen height on the HiBreak.
-- **Touch.** The dots are too close together for a 48 dp target each, so the group is one target: the 48 dp wide strip at the screen's right edge, as tall as the group and at least 48 dp. A tap opens the next page, and the last page wraps to the first. It is spoken as "Page n of N".
+- **Touch.** A tap on a dot opens that dot's page. The 48 dp wide strip at the screen's right edge, as tall as the group and at least 48 dp, is split into one band per dot: each band reaches halfway to the next dot, and the first and last bands reach the strip's ends. A tap on the current page's dot does nothing: no page change and no tick. When only a window of dots is shown, a tapped dot opens its own page. TalkBack reads and activates each dot as "Page n of N".
 - **Text.** Text on a paged screen ends where that strip begins, 48 dp from the right edge. That leaves at least 15 dp between text and dots at every text size.
 - **Many pages.** When the dots do not fit the height, a window around the current page is shown, as today.
 
