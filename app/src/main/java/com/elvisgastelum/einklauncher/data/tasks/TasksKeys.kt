@@ -34,4 +34,15 @@ internal object TasksKeys {
     val AUTO_CLEAR = booleanPreferencesKey("auto_clear")
     val AUTO_CLEAR_DAYS = intPreferencesKey("auto_clear_days")
     val LAST_TAB = stringPreferencesKey("last_tab")
+
+    // Habit tracker (MVP-134). Optional: a file without them has no habits.
+
+    /** Every habit of every Habit tracker project (JSON, see [HabitCodec]). */
+    val HABITS = stringPreferencesKey("habits")
+
+    /** Every habit's count per day, kept for every day (JSON, see [HabitHistoryCodec]). */
+    val HABIT_HISTORY = stringPreferencesKey("habit_history")
+
+    /** The id the next habit gets, so a deleted habit's id is never given again. */
+    val NEXT_HABIT_ID = longPreferencesKey("next_habit_id")
 }
