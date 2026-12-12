@@ -56,8 +56,6 @@ import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
-import com.elvisgastelum.einklauncher.ui.permissions.OptInService
-import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.LAUNCHER_SETTINGS_LABEL
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
@@ -510,40 +508,6 @@ class NavigationTest {
         compose.onNodeWithText("Close").performClick()
         settle()
         assertEquals(Destination.SETTINGS, navigator.destination.value)
-    }
-
-    private fun openPermissionPage() {
-        show()
-        compose.runOnIdle { navigator.openPermission(OptInService.ACCESSIBILITY) }
-        settle()
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-    }
-
-    @Test
-    fun permissionPageLeftToRightIsBack() {
-        openPermissionPage()
-        swipeRightOn(PERMISSION_EXPLANATION_TAG)
-        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
-        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
-    }
-
-    @Test
-    fun permissionPageRightToLeftDoesNothing() {
-        openPermissionPage()
-        swipeLeftOn(PERMISSION_EXPLANATION_TAG)
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
-    }
-
-    @Test
-    fun doubleTapOnThePermissionPageFlashesAndBackReturnsHome() {
-        openPermissionPage()
-        doubleTapOn(PERMISSION_EXPLANATION_TAG)
-        assertEquals(1, flashes)
-
-        pressBack()
-        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
-        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
     }
 
     @Test

@@ -9,7 +9,6 @@ import android.provider.Settings
 fun settingsIntent(service: OptInService): Intent {
     val action = when (service) {
         OptInService.NOTIFICATION_LISTENER -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-        OptInService.ACCESSIBILITY -> Settings.ACTION_ACCESSIBILITY_SETTINGS
     }
     return Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

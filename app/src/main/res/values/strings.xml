@@ -1,10 +1,7 @@
 <resources>
     <string name="app_name">E-Ink Launcher</string>
     <string name="notification_listener_label">E-Ink Launcher notification counts</string>
-    <string name="accessibility_service_label">E-Ink Launcher system actions</string>
-    <string name="accessibility_service_description">Lets the launcher open recent apps, lock the screen and open the notifications panel from your gestures. It ignores every event and cannot read what is on screen.</string>
     <string name="permission_title_notification">Notification access</string>
-    <string name="permission_title_accessibility">Accessibility service</string>
     <string name="permission_section_why">Why it is needed</string>
     <string name="permission_section_reads">What it reads</string>
     <string name="permission_section_never">What it never reads</string>
@@ -12,9 +9,6 @@
     <string name="permission_notification_why">The launcher shows how many notifications you have and marks favorites that have notifications.</string>
     <string name="permission_notification_reads">Only which app posted a notification, whether it is from your work or personal profile, and whether it is ongoing or a group summary.</string>
     <string name="permission_notification_never">Titles, text, senders, images or any other content. Nothing it reads leaves the phone; the app never connects to the internet.</string>
-    <string name="permission_accessibility_why">It lets your gestures open recent apps, lock the screen and open the notifications panel.</string>
-    <string name="permission_accessibility_reads">Nothing. It only performs those three system actions when you ask for them.</string>
-    <string name="permission_accessibility_never">What is on screen, what you type, or any app events. The app never connects to the internet.</string>
     <string name="permission_section_service_on">Allow it and turn it on</string>
     <string name="permission_restricted_steps">Android blocks this setting for apps installed outside the Play Store. 1. Open Settings &gt; Apps &gt; E-Ink Launcher.</string>
     <string name="permission_service_on_steps">2. Tap the menu (three dots), then \"Allow restricted settings\", and confirm. 3. Come back and turn the service on.</string>

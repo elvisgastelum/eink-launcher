@@ -7,10 +7,6 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserManager
-import android.accessibilityservice.AccessibilityService
-import com.elvisgastelum.einklauncher.accessibility.AccessibilityConnection
-import com.elvisgastelum.einklauncher.accessibility.GlobalAction
-import com.elvisgastelum.einklauncher.accessibility.GlobalActionPerformer
 import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import androidx.test.core.app.ApplicationProvider
@@ -67,32 +63,9 @@ class AppContainerTest {
     }
 
     @Test
-    fun systemActionsIsASingleInstance() {
-        val container = AppContainer(context)
-        assertSame(container.systemActions, container.systemActions)
-    }
-
-    @Test
     fun optInServiceStubsReportUnavailable() {
         val container = AppContainer(context)
         assertEquals(NotificationStatus.Unavailable, container.notificationStatusSource.status.value)
-        assertFalse(container.systemActions.isEnabled.value)
-        GlobalAction.entries.forEach { assertFalse(container.systemActions.perform(it)) }
-    }
-
-    @Test
-    fun systemActionsAreBackedByTheAccessibilityService() {
-        val received = mutableListOf<Int>()
-        val performer = GlobalActionPerformer { received += it; true }
-        AccessibilityConnection.process.connect(performer)
-        try {
-            val container = AppContainer(context)
-            assertTrue(container.systemActions.isEnabled.value)
-            assertTrue(container.systemActions.perform(GlobalAction.LOCK_SCREEN))
-            assertEquals(listOf(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN), received)
-        } finally {
-            AccessibilityConnection.process.disconnect(performer)
-        }
     }
 
     @Test

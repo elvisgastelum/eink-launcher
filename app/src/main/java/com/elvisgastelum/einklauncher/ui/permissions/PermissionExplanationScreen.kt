@@ -68,13 +68,6 @@ private fun sections(service: OptInService): List<Section> = when (service) {
         Section(R.string.permission_section_restricted, R.string.permission_restricted_steps),
         Section(R.string.permission_section_service_on, R.string.permission_service_on_steps),
     )
-    OptInService.ACCESSIBILITY -> listOf(
-        Section(R.string.permission_section_why, R.string.permission_accessibility_why),
-        Section(R.string.permission_section_reads, R.string.permission_accessibility_reads),
-        Section(R.string.permission_section_never, R.string.permission_accessibility_never),
-        Section(R.string.permission_section_restricted, R.string.permission_restricted_steps),
-        Section(R.string.permission_section_service_on, R.string.permission_service_on_steps),
-    )
 }
 
 /**
@@ -107,7 +100,6 @@ fun PermissionExplanationScreen(
     val title = stringResource(
         when (service) {
             OptInService.NOTIFICATION_LISTENER -> R.string.permission_title_notification
-            OptInService.ACCESSIBILITY -> R.string.permission_title_accessibility
         },
     )
     val spacing = EInkTheme.spacing

@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.data.settings.TextSize
@@ -103,7 +102,7 @@ class HomeStatusLineTest {
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, textSize = settings.textSize) {
                 CompositionLocalProvider(
-                    LocalOptInServices provides OptInServices(source, AccessibilitySystemActions()),
+                    LocalOptInServices provides OptInServices(source),
                 ) {
                     // Home pads its content by the screen margin on both sides; [margin] stands for that padding.
                     Box(Modifier.fillMaxWidth().padding(horizontal = margin).testTag(AREA_TAG)) {
@@ -279,7 +278,7 @@ class HomeStatusLineTest {
         var seen = -1
         compose.setContent {
             CompositionLocalProvider(
-                LocalOptInServices provides OptInServices(source, AccessibilitySystemActions()),
+                LocalOptInServices provides OptInServices(source),
             ) {
                 val total = rememberNotificationTotal().value
                 SideEffect {
@@ -329,7 +328,7 @@ class HomeStatusLineTest {
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT) {
                 CompositionLocalProvider(
-                    LocalOptInServices provides OptInServices(source, AccessibilitySystemActions()),
+                    LocalOptInServices provides OptInServices(source),
                 ) {
                     ProvideLauncherGestures(LauncherGestureActions()) {
                         HomeScreen(

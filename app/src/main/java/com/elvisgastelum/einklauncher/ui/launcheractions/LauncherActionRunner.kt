@@ -1,11 +1,8 @@
 package com.elvisgastelum.einklauncher.ui.launcheractions
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.elvisgastelum.einklauncher.accessibility.GlobalAction
-import com.elvisgastelum.einklauncher.accessibility.SystemActions
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
-import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 
 /** Runs one [LauncherAction]. */
 fun interface LauncherActionRunner {
@@ -15,15 +12,10 @@ fun interface LauncherActionRunner {
 /** The one shared runner screens use to run an action (provided by LauncherNavHost). */
 val LocalLauncherActionRunner = staticCompositionLocalOf { LauncherActionRunner { } }
 
-/**
- * Runs actions against the launcher: navigation through [navigator], the screen refresh through [flash],
- * and system actions through [systemActions]. A system action that cannot run (service off or
- * the action failed) opens the accessibility permission page instead.
- */
+/** Runs actions against the launcher: navigation through [navigator] and the screen refresh through [flash]. */
 class NavigatingActionRunner(
     private val navigator: LauncherNavigator,
     private val flash: () -> Unit,
-    private val systemActions: SystemActions,
 ) : LauncherActionRunner {
     override fun run(action: LauncherAction) {
         when (action) {
@@ -31,14 +23,6 @@ class NavigatingActionRunner(
             LauncherAction.AppList -> navigator.openList()
             LauncherAction.Settings -> navigator.openSettings()
             LauncherAction.Tasks -> navigator.openTasks()
-            LauncherAction.RecentApps -> perform(GlobalAction.RECENT_APPS)
-            LauncherAction.LockScreen -> perform(GlobalAction.LOCK_SCREEN)
-            LauncherAction.NotificationsPanel -> perform(GlobalAction.NOTIFICATIONS_PANEL)
         }
-    }
-
-    private fun perform(action: GlobalAction) {
-        if (systemActions.isEnabled.value && systemActions.perform(action)) return
-        navigator.openPermission(OptInService.ACCESSIBILITY)
     }
 }

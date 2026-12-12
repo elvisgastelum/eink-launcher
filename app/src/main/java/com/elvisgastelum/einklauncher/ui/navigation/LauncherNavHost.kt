@@ -50,9 +50,6 @@ import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
 import com.elvisgastelum.einklauncher.ui.launcheractions.launcherGestureActions
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
 import com.elvisgastelum.einklauncher.ui.nomotion.safeAreaAndImeFinalPadding
-import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
-import com.elvisgastelum.einklauncher.ui.permissions.OptInService
-import com.elvisgastelum.einklauncher.ui.permissions.PermissionExplanationScreen
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.tasks.TasksRoute
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -107,18 +104,15 @@ fun LauncherNavHost(
     val scope = rememberCoroutineScope()
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
     val focusSearch by navigator.focusSearch.collectAsState()
-    val permissionService by navigator.permissionService.collectAsState()
     // The last open task counts outlive Home, so Home has them on its first frame each time it shows.
     val homeTaskCounts = remember { mutableStateOf<TaskCounts?>(null) }
 
     val latestApps by rememberUpdatedState(apps.orEmpty())
     val latestOnFlash by rememberUpdatedState(onFlash)
-    val systemActions = LocalOptInServices.current.systemActions
-    val runner = remember(navigator, systemActions) {
+    val runner = remember(navigator) {
         NavigatingActionRunner(
             navigator = navigator,
             flash = { latestOnFlash() },
-            systemActions = systemActions,
         )
     }
     val firstRunDone = settings?.firstRunDone == true
@@ -215,10 +209,6 @@ fun LauncherNavHost(
                                         settings = settings,
                                         apps = apps.orEmpty(),
                                         onClose = { navigator.back() },
-                                    )
-                                    Destination.PERMISSION -> PermissionExplanationScreen(
-                                        service = permissionService ?: OptInService.ACCESSIBILITY,
-                                        onBack = { navigator.back() },
                                     )
                                     Destination.TASKS -> {
                                         // Tasks is where the counts change: keep them current for Home's first frame back.

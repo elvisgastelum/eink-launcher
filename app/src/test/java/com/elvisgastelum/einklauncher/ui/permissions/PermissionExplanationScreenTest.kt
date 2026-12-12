@@ -148,28 +148,12 @@ class PermissionExplanationScreenTest {
         )
     }
 
-    @Test
-    fun accessibilityVariantShowsEverySection() {
-        show(OptInService.ACCESSIBILITY)
-        assertAllSections(
-            "Accessibility service",
-            listOf(
-                "open recent apps, lock the screen",
-                "Nothing. It only performs",
-                "What is on screen, what you type, or any app events. The app never connects to the internet.",
-                "Open Settings > Apps > E-Ink Launcher.",
-                "Come back and turn the service on.",
-            ),
-            OPEN,
-        )
-    }
-
     private fun fixed(text: String) = text.trim().split(Regex("\\s+")).joinToString(" ")
 
     private fun bodyIds(service: OptInService): List<Int> = listOf(
-        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_why else R.string.permission_accessibility_why,
-        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_reads else R.string.permission_accessibility_reads,
-        if (service == OptInService.NOTIFICATION_LISTENER) R.string.permission_notification_never else R.string.permission_accessibility_never,
+        R.string.permission_notification_why,
+        R.string.permission_notification_reads,
+        R.string.permission_notification_never,
         R.string.permission_restricted_steps,
         R.string.permission_service_on_steps,
     )
@@ -278,14 +262,6 @@ class PermissionExplanationScreenTest {
     )
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp")
-    fun accessibilitySectionsFitAtLargestTextSize() = assertEverySectionFits(
-        OptInService.ACCESSIBILITY,
-        "Accessibility service",
-        OPEN,
-    )
-
-    @Test
     // 312 dp keeps the text area at 280 dp (the 360 dp screen used to lose 48 dp to the page dots),
     // so "WHAT IT READS" still spills onto a second page now that the dots sit inside the margin.
     @Config(qualifiers = "w312dp-h640dp")
@@ -362,13 +338,6 @@ class PermissionExplanationScreenTest {
     }
 
     @Test
-    fun openRowPassesTheAccessibilityService() {
-        show(OptInService.ACCESSIBILITY)
-        click(OPEN)
-        assertEquals(listOf(OptInService.ACCESSIBILITY), opened)
-    }
-
-    @Test
     fun openActionIsMainAndBackIsPlain() {
         show(OptInService.NOTIFICATION_LISTENER)
         compose.onNode(clickable(OPEN))
@@ -420,7 +389,7 @@ class PermissionExplanationScreenTest {
 
     @Test
     fun backCallsOnBack() {
-        show(OptInService.ACCESSIBILITY)
+        show(OptInService.NOTIFICATION_LISTENER)
         click("Back")
         assertEquals(1, backCalls)
     }
@@ -441,11 +410,8 @@ class PermissionExplanationScreenTest {
     @Test
     fun settingsIntentActionsPerVariant() {
         val notification = settingsIntent(OptInService.NOTIFICATION_LISTENER)
-        val accessibility = settingsIntent(OptInService.ACCESSIBILITY)
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, notification.action)
-        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, accessibility.action)
         assertTrue(notification.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-        assertTrue(accessibility.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 
     @Test

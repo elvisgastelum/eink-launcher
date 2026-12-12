@@ -35,7 +35,6 @@ import com.elvisgastelum.einklauncher.ui.permissions.OptInServices
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
-import com.elvisgastelum.einklauncher.ui.settings.actions.FakeSystemActions
 import com.elvisgastelum.einklauncher.ui.settings.pagePosition
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
 import com.elvisgastelum.einklauncher.ui.tasks.TASKS_SCREEN_TAG
@@ -101,7 +100,7 @@ class NavigationStateTest {
         favorites: List<AppKey>,
         registry: SaveableStateRegistry?,
     ) = @Composable {
-        val services = OptInServices(NotificationListenerSource(flowOf(emptySet())), FakeSystemActions(enabled = false))
+        val services = OptInServices(NotificationListenerSource(flowOf(emptySet())))
         EInkTheme {
             CompositionLocalProvider(
                 LocalOptInServices provides services,

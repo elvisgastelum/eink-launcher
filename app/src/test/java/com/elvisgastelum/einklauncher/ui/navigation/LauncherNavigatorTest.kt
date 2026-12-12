@@ -1,7 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.navigation
 
 import androidx.lifecycle.SavedStateHandle
-import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -111,16 +110,6 @@ class LauncherNavigatorTest {
     }
 
     @Test
-    fun permissionOpensWithServiceAndBackReturnsToOpener() {
-        navigator.openList()
-        navigator.openPermission(OptInService.ACCESSIBILITY)
-        assertEquals(Destination.PERMISSION, navigator.destination.value)
-        assertEquals(OptInService.ACCESSIBILITY, navigator.permissionService.value)
-        assertTrue(navigator.back())
-        assertEquals(Destination.LIST, navigator.destination.value)
-    }
-
-    @Test
     fun openSearchFocusesAndLeavingListClearsIt() {
         navigator.openSearch()
         assertEquals(Destination.LIST, navigator.destination.value)
@@ -150,16 +139,28 @@ class LauncherNavigatorTest {
     }
 
     @Test
-    fun stackAndPermissionServiceRestore() {
+    fun stackRestores() {
         navigator.openList()
-        navigator.openPermission(OptInService.NOTIFICATION_LISTENER)
+        navigator.openSettings()
         val restored = LauncherNavigator(handle)
-        assertEquals(Destination.PERMISSION, restored.destination.value)
-        assertEquals(OptInService.NOTIFICATION_LISTENER, restored.permissionService.value)
+        assertEquals(Destination.SETTINGS, restored.destination.value)
         assertTrue(restored.back())
         assertEquals(Destination.LIST, restored.destination.value)
         assertTrue(restored.back())
         assertEquals(Destination.HOME, restored.destination.value)
+    }
+
+    @Test
+    fun aSavedPermissionPageOfAnEarlierVersionIsDroppedOnRestore() {
+        val restored = LauncherNavigator(
+            SavedStateHandle(
+                mapOf("back_stack" to "HOME:0,SETTINGS:1,PERMISSION:2", "permission_service" to "ACCESSIBILITY"),
+            ),
+        )
+        assertEquals(Destination.SETTINGS, restored.destination.value)
+        assertTrue(restored.back())
+        assertEquals(Destination.HOME, restored.destination.value)
+        assertFalse(restored.back())
     }
 
     @Test

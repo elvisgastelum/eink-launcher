@@ -1,8 +1,6 @@
 package com.elvisgastelum.einklauncher
 
 import android.content.Context
-import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
-import com.elvisgastelum.einklauncher.accessibility.SystemActions
 import com.elvisgastelum.einklauncher.data.DataModule
 import com.elvisgastelum.einklauncher.data.apps.AppCatalog
 import com.elvisgastelum.einklauncher.data.apps.AppLauncher
@@ -55,9 +53,6 @@ class AppContainer(val context: Context) {
     val notificationStatusSource: NotificationStatusSource by lazy {
         NotificationListenerSource(settingsRepository.hiddenApps)
     }
-
-    /** Global actions through the accessibility service; connected while the user keeps the service on. */
-    val systemActions: SystemActions by lazy { AccessibilitySystemActions() }
 
     /**
      * The LAN file server for all of shared storage. It listens only while [lanSharing] has started it, announced as
