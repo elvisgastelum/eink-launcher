@@ -156,6 +156,21 @@ class LanNameUpgradeTest {
         snapshot.forEach { (key, value) -> assertEquals(key.name, value, after[key]) }
     }
 
+    @Test
+    fun aStoredHibreakStaysOnAPhoneNamedHibreakS() = test {
+        val file = storeFile()
+        val writer = Job()
+        jobs += writer
+        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + writer), file)
+            .edit { it[stringPreferencesKey("lan_name")] = "hibreak" }
+        writer.cancelAndJoin()
+
+        val handle = open(file)
+        assertEquals("hibreak", handle.repo.settings.first().lanName)
+        handle.job.cancelAndJoin()
+        assertEquals("hibreak", readRaw(file)[stringPreferencesKey("lan_name")])
+    }
+
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(30_000) { block() } }
 
     private companion object {
