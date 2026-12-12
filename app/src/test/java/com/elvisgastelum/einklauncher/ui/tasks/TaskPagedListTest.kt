@@ -7,19 +7,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDot
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
@@ -33,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w600dp-h1400dp")
@@ -198,6 +206,157 @@ class TaskPagedListTest {
         assertEquals(0, page)
         assertTrue(shows("Task 02"))
         assertTrue(!shows("Task 01"))
+    }
+
+    /** Shows [list] on one tall page, each task under the header [header] gives it, rows tagged by their task's text. */
+    private fun showStacked(list: () -> List<Task>, header: (Task) -> String?) {
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.width(WIDE_DP.dp).height(AREA_HEIGHT_DP.dp)) {
+                    TaskPagedList(
+                        tasks = list(),
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = 0,
+                        onPageChange = {},
+                        modifier = Modifier.fillMaxSize(),
+                        header = header,
+                    ) { task ->
+                        TaskRow(taskTitle(task), null, checked = false, onToggle = {}, modifier = Modifier.testTag(task.text))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+    @Test
+    fun `a header that appears over a shown row pushes that row and the rows under it down`() {
+        val list = listOf(Task(id = 1, text = "Passport", order = 1), Task(id = 2, text = "Charger", order = 2))
+        var grouped by mutableStateOf(false)
+        showStacked({ list }, { task -> if (grouped && task.id == 1L) "Pack" else null })
+        assertEquals(bounds("Passport").bottom, bounds("Charger").top)
+
+        compose.runOnIdle { grouped = true }
+        compose.waitForIdle()
+        val header = compose.onNodeWithText("PACK").getUnclippedBoundsInRoot()
+        assertTrue("the header ($header) should stand above Passport (${bounds("Passport")})", header.bottom <= bounds("Passport").top)
+        assertEquals(bounds("Passport").bottom, bounds("Charger").top)
+    }
+
+    @Test
+    fun `a row that grows in place pushes the rows under it down`() {
+        var list by mutableStateOf(listOf(Task(id = 1, text = "Passport", order = 1), Task(id = 2, text = "Charger", order = 2)))
+        showStacked({ list }, { null })
+        val before = bounds("Passport")
+
+        val long = "Passport, and the copy of it, the visa letter and the two photos the embassy asked for last week"
+        compose.runOnIdle { list = listOf(list[0].copy(text = long), list[1]) }
+        compose.waitForIdle()
+        val grown = bounds(long)
+        assertTrue("the row should wrap onto more lines ($before, then $grown)", grown.bottom - grown.top > before.bottom - before.top)
+        assertEquals(grown.bottom, bounds("Charger").top)
+    }
+
+    /**
+     * Shows [list] on a short screen, its rows tagged "row:<id>", and returns every page as shown: each row's task id
+     * with its bounds, top to bottom. The last page stays shown.
+     */
+    private fun walkPages(
+        list: () -> List<Task>,
+        subtitle: (Task) -> String?,
+        row: @Composable (Task, Modifier) -> Unit,
+    ): List<List<Pair<Long, DpRect>>> {
+        var page by mutableStateOf(0)
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.width(WIDE_DP.dp).height(SHORT_DP.dp)) {
+                    TaskPagedList(
+                        tasks = list(),
+                        title = ::taskTitle,
+                        subtitle = subtitle,
+                        page = page,
+                        onPageChange = { page = it },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { task -> row(task, Modifier.testTag("row:${task.id}")) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val (_, count) = compose.pageDotsPosition()
+        return (0 until count).map { shown ->
+            compose.runOnIdle { page = shown }
+            compose.waitForIdle()
+            shownRows()
+        }
+    }
+
+    private val isRow = SemanticsMatcher("a task row") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("row:") == true }
+
+    private fun shownRows(): List<Pair<Long, DpRect>> {
+        val rows = compose.onAllNodes(isRow)
+        return rows.fetchSemanticsNodes().indices
+            .map { rows[it].fetchSemanticsNode().config[SemanticsProperties.TestTag].removePrefix("row:").toLong() to rows[it].getUnclippedBoundsInRoot() }
+            .sortedBy { it.second.top }
+    }
+
+    /** Every task shows once, in order; each page's rows stack from the top with no gap or overlap; each page is full. */
+    private fun assertPagedAsBefore(list: List<Task>, pages: List<List<Pair<Long, DpRect>>>) {
+        assertTrue("the list should take several pages, not ${pages.size}", pages.size > 2)
+        assertEquals(list.map { it.id }, pages.flatten().map { it.first })
+        pages.forEachIndexed { index, rows ->
+            assertEquals("page ${index + 1} should start at the top", 0.dp, rows.first().second.top)
+            rows.zipWithNext().forEach { (above, below) ->
+                assertEquals("page ${index + 1}: ${below.first} should stand under ${above.first}", above.second.bottom, below.second.top)
+            }
+            pages.getOrNull(index + 1)?.first()?.second?.let { next ->
+                assertTrue("page ${index + 1} should hold every row that fits", rows.last().second.bottom + (next.bottom - next.top) > SHORT_DP.dp)
+            }
+        }
+    }
+
+    @Test
+    fun `a To-do list pages and stacks its rows as before`() {
+        val list = (1..30).map { i ->
+            Task(
+                id = i.toLong(),
+                text = if (i % 4 == 0) "Call the bank about the card that never came in the post last month $i" else "Task $i",
+                priority = when (i % 5) { 0 -> TaskPriority.LOW; 1 -> TaskPriority.HIGH; else -> TaskPriority.DEFAULT },
+                order = i.toLong(),
+            )
+        }
+        val due: (Task) -> String? = { if (it.id % 3 == 0L) "Today" else null }
+        val pages = walkPages({ list }, due) { task, modifier ->
+            TaskRow(taskTitle(task), due(task), checked = false, onToggle = {}, modifier = modifier, grey = task.priority == TaskPriority.LOW)
+        }
+        assertPagedAsBefore(list, pages)
+    }
+
+    @Test
+    fun `a Simple list pages and stacks its items as before, and ticking one moves nothing`() {
+        var list by mutableStateOf(
+            (1..30).map { i ->
+                Task(
+                    id = i.toLong(),
+                    text = if (i % 4 == 0) "Oat milk, the one in the blue carton from the shop on the corner $i" else "Item $i",
+                    order = i.toLong(),
+                    doneAt = if (i % 3 == 0) Instant.EPOCH else null,
+                )
+            },
+        )
+        val pages = walkPages({ list }, { null }) { task, modifier ->
+            TaskRow(taskTitle(task), null, checked = task.isDone, onToggle = {}, modifier = modifier, grey = task.isDone, struck = task.isDone)
+        }
+        assertPagedAsBefore(list, pages)
+
+        // On the last page shown, ticking an open item strikes it through in place.
+        val before = shownRows()
+        val ticked = before.map { it.first }.first { id -> list.first { it.id == id }.doneAt == null }
+        compose.runOnIdle { list = list.map { if (it.id == ticked) it.copy(doneAt = Instant.EPOCH.plusSeconds(1)) else it } }
+        compose.waitForIdle()
+        assertEquals(before, shownRows())
     }
 
     private companion object {
