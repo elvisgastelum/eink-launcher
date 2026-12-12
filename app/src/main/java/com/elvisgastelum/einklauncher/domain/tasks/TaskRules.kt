@@ -19,8 +19,14 @@ object TaskRules {
     /** One past the highest order over all tasks, open and done; 1 for an empty list. */
     fun nextOrder(tasks: List<Task>): Long = (tasks.maxOfOrNull { it.order } ?: 0L) + 1
 
-    /** Appends a Medium task at the end; blank text leaves the list unchanged. */
-    fun add(tasks: List<Task>, id: Long, text: String, dueDate: LocalDate? = null): List<Task> {
+    /** Appends a Medium task to [projectId] at the end; blank text leaves the list unchanged. */
+    fun add(
+        tasks: List<Task>,
+        id: Long,
+        text: String,
+        dueDate: LocalDate? = null,
+        projectId: Long = Project.INBOX_ID,
+    ): List<Task> {
         val normalized = normalizeText(text) ?: return tasks
         return tasks + Task(
             id = id,
@@ -28,8 +34,44 @@ object TaskRules {
             priority = TaskPriority.DEFAULT,
             dueDate = dueDate,
             order = nextOrder(tasks),
+            projectId = projectId,
         )
     }
+
+    /**
+     * A Simple list (screen "Ideas"): open items in their manual order, then the checked ones in theirs. Priority is a
+     * To-do field, so it is kept but plays no part here.
+     */
+    fun simpleList(tasks: List<Task>): List<Task> {
+        val byOrder = tasks.sortedWith(compareBy<Task>({ it.order }, { it.id }))
+        return byOrder.filter { !it.isDone } + byOrder.filter { it.isDone }
+    }
+
+    /**
+     * Every open task for All projects: project by project in [ProjectRules.sorted] order, each in its own list order
+     * (a To-do project's [sortedOpen], a Simple list's [simpleList]), then the open tasks whose project is missing.
+     */
+    fun allProjectsOpen(tasks: List<Task>, projects: List<Project>): List<Task> {
+        val open = tasks.filter { !it.isDone }
+        val known = projects.map { it.id }.toSet()
+        return ProjectRules.sorted(projects).flatMap { project ->
+            val own = open.filter { it.projectId == project.id }
+            if (project.type == ProjectType.TO_DO) sortedOpen(own) else simpleList(own)
+        } + sortedOpen(open.filter { it.projectId !in known })
+    }
+
+    /**
+     * The tasks home and the LAN hub count and auto clear clears: those of To-do projects, and those whose project is
+     * missing from [projects] (a damaged list), which count as every task did before projects. Tasks of every other
+     * type stay out until their own rules come (MVP-136).
+     */
+    fun toDoTasks(tasks: List<Task>, projects: List<Project>): List<Task> {
+        val types = projects.associate { it.id to it.type }
+        return tasks.filter { (types[it.projectId] ?: ProjectType.TO_DO) == ProjectType.TO_DO }
+    }
+
+    /** Removes every task of [projectId], open and done. */
+    fun deleteProject(tasks: List<Task>, projectId: Long): List<Task> = tasks.filter { it.projectId != projectId }
 
     fun setText(tasks: List<Task>, id: Long, text: String): List<Task> {
         val normalized = normalizeText(text) ?: return tasks
@@ -54,7 +96,7 @@ object TaskRules {
         update(tasks, id) { it.copy(dueDate = dueDate) }
 
     /**
-     * Swaps an open task with its neighbour in the same priority group; [offset] is -1 or +1.
+     * Swaps an open task with its neighbour in the same priority group of the same project; [offset] is -1 or +1.
      * [visible] limits neighbours to the tasks the current tab shows.
      */
     fun move(
@@ -64,7 +106,9 @@ object TaskRules {
         visible: (Task) -> Boolean = { true },
     ): List<Task> {
         val task = tasks.firstOrNull { it.id == id && !it.isDone } ?: return tasks
-        val group = sortedOpen(tasks).filter { it.priority == task.priority && (it.id == id || visible(it)) }
+        val group = sortedOpen(tasks).filter {
+            it.priority == task.priority && it.projectId == task.projectId && (it.id == id || visible(it))
+        }
         val neighbour = group.getOrNull(group.indexOfFirst { it.id == id } + offset) ?: return tasks
         if (neighbour.id == id) return tasks
         return tasks.map {
@@ -81,9 +125,19 @@ object TaskRules {
     /** Removes every done task. */
     fun clearDone(tasks: List<Task>): List<Task> = tasks.filter { !it.isDone }
 
+    /** Removes the done tasks of [projectId] only. */
+    fun clearDone(tasks: List<Task>, projectId: Long): List<Task> =
+        tasks.filter { !it.isDone || it.projectId != projectId }
+
     /** Removes done tasks that [autoClear] says have expired at [now]. */
     fun autoClear(tasks: List<Task>, autoClear: AutoClear, now: Instant): List<Task> =
         tasks.filter { !autoClear.shouldDelete(it, now) }
+
+    /** As the other [autoClear], but only among [toDoTasks]: the done items of every other type stay. */
+    fun autoClear(tasks: List<Task>, autoClear: AutoClear, now: Instant, projects: List<Project>): List<Task> {
+        val toDo = toDoTasks(tasks, projects).map { it.id }.toSet()
+        return tasks.filter { it.id !in toDo || !autoClear.shouldDelete(it, now) }
+    }
 
     private fun update(tasks: List<Task>, id: Long, change: (Task) -> Task): List<Task> =
         tasks.map { if (it.id == id) change(it) else it }

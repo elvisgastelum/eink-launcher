@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Project
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
@@ -32,10 +34,11 @@ import java.util.Locale
 /**
  * Every project, every task and the auto clear setting, in their own DataStore file ([TasksDataStore]).
  * Stored keys are stable ([TasksKeys]): `store_version` (int), `projects` (JSON, see ProjectCodec), `project_tasks`
- * (JSON, see TaskCodec), `next_id` (long), `auto_clear` (boolean), `auto_clear_days` (int), `last_tab` (string, a
- * TaskFilter storage id). The task list from before projects (`format_version`, `tasks`) is read only by the
- * [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
- * The task flows below show every task; all of them are in Inbox until projects can be chosen.
+ * (JSON, see TaskCodec), `next_id` (long), `next_project_id` (long), `auto_clear` (boolean), `auto_clear_days` (int),
+ * `last_tab` (string, a TaskFilter storage id). The task list from before projects (`format_version`, `tasks`) is read
+ * only by the [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
+ * The task flows below show every task of every project. Home and the LAN hub read only [counts], which counts the
+ * tasks of To-do projects ([TaskRules.toDoTasks]); auto clear clears only those too.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
  * they are read on every use, and the date-based flows re-check them at least once a minute.
  */
@@ -55,8 +58,7 @@ class TasksRepository(
     }
 
     /** Every project, in stored order. */
-    val projects: Flow<List<Project>> =
-        preferences.map { ProjectCodec.decode(it[TasksKeys.PROJECTS]) }.distinctUntilChanged()
+    val projects: Flow<List<Project>> = preferences.map(::readProjects).distinctUntilChanged()
 
     /** Every task, open and done, in stored order. */
     val tasks: Flow<List<Task>> = preferences.map(::readTasks).distinctUntilChanged()
@@ -88,26 +90,73 @@ class TasksRepository(
     fun openTasks(filter: TaskFilter): Flow<List<Task>> =
         combine(tasks, calendars) { list, _ -> calendar().openTasks(list, filter) }.distinctUntilChanged()
 
-    /** Open task count per filter for the home indicator. Re-evaluated when the tasks change and at each local midnight. */
+    /**
+     * Open task count per filter for the home indicator and the LAN hub: the tasks of To-do projects only
+     * ([TaskRules.toDoTasks]). Re-evaluated when the tasks or the projects change and at each local midnight.
+     */
     val counts: Flow<TaskCounts> =
-        combine(tasks, calendars) { list, _ -> calendar().counts(list) }.distinctUntilChanged()
+        combine(tasks, projects, calendars) { list, projects, _ -> calendar().counts(TaskRules.toDoTasks(list, projects)) }
+            .distinctUntilChanged()
 
     /** Today and the week rule from the injected clock, zone and locale. */
     fun calendar(): TaskCalendar = TaskCalendar.of(clock, zone(), locale())
 
-    /** Adds a Medium task at the end of the list; returns its id, or null for blank text (nothing stored). The Today tab passes today's date. */
-    suspend fun add(text: String, dueDate: LocalDate? = null): Long? {
+    /**
+     * Adds a Medium task to [projectId] at the end of the list; returns its id, or null for blank text (nothing stored).
+     * The Today tab passes today's date.
+     */
+    suspend fun add(text: String, dueDate: LocalDate? = null, projectId: Long = Project.INBOX_ID): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
         dataStore.edit { prefs ->
             val current = readTasks(prefs)
             // Ids are never reused, even after deleting the newest task.
             val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
-            writeTasks(prefs, TaskRules.add(current, id, text, dueDate))
+            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId))
             prefs[TasksKeys.NEXT_ID] = id + 1
             added = id
         }
         return added
+    }
+
+    /**
+     * Makes a project named [name] (trimmed) of [type] after the last one, stamped with the clock's time; returns its id,
+     * or null for a blank name (nothing stored). Ids are never given twice ([ProjectRules.nextId]).
+     */
+    suspend fun createProject(name: String, type: ProjectType): Long? {
+        if (ProjectRules.normalizeName(name) == null) return null
+        val now = clock.instant()
+        var created = 0L
+        dataStore.edit { prefs ->
+            val projects = readProjects(prefs)
+            val id = ProjectRules.nextId(projects, readTasks(prefs), prefs[TasksKeys.NEXT_PROJECT_ID])
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(ProjectRules.create(projects, id, name, type, now))
+            prefs[TasksKeys.NEXT_PROJECT_ID] = id + 1
+            created = id
+        }
+        return created
+    }
+
+    /** A blank name changes nothing. */
+    suspend fun renameProject(id: Long, name: String) = updateProjects { ProjectRules.rename(it, id, name) }
+
+    /** Changes only the type: every task of the project keeps every stored field, so changing back shows them again. */
+    suspend fun setProjectType(id: Long, type: ProjectType) = updateProjects { ProjectRules.setType(it, id, type) }
+
+    /**
+     * Deletes the project [id] and every task in it, open and done, in one edit; an unknown id changes nothing. The
+     * other keys stay as they are: `store_version` and the old keys from before projects included, so deleting the
+     * last project leaves an empty list (`[]`) and the Inbox move never runs again.
+     */
+    suspend fun deleteProject(id: Long) {
+        dataStore.edit { prefs ->
+            val projects = readProjects(prefs)
+            if (projects.none { it.id == id }) return@edit
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(ProjectRules.delete(projects, id))
+            val tasks = readTasks(prefs)
+            val next = TaskRules.deleteProject(tasks, id)
+            if (next != tasks) writeTasks(prefs, next)
+        }
     }
 
     suspend fun setText(id: Long, text: String) = update { TaskRules.setText(it, id, text) }
@@ -140,6 +189,9 @@ class TasksRepository(
 
     /** Clear list: deletes every done task. */
     suspend fun clearDone() = update(TaskRules::clearDone)
+
+    /** A project's Clear list: deletes the done tasks of [projectId] only. */
+    suspend fun clearDone(projectId: Long) = update { TaskRules.clearDone(it, projectId) }
 
     /**
      * Turning it on the first time uses the 7-day preset, and deletes at once, in the same write, the done tasks
@@ -184,14 +236,15 @@ class TasksRepository(
     }
 
     /**
-     * The auto clear rule for one edit: when the stored setting is on, removes the done tasks it says have expired
-     * at [now] ([TaskRules.autoClear]; open tasks never match). Returns how many were removed; 0 when it is off.
+     * The auto clear rule for one edit: when the stored setting is on, removes the done tasks of To-do projects it says
+     * have expired at [now] ([TaskRules.autoClear]; open tasks never match, nor do other types' items). Returns how
+     * many were removed; 0 when it is off.
      */
     private fun clearExpired(prefs: MutablePreferences, now: Instant): Int {
         val setting = readAutoClear(prefs)
         if (!setting.enabled) return 0
         val current = readTasks(prefs)
-        val next = TaskRules.autoClear(current, setting, now)
+        val next = TaskRules.autoClear(current, setting, now, readProjects(prefs))
         if (next == current) return 0
         writeTasks(prefs, next)
         return current.size - next.size
@@ -205,6 +258,16 @@ class TasksRepository(
             if (next != current) writeTasks(prefs, next)
         }
     }
+
+    private suspend fun updateProjects(transform: (List<Project>) -> List<Project>) {
+        dataStore.edit { prefs ->
+            val current = readProjects(prefs)
+            val next = transform(current)
+            if (next != current) prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(next)
+        }
+    }
+
+    private fun readProjects(prefs: Preferences): List<Project> = ProjectCodec.decode(prefs[TasksKeys.PROJECTS])
 
     // Only the format the Inbox move wrote; the old `tasks` key is never read or written here.
     private fun readTasks(prefs: Preferences): List<Task> =
