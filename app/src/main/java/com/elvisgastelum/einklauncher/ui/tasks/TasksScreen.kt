@@ -81,6 +81,9 @@ internal const val TASK_FIELD_TAG = "taskField"
 /** Test tag of the "▾" after the project's name in a switchable title, drawn apart so a long name never cuts it off. */
 internal const val PROJECT_TITLE_MARKER_TAG = "projectTitleMarker"
 
+/** Test tag of the line under the title of [TasksScreen] (a Checklist's date and done steps). */
+internal const val TASKS_STATUS_LINE_TAG = "tasksStatusLine"
+
 /** Test tag of the Completed bar at the bottom of [TasksScreen]. */
 internal const val COMPLETED_BAR_TAG = "completedBar"
 
@@ -158,7 +161,8 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * caller (so it can outlive this screen): Add and the keyboard's Done pass it to [onSubmit], which updates it. While
  * [editingId] is set the action reads Save, and the field takes the focus when the edit starts. The page returns to
  * the first one when [tab] changes (the caller keys the screen on its project for the same). A task whose page is shown whenever it lands on another page is named by
- * [followId] (for example the task just added).
+ * [followId] (for example the task just added). A Checklist passes its [statusLine], shown under the title (not
+ * while adding), and the group [header] over the first step of each group.
  *
  * The list's gestures are the Tasks ones (`resolveSwipe`): swipe down on its first page puts the cursor in the field
  * and opens the keyboard, ready for a new task (not during a move, when the field is hidden); right to left goes home
@@ -211,6 +215,8 @@ internal fun TasksScreen(
     list: (@Composable (followId: Long?, modifier: Modifier) -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     closeLabel: String = "Close",
+    statusLine: String? = null,
+    header: (Task) -> String? = { null },
 ) {
     val space = EInkTheme.sizes.Margin
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
@@ -277,6 +283,16 @@ internal fun TasksScreen(
                 onTitleClick = onTitleClick,
                 onMenu = if (adding) null else onMenu,
             )
+            if (!adding && statusLine != null) {
+                Text(
+                    text = statusLine,
+                    style = EInkTheme.typography.value,
+                    color = EInkTheme.colors.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = space).testTag(TASKS_STATUS_LINE_TAG),
+                )
+            }
             AddTaskRow(
                 text = text,
                 onTextChange = onTextChange,
@@ -336,6 +352,7 @@ internal fun TasksScreen(
                     Text(note, style = EInkTheme.typography.body, color = EInkTheme.colors.content)
                     Text(prompt, style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
                 },
+                header = header,
             ) { task ->
                 TaskRow(
                     title = rowTitle(task),

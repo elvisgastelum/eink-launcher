@@ -23,10 +23,16 @@ import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.ChecklistPage
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.ChecklistPageScreen
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistAddHint
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistMenuItems
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistStatusLine
 import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentScreen
 import com.elvisgastelum.einklauncher.ui.tasks.habits.HabitsRoute
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +68,12 @@ import java.util.Locale
  * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
  * deletes only its done tasks). A Development project shows its own list and Backlog page ([DevelopmentScreen]); its task
  * menu adds Set date and Priority to Edit and Delete, and its Backlog page closes with Back or the system Back. A Habit
- * tracker project shows its habits ([HabitsRoute]). Every other type shows the Simple list screen for now (Shopping and
- * Checklist get their own screens later): its items only, in their manual order, checked ones below, added with no date
- * to that project, a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * tracker project shows its habits ([HabitsRoute]). Every other type shows the Simple list screen for now (Shopping gets
+ * its own screen later): its items only, in their manual order, checked ones below, added with no date to that project,
+ * a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * A Checklist (MVP-133) is that screen with its steps under their groups (ticked ones stay in place), a line under the
+ * title with its date and done steps, Add putting a step in the group used last, and Set date, Groups and Reset in its
+ * ⋯ menu; New group and Pick a date… open full-screen pages, which Back closes without a change.
  * All projects lists every open item with its project's name, a tap marks one done, and it has no add field.
  *
  * The title opens the project pop-up (All projects, each project with its open count, + New project). New project and
@@ -130,6 +139,10 @@ fun TasksRoute(
     var editReturnsToCompleted by rememberSaveable { mutableStateOf(false) }
     // A Development project's Backlog page (MVP-127): here so it outlives the due date page opened from it.
     var backlogOpen by rememberSaveable { mutableStateOf(false) }
+    // Checklist (MVP-133): its open page (New group or its date), the checklist it is for and the group name typed.
+    var checklistPage by rememberSaveable { mutableStateOf<ChecklistPage?>(null) }
+    var checklistPageFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var groupName by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -159,6 +172,7 @@ fun TasksRoute(
         movingId = null
         addedId = null
         datePageFor = null
+        checklistPage = null
         completedPage = 0
         leaveCompleted()
         backlogOpen = false
@@ -169,6 +183,7 @@ fun TasksRoute(
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
+    BackHandler(enabled = checklistPage != null) { checklistPage = null }
     BackHandler(enabled = projectPage != PROJECT_PAGE_NONE) { projectPage = PROJECT_PAGE_NONE }
 
     val stored = storedTab
@@ -188,14 +203,19 @@ fun TasksRoute(
     }
     val isToDo = project?.type == ProjectType.TO_DO
     val isDevelopment = project?.type == ProjectType.DEVELOPMENT
+    val isChecklist = project?.type == ProjectType.CHECKLIST
     val tab = (chosenTab?.let(TaskFilter::fromStorageId) ?: stored).takeIf { it in TASK_TABS } ?: TaskFilter.ALL
     val projectTasks = remember(all, project?.id) {
         if (project == null) emptyList() else all.filter { it.projectId == project.id }
     }
     val doneTasks = remember(projectTasks) { TaskRules.sortedDone(projectTasks) }
     val doneCount = doneTasks.size
-    val openTasks = remember(projectTasks, tab, calendar, isToDo) {
-        if (isToDo) calendar.openTasks(projectTasks, tab) else TaskRules.simpleList(projectTasks)
+    val openTasks = remember(projectTasks, tab, calendar, isToDo, isChecklist, project?.groups) {
+        when {
+            isToDo -> calendar.openTasks(projectTasks, tab)
+            isChecklist -> ChecklistRules.steps(projectTasks, project?.groups.orEmpty())
+            else -> TaskRules.simpleList(projectTasks)
+        }
     }
     val everyOpenTask = remember(all, projects) { TaskRules.allProjectsOpen(all, projects) }
     val movingTask = movingId?.let { id -> openTasks.firstOrNull { it.id == id } }
@@ -210,6 +230,10 @@ fun TasksRoute(
         if (datePageGone) datePageFor = null
         if (renameGone) projectPage = PROJECT_PAGE_NONE
     }
+    // A checklist page whose checklist was deleted ends by itself.
+    val checklistPageProject = checklistPageFor?.let { id -> projects.firstOrNull { it.id == id } }
+    val checklistPageGone = checklistPage != null && checklistPageProject == null
+    LaunchedEffect(checklistPageGone) { if (checklistPageGone) checklistPage = null }
     // Looked up among every open task, not only the tab's, so the check below can see a task the tab hides.
     val addedTask = addedId?.let { id -> all.firstOrNull { it.id == id && !it.isDone } }
     // Safety net, once per new task: if the tab does not show it (the date changed since Add), show All, as a tab
@@ -258,6 +282,29 @@ fun TasksRoute(
                     resetTransient()
                     scope.launchWrite { repository.setProjectType(current.id, type) }
                 },
+                typeItems = if (current.type != ProjectType.CHECKLIST) {
+                    emptyList()
+                } else {
+                    popUps.checklistMenuItems(
+                        project = current,
+                        today = calendar.today,
+                        onDate = { date -> scope.launchWrite { repository.setProjectDate(current.id, date) } },
+                        onPickDate = {
+                            checklistPageFor = current.id
+                            checklistPage = ChecklistPage.DATE
+                        },
+                        onUseGroup = { name -> scope.launchWrite { repository.useGroup(current.id, name) } },
+                        onNewGroup = {
+                            groupName = ""
+                            checklistPageFor = current.id
+                            checklistPage = ChecklistPage.NEW_GROUP
+                        },
+                        onReset = {
+                            addedId = null
+                            scope.launchWrite { repository.resetChecklist(current.id) }
+                        },
+                    )
+                },
                 onDelete = {
                     // Straight to the project that is first once this one is gone, before the delete is stored, so the
                     // deleted project's screen and add field never show in between.
@@ -298,14 +345,15 @@ fun TasksRoute(
         addedId = null
         popUps.showTaskMenu(title = task.text, items = taskMenuItems(task))
     }
-    // Add, or Save during an edit: a new task goes to [projectId] with [dueDate] and, in a Development project, [state].
-    fun submitField(text: String, projectId: Long, dueDate: LocalDate?, state: DevelopmentState? = null) {
+    // Add, or Save during an edit: a new task goes to [projectId] with [dueDate] and, in a Development project, [state];
+    // a Checklist step goes in [group].
+    fun submitField(text: String, projectId: Long, dueDate: LocalDate?, state: DevelopmentState? = null, group: String? = null) {
         val id = editingId
         if (id != null) {
             scope.launchWrite { repository.setText(id, text) }
             endEdit()
         } else {
-            scope.launchWrite { repository.add(text, dueDate, projectId, state)?.let { addedId = it } }
+            scope.launchWrite { repository.add(text, dueDate, projectId, state = state, group = group)?.let { addedId = it } }
             fieldText = ""
         }
     }
@@ -346,6 +394,26 @@ fun TasksRoute(
                     }
                 },
                 onBack = { projectPage = PROJECT_PAGE_NONE },
+                modifier = modifier,
+            )
+        } else if (checklistPage != null && checklistPageProject != null) {
+            val page = checklistPage ?: ChecklistPage.NEW_GROUP
+            ChecklistPageScreen(
+                page = page,
+                project = checklistPageProject,
+                groupName = groupName,
+                onGroupNameChange = { groupName = it },
+                today = calendar.today,
+                locale = locale,
+                onCreateGroup = { name ->
+                    checklistPage = null
+                    scope.launchWrite { repository.addGroup(checklistPageProject.id, name) }
+                },
+                onDate = { date ->
+                    checklistPage = null
+                    scope.launchWrite { repository.setProjectDate(checklistPageProject.id, date) }
+                },
+                onBack = { checklistPage = null },
                 modifier = modifier,
             )
         } else if (showingCompleted && isToDo && project != null) {
@@ -444,6 +512,8 @@ fun TasksRoute(
                 )
             }
         } else {
+            // A Checklist's group headers, each over the first step of its group.
+            val groupStarts = if (isChecklist) ChecklistRules.groupStarts(openTasks) else emptyMap()
             // Another project, or another type of it, starts the screen over: first page, nothing carried across.
             key(project.id, project.type) {
                 TasksScreen(
@@ -459,7 +529,11 @@ fun TasksRoute(
                     doneCount = doneCount.takeIf { isToDo },
                     calendar = calendar,
                     locale = locale,
-                    onSubmit = { text -> submitField(text, project.id, if (isToDo) calendar.lastDueDate(tab) else null) },
+                    onSubmit = { text ->
+                        // A Checklist step goes in the group used last.
+                        val group = if (isChecklist) ChecklistRules.addTarget(project) else null
+                        submitField(text, project.id, if (isToDo) calendar.lastDueDate(tab) else null, group = group)
+                    },
                     onToggleDone = { task ->
                         addedId = null
                         scope.launchWrite { repository.setDone(task.id, if (isToDo) true else !task.isDone) }
@@ -488,8 +562,18 @@ fun TasksRoute(
                     title = projectTitle(project.name),
                     onTitleClick = openSwitcher.takeIf { movingTask == null },
                     onMenu = openProjectMenu,
-                    hint = if (isToDo) "Add a task" else "Add to ${project.name}",
+                    hint = when {
+                        isToDo -> "Add a task"
+                        isChecklist -> checklistAddHint(project)
+                        else -> "Add to ${project.name}"
+                    },
                     simple = !isToDo,
+                    statusLine = if (isChecklist) {
+                        checklistStatusLine(project.date, ChecklistRules.progress(openTasks), calendar.today, locale)
+                    } else {
+                        null
+                    },
+                    header = { task -> groupStarts[task.id] },
                 )
             }
         }
