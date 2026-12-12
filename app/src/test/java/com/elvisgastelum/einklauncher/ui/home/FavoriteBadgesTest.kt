@@ -10,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.accessibility.AccessibilitySystemActions
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
@@ -72,7 +71,7 @@ class FavoriteBadgesTest {
 
     private fun showHome(favorites: List<AppEntry>) {
         compose.setContent {
-            CompositionLocalProvider(LocalOptInServices provides OptInServices(source, AccessibilitySystemActions())) {
+            CompositionLocalProvider(LocalOptInServices provides OptInServices(source)) {
                 EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
                     HomeScreen(
                         favorites = favorites,
@@ -152,7 +151,7 @@ class FavoriteBadgesTest {
         var reads = 0
         var seen: List<String?> = emptyList()
         compose.setContent {
-            CompositionLocalProvider(LocalOptInServices provides OptInServices(source, AccessibilitySystemActions())) {
+            CompositionLocalProvider(LocalOptInServices provides OptInServices(source)) {
                 val badgeFor = rememberFavoriteBadges(favorites, settings)
                 val descriptions = favorites.map(badgeFor)
                 SideEffect {

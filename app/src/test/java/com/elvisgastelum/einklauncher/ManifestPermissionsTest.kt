@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import com.elvisgastelum.einklauncher.accessibility.LauncherAccessibilityService
 import com.elvisgastelum.einklauncher.lan.LanSharingService
 import com.elvisgastelum.einklauncher.notifications.LauncherNotificationListener
 import androidx.test.core.app.ApplicationProvider
@@ -18,7 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.xmlpull.v1.XmlPullParser
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -179,21 +177,25 @@ class ManifestPermissionsTest {
     }
 
     @Test
-    fun accessibilityServiceIsBoundByPermissionAndNotExported() {
-        val info = serviceInfo(LauncherAccessibilityService::class.java)
-        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", info.permission)
-        assertFalse(info.exported)
+    fun declaresNoAccessibilityService() {
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SERVICES or PackageManager.GET_META_DATA,
+        )
+        info.services.orEmpty().forEach {
+            assertTrue("${it.name} is an accessibility service", it.permission != "android.permission.BIND_ACCESSIBILITY_SERVICE")
+            assertTrue("${it.name} has accessibility meta-data", it.metaData?.keySet().orEmpty().none { k -> k.startsWith("android.accessibilityservice") })
+        }
+        // PackageManager does not report intent filters of a service, so read the declaration from the manifest source.
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        assertFalse(manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
+        assertFalse(manifest.contains("android.accessibilityservice.AccessibilityService"))
+        assertFalse(manifest.contains("android.accessibilityservice"))
     }
 
     @Test
-    fun accessibilityConfigSubscribesToNoEventsAndReadsNoWindowContent() {
-        val parser = context.resources.getXml(R.xml.accessibility_service_config)
-        while (parser.eventType != XmlPullParser.START_TAG) parser.next()
-        assertEquals("accessibility-service", parser.name)
-        val ns = "http://schemas.android.com/apk/res/android"
-        val eventTypes = parser.getAttributeValue(ns, "accessibilityEventTypes")
-        assertTrue("No event types may be subscribed", eventTypes == null || eventTypes == "0")
-        assertEquals("false", parser.getAttributeValue(ns, "canRetrieveWindowContent"))
+    fun bundlesNoAccessibilityServiceConfig() {
+        assertEquals(0, context.resources.getIdentifier("accessibility_service_config", "xml", context.packageName))
     }
 
     private companion object {

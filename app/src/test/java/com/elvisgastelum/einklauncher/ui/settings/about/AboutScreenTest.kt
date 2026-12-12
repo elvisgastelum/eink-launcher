@@ -384,8 +384,6 @@ class AboutScreenTest {
             "All files access, which is off until you turn it on",
             "On Android 17 and later, Start sharing also asks for Android's Nearby devices permission",
             "only to know which apps have notifications and how many",
-            "only for Recent apps, Lock screen and the notifications panel",
-            "reads no screen content",
             "may ask for location access with Android's own dialog",
             "only to show the Wi-Fi network's name on that screen",
             "The launcher reads no location, and never stores or sends the name.",
@@ -596,5 +594,19 @@ class AboutScreenTest {
         assertTrue(exists("E-Ink Launcher \u00B7 Apache-2.0"))
         click("Back")
         compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun privacyTextMentionsNoAccessibilityServiceAndEndsWithNotificationAccess() {
+        assertFalse(PRIVACY_TEXT.contains("accessibility", ignoreCase = true))
+        assertFalse(PRIVACY_TEXT.contains("Recent apps"))
+        assertFalse(PRIVACY_TEXT.contains("Lock screen"))
+        assertTrue(
+            PRIVACY_TEXT.endsWith(
+                "Notification access is optional and off until you turn it on. It is used only to know which apps " +
+                    "have notifications and how many. The launcher never reads a notification's title, text or " +
+                    "contents, and keeps the count only in memory. Nothing it reads leaves the phone.",
+            ),
+        )
     }
 }

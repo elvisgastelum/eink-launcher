@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             if (settings != null) SideEffect { settingsLoaded = true }
-            val optInServices = remember { OptInServices(container.notificationStatusSource, container.systemActions) }
+            val optInServices = remember { OptInServices(container.notificationStatusSource) }
             SavedEInkTheme(settings) {
                 CompositionLocalProvider(LocalOptInServices provides optInServices) {
                     Box(Modifier.fillMaxSize()) {

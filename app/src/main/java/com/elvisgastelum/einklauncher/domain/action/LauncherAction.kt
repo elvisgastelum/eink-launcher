@@ -9,10 +9,4 @@ sealed interface LauncherAction {
     data object Settings : LauncherAction
 
     data object Tasks : LauncherAction
-
-    data object RecentApps : LauncherAction
-
-    data object NotificationsPanel : LauncherAction
-
-    data object LockScreen : LauncherAction
 }

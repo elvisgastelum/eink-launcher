@@ -3,17 +3,15 @@ package com.elvisgastelum.einklauncher.ui.navigation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.elvisgastelum.einklauncher.domain.model.AppKey
-import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The launcher's screens. First run is not a destination: it covers everything until it is done.
- * [PERMISSION] explains one opt-in service; which one is [LauncherNavigator.permissionService].
  * New destinations go at the end: saved back stacks store the names.
  */
-enum class Destination { HOME, LIST, SETTINGS, PERMISSION, TASKS, LAN_SHARING }
+enum class Destination { HOME, LIST, SETTINGS, TASKS, LAN_SHARING }
 
 /**
  * One visit to a [destination] on the back stack. [id] is unique among every entry the navigator has opened and is
@@ -37,14 +35,6 @@ class LauncherNavigator(
     private val savedState: SavedStateHandle,
     private val onScreenSwap: () -> Unit = {},
 ) : ViewModel() {
-    private val _permissionService = MutableStateFlow(
-        savedState.get<String>(KEY_PERMISSION_SERVICE)
-            ?.let { name -> OptInService.entries.firstOrNull { it.name == name } },
-    )
-
-    /** The opt-in service the permission page explains, or null when none was chosen. */
-    val permissionService: StateFlow<OptInService?> = _permissionService.asStateFlow()
-
     /** The id the next new entry gets; [restoreStack] moves it past every restored one. */
     private var nextId = 0
 
@@ -90,12 +80,6 @@ class LauncherNavigator(
         _focusSearch.value = false
     }
 
-    /** Opens the permission page that explains [service]. */
-    fun openPermission(service: OptInService) {
-        _permissionService.value = service
-        savedState[KEY_PERMISSION_SERVICE] = service.name
-        navigate(Destination.PERMISSION)
-    }
 
     /**
      * Back closes the action sheet first, then returns to the screen that opened the current one.
@@ -150,12 +134,11 @@ class LauncherNavigator(
     }
 
     /**
-     * Reads the saved stack: "NAME:id" entries, or bare names as saved before entries had ids. Unknown names, a
-     * permission page without its service and repeated destinations are dropped, and HOME is put first when missing.
+     * Reads the saved stack: "NAME:id" entries, or bare names as saved before entries had ids. Unknown names (such as
+     * the PERMISSION page of earlier versions) and repeated destinations are dropped, and HOME is put first when missing.
      * An entry without a usable id (missing or repeated) gets a new one.
      */
     private fun restoreStack(): List<BackStackEntry> {
-        val hasService = _permissionService.value != null
         val saved = savedState.get<String>(KEY_BACK_STACK)
             ?.split(",")
             ?.mapNotNull { token ->
@@ -163,7 +146,6 @@ class LauncherNavigator(
                 Destination.entries.firstOrNull { it.name == parts[0] }
                     ?.let { it to parts.getOrNull(1)?.toIntOrNull()?.takeIf { id -> id >= 0 } }
             }
-            ?.filter { (destination, _) -> destination != Destination.PERMISSION || hasService }
             ?.distinctBy { (destination, _) -> destination }
             .orEmpty()
         val rooted = if (saved.firstOrNull()?.first == Destination.HOME) {
@@ -182,7 +164,6 @@ class LauncherNavigator(
     private companion object {
         const val KEY_BACK_STACK = "back_stack"
         const val KEY_NEXT_ENTRY_ID = "next_entry_id"
-        const val KEY_PERMISSION_SERVICE = "permission_service"
         const val KEY_ACTION_TARGET = "action_target"
         val SWAP = setOf(Destination.HOME, Destination.LIST)
     }
