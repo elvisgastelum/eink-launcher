@@ -113,6 +113,8 @@ private class AndroidDeviceNameSource(private val resolver: ContentResolver) : D
         } catch (e: RuntimeException) {
             false
         }
+        // A rename between the first settings read and the registration above is caught by reading once more.
+        if (registered) trySend(Unit)
         awaitClose { if (registered) resolver.unregisterContentObserver(observer) }
     }.conflate()
 }
