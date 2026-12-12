@@ -17,10 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +116,8 @@ internal fun habitPages(headers: List<Boolean>, heightsPx: List<Int>, areaHeight
  * with the [hiddenItemsLine], text only. Add, the keyboard's Done and a hardware Enter pass the typed [text], trimmed, to
  * [onAdd], which opens the New habit page; blank text only closes the keyboard. While the field has a focus it got in
  * touch mode, Close and "⋯" hide and Back only clears that focus, as on the Tasks screen. A tap on a habit's box calls
- * [onTick]. When the habit [followId] (the one just created) lands on another page, that page is shown, as the Tasks
+ * [onTick], and a tap on the rest of its row opens its page through [onOpen]. The list's [page] is owned by the caller,
+ * so it is kept while a habit's page is open; [onPageChange] reports another. When the habit [followId] (the one just created) lands on another page, that page is shown, as the Tasks
  * screen does for a task just added.
  * The typed [text] is owned by the caller. Swipe down on the first page focuses the field and opens the keyboard, and right
  * to left goes home through [onGoHome], as on the Tasks screen.
@@ -141,9 +140,11 @@ internal fun HabitsScreen(
     modifier: Modifier = Modifier,
     hiddenItems: Int = 0,
     followId: Long? = null,
+    onOpen: (Habit) -> Unit = {},
+    page: Int = 0,
+    onPageChange: (Int) -> Unit = {},
 ) {
     val space = EInkTheme.sizes.Margin
-    var page by rememberSaveable { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -204,10 +205,11 @@ internal fun HabitsScreen(
                 calendar = calendar,
                 locale = locale,
                 page = page,
-                onPageChange = { page = it },
+                onPageChange = onPageChange,
                 onTick = onTick,
                 hiddenItems = hiddenItems,
                 followId = followId,
+                onOpen = onOpen,
                 modifier = Modifier.weight(1f).padding(start = space),
             )
         }
@@ -232,6 +234,7 @@ private fun HabitPagedList(
     modifier: Modifier = Modifier,
     hiddenItems: Int = 0,
     followId: Long? = null,
+    onOpen: (Habit) -> Unit = {},
 ) {
     val items = habitItems(habits, hiddenItems)
     val measurer = rememberTextMeasurer()
@@ -308,7 +311,7 @@ private fun HabitPagedList(
                         when (val item = items[index]) {
                             is HabitItem.Hidden -> HiddenItemsLine(item.count)
                             is HabitItem.Header -> GroupHeader(item.group)
-                            is HabitItem.Row -> HabitRow(item.habit, history, calendar, locale, onTick)
+                            is HabitItem.Row -> HabitRow(item.habit, history, calendar, locale, onTick, onOpen)
                         }
                     }
                 }
@@ -342,7 +345,8 @@ private fun GroupHeader(group: HabitGroup) {
 
 /**
  * One habit: today's box in a 48 dp touch target, the name (with "count/target" after it for a count habit), the last 7
- * days as squares, and the [habitLine] under the name. Only the box does anything; the rest of the row is for a later page.
+ * days as squares, and the [habitLine] under the name. The box ticks today ([onTick]); the rest of the row opens the
+ * habit's page ([onOpen]).
  */
 @Composable
 private fun HabitRow(
@@ -351,6 +355,7 @@ private fun HabitRow(
     calendar: TaskCalendar,
     locale: Locale,
     onTick: (Habit) -> Unit,
+    onOpen: (Habit) -> Unit,
 ) {
     val days = history.of(habit.id)
     val count = history.count(habit.id, calendar.today)
@@ -385,6 +390,7 @@ private fun HabitRow(
         Column(
             Modifier
                 .weight(1f)
+                .noMotionClickable(onClickLabel = "Open", role = Role.Button) { onOpen(habit) }
                 .padding(vertical = EInkTheme.spacing.S),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

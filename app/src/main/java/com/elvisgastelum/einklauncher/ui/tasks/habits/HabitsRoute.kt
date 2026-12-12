@@ -20,8 +20,12 @@ import com.elvisgastelum.einklauncher.domain.habits.HabitRules
 import com.elvisgastelum.einklauncher.domain.habits.HabitSchedule
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.tasks.launchWrite
 import java.time.DayOfWeek
+import java.time.YearMonth
 import java.util.Locale
 
 private const val DEFAULT_TIMES = 3
@@ -33,6 +37,11 @@ private const val TARGET_DIGITS = 4
  * repository and closes it, and the list then shows the page of the new habit. The page's values and the list's field
  * text are saved with the route, and a new page starts from the defaults (a yes or no habit, every day, no group). List
  * items the project still stores from an earlier type are counted for the list's hidden items' line.
+ *
+ * A tap on a habit's row opens its page ([HabitPage]), on its latest heat map page; a tap on the heat map opens the month
+ * page ([HabitMonthPage]) over it. While [yearShown] ("⋯" > "Year") the year page ([HabitYearPage]) shows every habit's
+ * year. Back (the system Back, "Back" or a left to right swipe) closes the month page, then the habit's page, then the
+ * year ([onCloseYear]); right to left goes home. Each page's place is saved with the route.
  */
 @Composable
 internal fun HabitsRoute(
@@ -46,6 +55,8 @@ internal fun HabitsRoute(
     onClose: () -> Unit,
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
+    yearShown: Boolean = false,
+    onCloseYear: () -> Unit = {},
 ) {
     val habits by repository.habits.collectAsState(initial = null)
     val history by repository.habitHistory.collectAsState(initial = null)
@@ -63,6 +74,14 @@ internal fun HabitsRoute(
     var group by rememberSaveable { mutableIntStateOf(NO_GROUP) }
     // The habit just created, which the list turns to, as a To-do project does for a task just added.
     var addedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Habit heat maps (MVP-135): the habit whose page is open, its heat map page (pages before the latest), the month page
+    // open over it ("2026-12"), and the year's page.
+    var openHabitId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var heatBack by rememberSaveable { mutableIntStateOf(0) }
+    var openMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    var yearPage by rememberSaveable { mutableIntStateOf(0) }
+    // The list's page, here so it is still the same after a habit's page or the year closes.
+    var listPage by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = newHabitShown) { newHabitShown = false }
 
     val loadedHabits = habits
@@ -86,7 +105,60 @@ internal fun HabitsRoute(
         schedule = schedule,
         group = HabitGroup.entries.getOrNull(group),
     )
-    if (newHabitShown) {
+    val projectHabits = HabitRules.ofProject(loadedHabits, project.id)
+    // A habit that is gone (or not this project's) shows the list.
+    val openHabit = openHabitId?.let { id -> projectHabits.firstOrNull { it.id == id } }
+    val closeYear = {
+        yearPage = 0
+        // The list keeps its page rather than following a habit added before the year was opened.
+        addedId = null
+        onCloseYear()
+    }
+    // A later handler wins: Back closes the month page, then the habit's page, then the year.
+    BackHandler(enabled = !newHabitShown && yearShown && openHabit == null) { closeYear() }
+    BackHandler(enabled = !newHabitShown && openHabit != null) { openHabitId = null }
+    BackHandler(enabled = !newHabitShown && openHabit != null && openMonth != null) { openMonth = null }
+    if (!newHabitShown && (openHabit != null || yearShown)) {
+        ProvideScreenGestures(ScreenGestures(GestureScreen.TaskSubPage, onGoHome = onGoHome)) {
+            val month = openMonth
+            when {
+                openHabit != null && month != null -> HabitMonthPage(
+                    habit = openHabit,
+                    history = loadedHistory,
+                    calendar = calendar,
+                    locale = locale,
+                    month = YearMonth.parse(month),
+                    onMonthChange = { openMonth = it.toString() },
+                    onFix = { date -> scope.launchWrite { repository.fixHabitDay(openHabit.id, date) } },
+                    onBack = { openMonth = null },
+                    modifier = modifier,
+                )
+                openHabit != null -> HabitPage(
+                    habit = openHabit,
+                    history = loadedHistory,
+                    calendar = calendar,
+                    locale = locale,
+                    back = heatBack,
+                    onBackChange = { heatBack = it },
+                    onOpenMonth = { openMonth = it.toString() },
+                    onTick = { scope.launchWrite { repository.tickHabit(openHabit.id) } },
+                    onLess = { scope.launchWrite { repository.lowerHabit(openHabit.id) } },
+                    onBack = { openHabitId = null },
+                    modifier = modifier,
+                )
+                else -> HabitYearPage(
+                    habits = projectHabits,
+                    history = loadedHistory,
+                    calendar = calendar,
+                    locale = locale,
+                    page = yearPage,
+                    onPageChange = { yearPage = it },
+                    onBack = closeYear,
+                    modifier = modifier,
+                )
+            }
+        }
+    } else if (newHabitShown) {
         NewHabitPage(
             name = name,
             onNameChange = { name = it },
@@ -133,7 +205,7 @@ internal fun HabitsRoute(
                 addedId = null
                 newHabitShown = true
             },
-            habits = HabitRules.ofProject(loadedHabits, project.id),
+            habits = projectHabits,
             history = loadedHistory,
             calendar = calendar,
             locale = locale,
@@ -142,6 +214,15 @@ internal fun HabitsRoute(
             // Every list item stored in the project, open or done, from before it became a Habit tracker.
             hiddenItems = loadedTasks.count { it.projectId == project.id },
             followId = addedId,
+            onOpen = { habit ->
+                openHabitId = habit.id
+                heatBack = 0
+                openMonth = null
+                // Opening a habit is something else: the list no longer follows the habit just made.
+                addedId = null
+            },
+            page = listPage,
+            onPageChange = { listPage = it },
         )
     }
 }
