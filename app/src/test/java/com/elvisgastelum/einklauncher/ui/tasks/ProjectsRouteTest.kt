@@ -164,7 +164,7 @@ class ProjectsRouteTest {
         done: Boolean = false,
         due: LocalDate? = null,
     ): Long = runBlocking {
-        val id = repository.add(text, due, projectId)!!
+        val id = repository.add(text, due, projectId = projectId)!!
         if (done) repository.setDone(id, true)
         id
     }
