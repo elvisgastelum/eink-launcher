@@ -128,8 +128,14 @@ class GestureSectionTest {
 
     @Test
     fun gesturesHasNoChoiceRowsAndNoHomeButtonRow() {
-        // Walk every page so each row has been on screen once.
-        FIXED_MAP_ROWS.forEach { reveal(it) }
+        // Check every page as it is reached, so a stray row on any page fails.
+        FIXED_MAP_ROWS.forEach { row ->
+            reveal(row)
+            assertNoChoiceRows()
+        }
+    }
+
+    private fun assertNoChoiceRows() {
         listOf("Double tap", "Swipe left to right", "Swipe right to left", "Home button", "Long-press \u00b7 Settings \u00b7 always")
             .forEach { text ->
                 assertFalse("unexpected row $text", compose.onAllNodes(hasText(text, substring = false)).fetchSemanticsNodes().isNotEmpty())

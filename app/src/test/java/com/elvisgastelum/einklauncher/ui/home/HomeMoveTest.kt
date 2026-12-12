@@ -21,6 +21,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
+import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
@@ -272,6 +274,28 @@ class HomeMoveTest {
         assertEquals(0, host.position().first)
         assertTrue(selected("App a"))
         assertTrue(isMoving())
+    }
+
+    @Test
+    fun doneKeepsTheMovedFavoriteShownWhenTheMoveFitFewerRows() {
+        // With no date or task count home has no status line, but a move always shows its "Moving" line: the move
+        // fits fewer rows per page than home once it ends (largest text size, so one row is enough to tip it).
+        host.show(TextSize.XL) {
+            names.forEach { addFavorite(key(it)) }
+            setShowDate(false)
+            setTasksOnHome(TasksOnHome.OFF)
+        }
+        val firstPage = host.appLabels()
+        val last = firstPage.last()
+        startMoving(last)
+        val movingRows = shownLabels()
+        // Home's first page ends at the last favorite; the move's page holds fewer rows, so it starts further on.
+        assertTrue("the move shows the moved favorite", movingRows.contains(last))
+        assertFalse("the move's page is not home's first page", movingRows.contains(firstPage.first()))
+        host.click("Done")
+        assertFalse(isMoving())
+        assertEquals(0, host.position().first)
+        assertEquals(firstPage, host.appLabels())
     }
 
     @Test

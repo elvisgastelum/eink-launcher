@@ -33,7 +33,7 @@ private val fixedGestureMap = listOf(
 
 /**
  * The gestures are fixed, so this section only lists them: every line is a grey note row that cannot be tapped. The
- * home button's line belongs to the home section.
+ * home section keeps its own "Home button · App list" line.
  */
 val gestureSection = SettingsSection(
     id = "gestures",
