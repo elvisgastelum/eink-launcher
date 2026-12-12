@@ -15,8 +15,8 @@ import java.security.SecureRandom
  * - Every request must name the phone in its Host header ([isAllowedHost]), so a web page that rebinds
  *   its own name to the phone's address gets nothing.
  * - Without a session cookie, `GET /`, `/files` and `/tasks` show the PIN page in place (so
- *   `/files?path=Books` returns to Books after sign-in), `GET /download` shows it for the file's folder,
- *   and anything else goes to `/`.
+ *   `/files?path=Books` returns to Books after sign-in, and `/tasks?project=3` to that project), `GET /download`
+ *   shows it for the file's folder, and anything else goes to `/`.
  * - Old links to a folder, `/?path=Books`, go to `/files?path=Books`; the file actions keep their addresses.
  * - Sign-in is a same-origin POST that always answers with a redirect (POST-redirect-GET), so refreshing
  *   never re-sends a PIN. A failed try leaves a one-shot notice cookie that the next page shows once.
@@ -140,7 +140,9 @@ class LanRouter(
                 pinPage(request, LanPages.HUB_PATH, status = 200)
             request.method == "GET" && (request.path == LanPages.HUB_PATH || request.path == LanPages.FILES_PATH) ->
                 pinPage(request, folderLink(path), status = 200)
-            request.method == "GET" && request.path == LanPages.TASKS_PATH -> pinPage(request, LanPages.TASKS_PATH, status = 200)
+            // The Tasks list and its dialogs change nothing on a GET: sign in on the spot and come back to the same page.
+            request.method == "GET" && request.path == LanPages.TASKS_PATH -> pinPage(request, safeNext(addressOf(request)), status = 200)
+            request.method == "GET" && request.path in LanTasks.DIALOG_ROUTES -> pinPage(request, safeNext(addressOf(request)), status = 200)
             // A download link opened while signed out: show the PIN page (never the file) for its folder.
             request.method == "GET" && request.path == "/download" ->
                 pinPage(request, folderLink(path.substringBeforeLast('/', "")), status = 403)
@@ -149,6 +151,9 @@ class LanRouter(
             // A change sent after the session ended: nothing changed; say so on the PIN page of its folder.
             request.method == "POST" && request.path in WRITE_ROUTES && isSameOrigin(request) ->
                 withNotice(folderLink(path), NOTICE_SIGNED_OUT)
+            // A Tasks change sent after the session ended: nothing changed; say so on the PIN page of its project.
+            request.method == "POST" && request.path in LanTasks.WRITE_ROUTES && isSameOrigin(request) ->
+                withNotice(LanTasks.signedOutHref(request), NOTICE_SIGNED_OUT)
             else -> HttpResponse.redirect("/")
         }
     }
@@ -339,6 +344,7 @@ class LanRouter(
         /**
          * Only this site's own hub, folder, Tasks and dialog pages, which change nothing on a GET; never another
          * host, a scheme or a header break. An old `/?path=` folder link is kept: the hub sends it on to `/files`.
+         * The Tasks writes that have no dialog (Add and the tick box) are never a way back.
          */
         private fun safeNext(raw: String?): String {
             if (raw == null || raw.any { it.code !in 0x21..0x7E }) return LanPages.HUB_PATH
@@ -346,10 +352,15 @@ class LanRouter(
                 raw == LanPages.FILES_PATH ||
                 raw.startsWith(LanPages.FILES_PATH + "?") ||
                 raw == LanPages.TASKS_PATH ||
+                raw.startsWith(LanPages.TASKS_PATH + "?") ||
                 raw.startsWith("/?path=") ||
-                DIALOG_ROUTES.any { raw.startsWith("$it?") }
+                DIALOG_ROUTES.any { raw.startsWith("$it?") } ||
+                LanTasks.DIALOG_ROUTES.any { raw.startsWith("$it?") }
             return if (allowed) raw else LanPages.HUB_PATH
         }
+
+        /** A GET request's own address: its path, and its query rebuilt from the parsed values when it has one. */
+        private fun addressOf(request: HttpRequest): String = if (request.query.isEmpty()) request.path else targetOf(request)
 
         /** The address of a GET request, rebuilt from its parsed query with every value encoded. */
         private fun targetOf(request: HttpRequest): String = request.path + queryOf(request)
