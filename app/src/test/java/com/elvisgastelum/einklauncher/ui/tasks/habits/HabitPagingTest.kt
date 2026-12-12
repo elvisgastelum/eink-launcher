@@ -25,4 +25,12 @@ class HabitPagingTest {
         assertEquals(listOf(listOf(0, 1, 2), listOf(3, 4)), habitPages(headers, heights, 30))
         assertEquals(listOf(listOf(0, 1, 2, 3, 4)), habitPages(headers, heights, 40))
     }
+
+    @Test
+    fun aHeaderTooTallToShareAPageWithItsHabitStaysOnItsOwnPage() {
+        // A short area (landscape with the keyboard up): the header and its row together would be cut off.
+        val headers = listOf(true, false)
+        val heights = listOf(5, 10)
+        assertEquals(listOf(listOf(0), listOf(1)), habitPages(headers, heights, 12))
+    }
 }
