@@ -22,8 +22,8 @@ object TaskRules {
     fun nextOrder(tasks: List<Task>): Long = (tasks.maxOfOrNull { it.order } ?: 0L) + 1
 
     /**
-     * Appends a Medium task to [projectId] at the end, in [state] when given (a Development project's); blank text leaves
-     * the list unchanged.
+     * Appends a Medium task to [projectId] at the end, in [state] when given (a Development project's) and in checklist
+     * [group] when given (a Checklist's); blank text leaves the list unchanged.
      */
     fun add(
         tasks: List<Task>,
@@ -32,6 +32,7 @@ object TaskRules {
         dueDate: LocalDate? = null,
         projectId: Long = Project.INBOX_ID,
         state: DevelopmentState? = null,
+        group: String? = null,
     ): List<Task> {
         val normalized = normalizeText(text) ?: return tasks
         return tasks + Task(
@@ -42,6 +43,7 @@ object TaskRules {
             order = nextOrder(tasks),
             projectId = projectId,
             state = state,
+            group = group,
         )
     }
 
