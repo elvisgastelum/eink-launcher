@@ -45,7 +45,7 @@ class LanHiddenFoldersTest {
         File(root, "Books/Dune.epub").writeText("dune")
         val auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
         val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak storage", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
         session = router.handle(
             rawRequest("POST", "/signin", HOST, listOf("Content-Type" to FORM, "Origin" to ORIGIN), "pin=482913&next=%2F"),
         ).headerValues("Set-Cookie").first { it.startsWith(LanRouter.SESSION_COOKIE) }.substringBefore(';')
@@ -53,8 +53,8 @@ class LanHiddenFoldersTest {
 
     @Test
     fun androidListsMediaButNotDataOrObb() {
-        val html = get("/?path=Android").bodyText()
-        assertTrue(html, html.contains("""href="/?path=Android/media""""))
+        val html = get("/files?path=Android").bodyText()
+        assertTrue(html, html.contains("""href="/files?path=Android/media""""))
         val lower = html.lowercase()
         assertFalse(html, lower.contains("?path=android/data"))
         assertFalse(html, lower.contains("?path=android/obb"))
@@ -67,7 +67,7 @@ class LanHiddenFoldersTest {
     @Test
     fun dataAndObbOpenedByAddressShowTheNoticeWithoutNewFolderOrUpload() {
         listOf("Android/data", "Android/obb").forEach { path ->
-            val response = get("/?path=$path")
+            val response = get("/files?path=$path")
             assertEquals(path, 200, response.status)
             assertNoticeOnly(path, response.bodyText(), "com.example")
         }
@@ -79,9 +79,9 @@ class LanHiddenFoldersTest {
         File(root, "Android").deleteRecursively()
         File(root, "android/DATA/com.other").mkdirs()
         File(root, "android/DATA/com.other/x.txt").writeText("x")
-        val android = get("/?path=android").bodyText()
+        val android = get("/files?path=android").bodyText()
         assertFalse(android, android.lowercase().contains("?path=android/data"))
-        val spelled = get("/?path=android/DATA")
+        val spelled = get("/files?path=android/DATA")
         assertEquals(200, spelled.status)
         assertNoticeOnly("android/DATA", spelled.bodyText(), "com.other")
     }
@@ -89,9 +89,9 @@ class LanHiddenFoldersTest {
     @Test
     fun aLinkThatLeadsThereIsHiddenToo() {
         Files.createSymbolicLink(File(root, "Shortcut").toPath(), File(root, "Android/data").toPath())
-        val top = get("/").bodyText()
+        val top = get("/files").bodyText()
         assertFalse(top, top.contains("?path=Shortcut"))
-        val opened = get("/?path=Shortcut")
+        val opened = get("/files?path=Shortcut")
         assertEquals(200, opened.status)
         assertNoticeOnly("Shortcut", opened.bodyText(), "com.example")
     }

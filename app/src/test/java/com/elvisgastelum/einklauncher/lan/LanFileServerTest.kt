@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.lan
 
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import java.io.IOException
 import java.net.ConnectException
 import java.net.Inet4Address
@@ -52,10 +53,11 @@ class LanFileServerTest {
         random: SequenceRandom = SequenceRandom(482913, 105726, 333333),
         timeouts: LanTimeouts = LanTimeouts(),
         announcer: LanNameAnnouncer = LanNameAnnouncer.None,
+        taskCounts: () -> TaskCounts? = { null },
         // Last, so a test can pass it as a trailing lambda.
         realSleep: ((Long) -> Unit)? = null,
     ): LanFileServer = if (realSleep != null) {
-        LanFileServer(temp.root, { address }, ports, random = random, sleep = realSleep, timeouts = timeouts, announcer = announcer)
+        LanFileServer(temp.root, { address }, ports, random = random, sleep = realSleep, timeouts = timeouts, announcer = announcer, taskCounts = taskCounts)
     } else {
         LanFileServer(
             storageRoot = temp.root,
@@ -66,6 +68,7 @@ class LanFileServerTest {
             sleep = { now += it },
             timeouts = timeouts,
             announcer = announcer,
+            taskCounts = taskCounts,
         )
     }.also { servers += it }
 
@@ -348,7 +351,7 @@ class LanFileServerTest {
         val server = server(listOf(port))
         server.start()
         val cookie = sessionCookie(postPin(port, "482913"))
-        assertTrue(get(port, "/", cookie).contains("aria-current=\"page\">Storage<"))
+        assertTrue(get(port, "/files", cookie).contains("aria-current=\"page\">Storage<"))
 
         server.stop()
         val restarted = server.start() as LanServerState.Running
@@ -356,6 +359,26 @@ class LanFileServerTest {
         assertEquals(port, restarted.port)
         assertNotEquals("482913", restarted.pin)
         assertTrue(get(port, "/", cookie).contains("Enter the PIN shown on the phone."))
+    }
+
+    @Test
+    fun thePinPageReadsHiBreak() {
+        val port = freePort()
+        server(listOf(port)).start()
+
+        val html = get(port, "/")
+
+        assertTrue(html.contains("<h1>HiBreak</h1>"))
+        assertFalse(html.contains("HiBreak storage"))
+    }
+
+    @Test
+    fun theHubShowsTheTaskCountsTheServerIsGiven() {
+        val port = freePort()
+        server(listOf(port), taskCounts = { TaskCounts(6, 2, 3, 4, 5) }).start()
+        val cookie = sessionCookie(postPin(port, "482913"))
+
+        assertTrue(get(port, "/", cookie).contains("6 open · 2 today"))
     }
 
     @Test
@@ -541,7 +564,7 @@ class LanFileServerTest {
             head.toString()
         }
         assertTrue(answer, answer.startsWith("HTTP/1.1 303 See Other\r\n"))
-        assertTrue(answer, answer.contains("Location: /\r\n"))
+        assertTrue(answer, answer.contains("Location: /files\r\n"))
     }
 
     @Test

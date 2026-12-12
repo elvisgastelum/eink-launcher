@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.lan
 
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.UrlCoding
 import java.security.MessageDigest
 import java.time.Clock
@@ -62,8 +63,11 @@ sealed interface Dialog {
 }
 
 /**
- * Every page of the LAN file site, as plain HTML and CSS in the black-and-white style of the approved
- * design (screens 26, 27, 27b and 27c in `docs/design/redesign/`). There are two scripts, both inline and
+ * Every page of the LAN site, as plain HTML and CSS in the black-and-white style of the approved design
+ * (screens 26, 27, 27b, 27c and 30 in `docs/design/redesign/`): the PIN page, the hub at `/` that opens
+ * Files or Tasks, the file pages at `/files`, and the Tasks page at `/tasks`, a placeholder until Tasks
+ * come to the computer. The file and Tasks pages start with a top line whose [title] links back to the hub.
+ * There are two scripts, both inline and
  * named by hash in the Content-Security-Policy: the PIN page's auto-submit, and the files page's upload,
  * drop and menu helpers ([LanAssets.FILES_SCRIPT]). Every action also works without the files script.
  *
@@ -113,6 +117,41 @@ $message
     }
 
     /**
+     * Screen 30: the hub the PIN opens, with Files and Tasks. [freeBytes] is the free space of shared storage,
+     * if known; [tasks] are the phone's open-task counts, the ones home shows, or null when they could not be read.
+     */
+    fun hubPage(freeBytes: Long?, tasks: TaskCounts?): String {
+        val storage = freeBytes?.let { "$ROOT_NAME · ${formatSize(it)} free" } ?: ROOT_NAME
+        val tasksLine = tasks?.let(::hubTasksLine)
+        return layout(
+            pageTitle = escape(title),
+            body = """
+<main class="hub">
+<h1>${escape(title)}</h1>
+<p class="sub">Choose what to work on.</p>
+<nav class="choices" aria-label="${escape(title)}">
+${choice("Files", FILES_PATH, storage)}
+${choice("Tasks", TASKS_PATH, tasksLine)}
+</nav>
+</main>""",
+        )
+    }
+
+    /**
+     * The Tasks page: for now a placeholder that says Tasks are coming to the computer and can be edited on the
+     * phone meanwhile.
+     */
+    fun tasksPage(): String = layout(
+        pageTitle = "Tasks · ${escape(title)}",
+        body = """
+<main class="files-page" id="tasks">
+${topLine()}
+<header class="bar"><h1 class="trail">Tasks</h1></header>
+<p class="sub">Tasks from the computer are coming soon. Until then, edit them on the phone.</p>
+</main>""",
+    )
+
+    /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
      * order, or null when Android does not let the app read it, such as `Android/data` ([SharedStorage.list]);
      * such a folder offers no New folder or Upload files. [freeBytes] is how much an upload may
@@ -153,6 +192,7 @@ $message
             pageTitle = "$folderName · ${escape(title)}",
             body = """
 <main class="${classes.joinToString(" ")}" id="files"$inert>
+${topLine()}
 <header class="bar">
 <nav class="trail" aria-label="Folder">${trail(segments) { folderHref(it) }}</nav>
 $tools$bar
@@ -193,6 +233,26 @@ $link
         val date = Instant.ofEpochMilli(millis).atZone(clock.zone).toLocalDate()
         val format = if (date.year == LocalDate.now(clock).year) SAME_YEAR else OTHER_YEAR
         return date.format(format)
+    }
+
+    /** The line the file and Tasks pages start with: the site's name, back to the hub. */
+    private fun topLine(): String =
+        """<nav class="hubline" aria-label="Site"><a href="$HUB_PATH">${escape(title)}</a></nav>"""
+
+    /** One of the hub's two choices: its name, and under it a grey [line] when there is one. */
+    private fun choice(name: String, href: String, line: String?): String {
+        val detail = line?.let { "<span>${escape(it)}</span>" }.orEmpty()
+        return """<a class="choice" href="$href"><b>$name</b>$detail</a>"""
+    }
+
+    /**
+     * "6 open · 2 today": every open task, then the ones due today or overdue, as home counts them (E). Today is
+     * left out when nothing is due, as home leaves its count out; "Nothing to do." with no open tasks (D).
+     */
+    private fun hubTasksLine(counts: TaskCounts): String = when {
+        counts.all <= 0 -> "Nothing to do."
+        counts.today <= 0 -> "${counts.all} open"
+        else -> "${counts.all} open · ${counts.today} today"
     }
 
     /** "Storage / Books / Calibre": every parent is a link made by [href], the last name is underlined text. */
@@ -387,13 +447,22 @@ $link
 """
 
     companion object {
+        /** The hub the PIN opens (screen 30). */
+        const val HUB_PATH = "/"
+
+        /** The file pages (screen 27); `?path=` names the folder. */
+        const val FILES_PATH = "/files"
+
+        /** The Tasks page. */
+        const val TASKS_PATH = "/tasks"
+
         private const val ROOT_NAME = "Storage"
         private val SAME_YEAR = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
         private val OTHER_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
 
-        /** The link to a folder: `/` for the root, else `/?path=Books/Calibre` with each name encoded. */
+        /** The link to a folder: `/files` for the root, else `/files?path=Books/Calibre` with each name encoded. */
         fun folderHref(segments: List<String>): String =
-            if (segments.isEmpty()) "/" else "/?path=" + UrlCoding.encode(segments.joinToString("/"))
+            if (segments.isEmpty()) FILES_PATH else "$FILES_PATH?path=" + UrlCoding.encode(segments.joinToString("/"))
 
         /** A folder with a kept [selection] shown ticked again, or just the folder when there is none. */
         fun folderHref(segments: List<String>, selection: String?): String {
@@ -534,6 +603,13 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
 .filled{background:#000;color:#fff}
 .btn:disabled{background:#ccc;color:#fff;cursor:default}
 .hint{margin:24px 0 0;color:#666}
+.hub{max-width:1000px;margin:0 auto;padding:96px 24px;text-align:center}
+.choices{display:flex;flex-wrap:wrap;justify-content:center;gap:48px 160px;margin-top:72px}
+.choice{display:flex;flex-direction:column;min-width:200px;text-align:left;text-decoration:none}
+.choice b{font-size:48px;line-height:56px;font-weight:800}
+.choice span{margin-top:4px;color:#666}
+.hubline{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.hubline a{display:inline-block;min-height:48px;padding:10px 0;text-decoration:none}
 .files-page{max-width:1400px;margin:0 auto;padding:40px 56px}
 .bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;min-height:72px}
 .trail{font-size:32px;line-height:40px;font-weight:800}
@@ -550,7 +626,7 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
 .dl{display:inline-block;min-height:48px;padding:10px 0;font-weight:700;text-decoration:none}
 .empty{margin:24px 0 0;color:#666}
 :focus-visible{outline:3px solid #000;outline-offset:3px}
-@media (max-width:640px){.files-page{padding:24px 16px}.trail{font-size:24px;line-height:32px}.files td.d{display:none}}
+@media (max-width:640px){.files-page{padding:24px 16px}.trail{font-size:24px;line-height:32px}.files td.d{display:none}.hub{padding:48px 16px}.choices{flex-direction:column;align-items:center;margin-top:48px}}
 """
     }
 }

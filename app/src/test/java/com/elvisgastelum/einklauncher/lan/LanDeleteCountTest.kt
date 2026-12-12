@@ -33,7 +33,7 @@ class LanDeleteCountTest {
         File(root, "Books").mkdirs()
         val random = SecureRandom()
         selections = LanSelections(random)
-        val pages = LanPages("HiBreak storage", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
+        val pages = LanPages("HiBreak", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
         actions = LanFileActions(SharedStorage(root), pages, LanNotices(random), selections, maxCountedFiles = 3)
     }
 

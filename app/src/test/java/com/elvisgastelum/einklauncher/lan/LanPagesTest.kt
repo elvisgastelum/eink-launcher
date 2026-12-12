@@ -31,7 +31,7 @@ class LanPagesTest {
 
     @Test
     fun datesShowTheYearOnlyWhenItIsNotThisYear() {
-        val pages = LanPages("HiBreak storage", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
+        val pages = LanPages("HiBreak", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
         assertEquals("Dec 9", pages.formatDate(Instant.parse("2026-12-09T10:00:00Z").toEpochMilli()))
         assertEquals("Nov 30", pages.formatDate(Instant.parse("2026-11-30T23:59:00Z").toEpochMilli()))
         assertEquals("Mar 4, 2025", pages.formatDate(Instant.parse("2025-03-04T10:00:00Z").toEpochMilli()))
@@ -40,7 +40,7 @@ class LanPagesTest {
     @Test
     fun datesUseThePhonesTimeZone() {
         val zone = ZoneId.of("America/Los_Angeles")
-        val pages = LanPages("HiBreak storage", Clock.fixed(Instant.parse("2026-12-10T20:00:00Z"), zone))
+        val pages = LanPages("HiBreak", Clock.fixed(Instant.parse("2026-12-10T20:00:00Z"), zone))
         assertEquals("Dec 9", pages.formatDate(Instant.parse("2026-12-10T02:00:00Z").toEpochMilli()))
     }
 
@@ -66,5 +66,5 @@ class LanPagesTest {
         assertTrue(html, html.contains("""id="drop""""))
     }
 
-    private fun pagesAt() = LanPages("HiBreak storage", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
+    private fun pagesAt() = LanPages("HiBreak", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
 }
