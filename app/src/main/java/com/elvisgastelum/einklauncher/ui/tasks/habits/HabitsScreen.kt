@@ -86,13 +86,16 @@ private fun habitItems(habits: List<Habit>): List<HabitItem> {
 
 /**
  * Splits the list's items into pages as [taskPages] does, as item indexes, but keeps each header ([headers]) on the page
- * of the habit after it, so a group's header never ends a page.
+ * of the habit after it, so a group's header never ends a page. A header and habit too tall for one page together (a
+ * very short area) stay apart, so neither is cut off.
  */
 internal fun habitPages(headers: List<Boolean>, heightsPx: List<Int>, areaHeightPx: Int): List<List<Int>> {
+    fun joins(index: Int) = headers[index] && index + 1 < heightsPx.size &&
+        (areaHeightPx <= 0 || heightsPx[index] + heightsPx[index + 1] <= areaHeightPx)
     val blocks = buildList {
         var index = 0
         while (index < heightsPx.size) {
-            val size = if (headers[index] && index + 1 < heightsPx.size) 2 else 1
+            val size = if (joins(index)) 2 else 1
             add((index until index + size).toList())
             index += size
         }
@@ -199,7 +202,7 @@ internal fun HabitsScreen(
 }
 
 /**
- * The paged list: the heights of the headers and rows are measured, [taskPages] splits them to fit the area, and only
+ * The paged list: the heights of the headers and rows are measured, [habitPages] splits them to fit the area, and only
  * the items of the current [page] are composed. With no [habits] a note is centred in the area.
  */
 @Composable

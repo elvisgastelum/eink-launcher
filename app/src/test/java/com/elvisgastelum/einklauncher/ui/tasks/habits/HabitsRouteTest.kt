@@ -468,6 +468,17 @@ class HabitsRouteTest {
     }
 
     @Test
+    fun outsideTouchModeTypingHidesNothing() {
+        // A hardware keyboard or D-pad: Android hands the focus straight back to the field, so it never counts as typing.
+        show()
+        val field = compose.onNodeWithTag("taskField")
+        field.performSemanticsAction(SemanticsActions.RequestFocus)
+        field.assertIsFocused()
+        compose.waitForIdle()
+        assertTrue(exists("Close") && exists("⋯"))
+    }
+
+    @Test
     fun theTimesPopUpUnderlinesTheTimesTheHabitWillHave() {
         show()
         startNewHabit("Swim")
