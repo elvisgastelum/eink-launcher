@@ -167,19 +167,42 @@ class TaskRowTest {
 
     private val longTitle = "Renew the passport and book the appointment at the embassy before the trip"
 
-    private fun heightFits(title: String, subtitle: String?, size: TextSize) {
+    private fun heightFits(title: String, subtitle: String?, size: TextSize, trailing: String? = null) {
         var expected = -1
         compose.setContent {
             EInkTheme(textSize = size) {
                 Box(Modifier.width(300.dp)) {
                     val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { 300.dp.roundToPx() }
-                    expected = taskRowHeightPx(rememberTextMeasurer(), title, subtitle, widthPx)
-                    TaskRow(title, subtitle, checked = false, onToggle = {})
+                    expected = taskRowHeightPx(rememberTextMeasurer(), title, subtitle, widthPx, trailing)
+                    TaskRow(title, subtitle, checked = false, onToggle = {}, trailing = trailing)
                 }
             }
         }
         val laidOut = compose.onNodeWithTag(TASK_ROW_TAG).fetchSemanticsNode().size.height
         assertEquals("$size \"$title\" / $subtitle", expected, laidOut)
+    }
+
+    /** Shopping's amount: drawn at the row's end, and the measured row height still matches the drawn one. */
+    @Test fun trailingIsDrawnAtTheRowsEndAndTheMeasuredHeightMatchesALongTitle() {
+        heightFits(longTitle, "Overdue · Dec 8", TextSize.DEFAULT, trailing = "×12")
+        val row = compose.onNodeWithTag(TASK_ROW_TAG).getBoundsInRoot()
+        val amount = compose.onNodeWithText("×12", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(row.right.value, amount.right.value, 0.5f)
+        assertTrue("the text column ends before the amount", compose.onNodeWithText(longTitle, useUnmergedTree = true)
+            .getBoundsInRoot().right <= amount.left)
+    }
+
+    @Test fun aGreyStruckRowKeepsItsTrailingTextGreyAndNotStruck() {
+        var grey = Color.Unspecified
+        show {
+            grey = EInkTheme.colors.divider
+            TaskRow("Coffee", null, checked = true, onToggle = {}, grey = true, struck = true, trailing = "×2")
+        }
+        assertEquals(grey, textColorOf("×2"))
+        val node = compose.onNodeWithText("×2", useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(null, results.single().layoutInput.style.textDecoration)
     }
 
     @Test fun heightFitsShortTitleAtDefaultSize() = heightFits("Buy milk", null, TextSize.DEFAULT)

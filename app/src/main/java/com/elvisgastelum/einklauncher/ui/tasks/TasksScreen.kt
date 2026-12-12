@@ -144,6 +144,12 @@ internal fun TasksTitleRow(
     }
 }
 
+/** Test tag of a [FieldSuggestion] row under the add field. */
+internal const val FIELD_SUGGESTION_TAG = "fieldSuggestion"
+
+/** One suggestion under the add field: its [label], and [onPick] for a tap (the caller adds it and clears the field). */
+internal class FieldSuggestion(val label: String, val onPick: () -> Unit)
+
 /**
  * A move in progress on the Tasks screen (screen C1): [task] is underlined, and Up, Down and Done call [onUp],
  * [onDown] and [onDone].
@@ -182,6 +188,10 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
  * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
  * the ends of the task's priority group. A tap on any row ends the move like Done, and long-presses do nothing.
+ *
+ * [trailing] gives the text at a row's end ([TaskPagedList]), none by default: a Shopping list passes its amounts there,
+ * and its aisle and In the cart headers through [header]. While adding (not editing) the [suggestions] show as rows
+ * under the field, above the list; a tap calls its `onPick` and ends adding as Add does.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -217,6 +227,8 @@ internal fun TasksScreen(
     closeLabel: String = "Close",
     statusLine: String? = null,
     header: (Task) -> String? = { null },
+    trailing: (Task) -> String? = { null },
+    suggestions: List<FieldSuggestion> = emptyList(),
 ) {
     val space = EInkTheme.sizes.Margin
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
@@ -330,6 +342,15 @@ internal fun TasksScreen(
                 modifier = Modifier.padding(horizontal = space, vertical = EInkTheme.spacing.XS),
             )
         }
+        // Shopping (MVP-132): earlier items that match what is typed.
+        if (adding && editingId == null) {
+            suggestions.forEach { suggestion ->
+                FieldSuggestionRow(suggestion.label) {
+                    suggestion.onPick()
+                    focusManager.clearFocus(force = true)
+                }
+            }
+        }
         // Priority is a To-do field: a Simple list keeps it but never shows it, not even as the "! " of High.
         val rowTitle: (Task) -> String = if (simple) Task::text else ::taskTitle
         ProvideScreenGestures(listGestures) {
@@ -346,6 +367,7 @@ internal fun TasksScreen(
                 modifier = Modifier.weight(1f).padding(start = space),
                 // Not while adding: the list resizes then, and must not jump to the last new task (see onAddingStart).
                 followId = move?.task?.id ?: followId.takeUnless { adding },
+                trailing = trailing,
                 empty = {
                     val note = if (simple) "Nothing here yet." else "Nothing to do."
                     val prompt = if (simple) "Type above to add an item." else "Type above to add a task."
@@ -364,6 +386,7 @@ internal fun TasksScreen(
                     // Stays set during a move (see TaskRow), but does nothing then.
                     onLongPress = onTaskLongPress?.let { open -> { if (move == null) open(task) } },
                     underlined = task.id == move?.task?.id,
+                    trailing = trailing(task),
                 )
             }
         }
@@ -374,6 +397,22 @@ internal fun TasksScreen(
         } else if (!adding && bottomBar != null) {
             bottomBar()
         }
+    }
+}
+
+/** One suggestion row: full width, at least a touch target high, its [label] in the value style. */
+@Composable
+private fun FieldSuggestionRow(label: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .noMotionClickable(role = Role.Button, onClick = onClick)
+            .testTag(FIELD_SUGGESTION_TAG)
+            .padding(horizontal = EInkTheme.sizes.Margin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = EInkTheme.typography.value, color = EInkTheme.colors.content)
     }
 }
 

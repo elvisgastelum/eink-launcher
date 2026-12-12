@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -415,6 +416,54 @@ class TaskPagedListTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `a header is drawn above its row and never ends a page alone`() {
+        var page by mutableStateOf(0)
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.width(WIDE_DP.dp).height(SHORT_DP.dp).testTag("area")) {
+                    TaskPagedList(
+                        tasks = tasks,
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = page,
+                        onPageChange = { page = it },
+                        modifier = Modifier.fillMaxSize(),
+                        header = { if (it.id % 2 == 0L) "Aisle ${it.id}" else null },
+                    ) { task ->
+                        TaskRow(taskTitle(task), null, checked = false, onToggle = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val pages = compose.pageDotsPosition().second
+        assertTrue("headers make the rows overflow into pages, not $pages", pages >= 2)
+        val area = compose.onNodeWithTag("area").fetchSemanticsNode().boundsInRoot
+        var headers = 0
+        repeat(pages) {
+            val shown = compose.onAllNodes(hasTestTag(TASK_HEADER_TAG) or hasTestTag(TASK_ROW_TAG))
+                .fetchSemanticsNodes()
+            val isHeader = shown.map { node -> node.config.getOrNull(SemanticsProperties.Heading) != null }
+            assertTrue("the page shows rows", isHeader.any { !it })
+            assertTrue("a page never ends on a header", !isHeader.last())
+            isHeader.forEachIndexed { index, header ->
+                if (header) {
+                    headers++
+                    assertTrue("a row follows the header", !isHeader[index + 1])
+                    assertTrue(
+                        "the header is above its row",
+                        shown[index].boundsInRoot.bottom <= shown[index + 1].boundsInRoot.top + 1f,
+                    )
+                    assertTrue(shown[index].config[SemanticsProperties.Text].single().text.startsWith("AISLE "))
+                }
+            }
+            assertTrue("the page fits the area", shown.last().boundsInRoot.bottom <= area.bottom + 1f)
+            compose.tapPageDots(compose::waitForIdle)
+        }
+        assertEquals("every header is drawn on some page", 6, headers)
     }
 
     private companion object {
