@@ -149,7 +149,8 @@ private fun Sharing(state: LanScreenState.Sharing) {
                 liveRegion = LiveRegionMode.Polite
             },
     )
-    Note("The screen stays on while sharing. Leaving this screen stops sharing.")
+    Note("Sharing keeps running when the phone locks or you leave this screen.")
+    Note("It stops when you tap Stop sharing, or after 30 minutes with no computer connected.")
 }
 
 @Composable
@@ -169,7 +170,7 @@ private fun Body(text: AnnotatedString) {
     Text(text = text, style = EInkTheme.typography.body, color = EInkTheme.colors.content)
 }
 
-/** A grey line, as on screens 21 and 23. */
+/** A grey line, as on screens 21 and 28. */
 @Composable
 private fun Note(text: String) {
     Text(text = text, style = EInkTheme.typography.body, color = EInkTheme.colors.divider)

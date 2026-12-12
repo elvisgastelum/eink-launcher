@@ -216,8 +216,8 @@ class AboutScreenTest {
         compose.onNode(hasText("E-Ink Launcher \u00B7 Version $version")).assertIsDisplayed()
         compose.onNode(
             hasText(
-                "No internet access. LAN sharing uses your Wi-Fi only while its screen is open. " +
-                    "No analytics or crash reporting.",
+                "No internet access. LAN sharing uses your Wi-Fi only until you stop it or 30 minutes pass " +
+                    "with no computer connected. No analytics or crash reporting.",
             ),
         ).assertIsDisplayed()
     }
@@ -373,7 +373,9 @@ class AboutScreenTest {
             "tasks",
             "never connects to the internet",
             "no analytics or crash reporting",
-            "only while its screen is open, behind a PIN that changes every time",
+            "only while sharing is on, behind a PIN that changes every time",
+            "It keeps running when the phone locks or you leave its screen",
+            "It stops when you tap Stop sharing, after 30 minutes with no computer connected, or when the phone loses Wi-Fi.",
             "never uses mobile data",
             "The connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust.",
             "anywhere in the phone's shared storage, and nowhere else",

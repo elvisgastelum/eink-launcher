@@ -189,7 +189,7 @@ class LanSectionTest {
     }
 
     @Test
-    fun leavingTheSubPageWhileSharingStopsTheServer() {
+    fun leavingTheSubPageWhileSharingKeepsSharing() {
         show()
         openSharing()
         compose.onNodeWithText("Start sharing").performClick()
@@ -199,7 +199,8 @@ class LanSectionTest {
         compose.onNode(clickable("Back")).performClick()
         settle()
         assertFalse(screenShown())
-        assertFalse(lan.server.isRunning)
+        assertTrue(lan.server.isRunning)
+        assertEquals(0, lan.server.stops)
     }
 
     @Test

@@ -39,6 +39,8 @@ class LanFileServerTest {
         blockers.forEach { it.close() }
     }
 
+    private fun minutesInNanos(minutes: Long): Long = TimeUnit.MINUTES.toNanos(minutes)
+
     private fun freePort(): Int = ServerSocket(0, 1, loopback).use { it.localPort }
 
     /** Keeps a port busy, the way another app would. */
@@ -149,6 +151,41 @@ class LanFileServerTest {
         val response = get(port, "/")
         assertTrue(response, response.startsWith("HTTP/1.1 200 OK\r\n"))
         assertTrue(response.contains("Enter the PIN shown on the phone."))
+    }
+
+    @Test
+    fun everyRequestCountsAsActivityForTheIdleStop() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        now += minutesInNanos(10)
+        assertEquals(10 * 60_000L, server.activity.idleMillis())
+
+        get(port, "/")
+
+        waitUntil { server.activity.idleMillis() == 0L }
+    }
+
+    @Test
+    fun aRequestStillArrivingIsNeverIdle() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        // The head is in, but the body is still on its way: the computer is busy with the phone.
+        val head = "POST /signin HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nOrigin: http://127.0.0.1:$port\r\n" +
+            "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 100\r\n\r\npin=1"
+        now += minutesInNanos(10)
+        val socket = openRequest(port, head)
+        waitUntil { server.activity.idleMillis() == 0L }
+
+        now += minutesInNanos(60)
+        assertEquals(0L, server.activity.idleMillis())
+
+        socket.close()
+        // The request ends with its connection: idle time counts from then.
+        waitUntil { server.openConnections == 0 }
+        now += minutesInNanos(1)
+        assertEquals(60_000L, server.activity.idleMillis())
     }
 
     @Test

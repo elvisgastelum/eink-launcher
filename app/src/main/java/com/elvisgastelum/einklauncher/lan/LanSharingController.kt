@@ -7,14 +7,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * Sharing stops after this long with no request from a computer and no page connected (owner: "By hand, or after
+ * 30 min idle (no request and no computer with the page opened)").
+ */
+const val LAN_IDLE_STOP_MILLIS = 30 * 60_000L
+
 /** What LAN sharing needs from the server; [LanFileServer] is the real one (see [asControl]). */
 interface LanServerControl {
     val state: StateFlow<LanServerState>
+
+    /** What computers are doing with the server, for the idle stop. */
+    val activity: LanActivity
 
     /** Binds the socket and returns the new state; blocks, so it runs off the main thread. */
     fun start(): LanServerState
@@ -28,6 +38,8 @@ fun LanFileServer.asControl(): LanServerControl {
     val server = this
     return object : LanServerControl {
         override val state: StateFlow<LanServerState> get() = server.state
+
+        override val activity: LanActivity get() = server.activity
 
         override fun start(): LanServerState = server.start()
 
@@ -43,8 +55,8 @@ enum class LanStopReason {
     /** The phone moved to another Wi-Fi network, so the network the server listened on is gone. */
     WifiChanged,
 
-    /** The launcher went to the background or the screen turned off. */
-    LeftScreen,
+    /** No request from a computer and no page connected for [LAN_IDLE_STOP_MILLIS]. */
+    Idle,
 
     /** No port could be opened. */
     PortUnavailable,
@@ -57,19 +69,22 @@ enum class LanStopReason {
 }
 
 /**
- * Starts and stops LAN sharing for the sharing screen, and stops it when the Wi-Fi it listens on goes away.
+ * Starts and stops LAN sharing, and stops it when the Wi-Fi it listens on goes away or nothing uses it for
+ * [LAN_IDLE_STOP_MILLIS]. One per process: the sharing screen, the notification and the sharing service
+ * ([LanSharingService]) all use it, so sharing outlives the screen.
  *
  * Every start and stop runs in the order asked, one at a time, on [worker] (starting binds a socket and stopping waits
  * for the port to close, so neither may run on the main thread). Each request takes a new ticket; a start whose ticket
  * is no longer the newest when its turn comes does nothing, and one that is replaced while its socket is binding stops
  * the server as soon as the bind returns. So once [stop] is called, the server ends up stopped even when a start was
- * still on its way, and nothing listens after the screen is gone.
+ * still on its way.
  *
  * While sharing, a watch on [wifi] stops it when the phone has no Wi-Fi ([LanStopReason.WifiLost]) or when the network
  * the server bound on ([LanServerState.Running.network]) no longer holds its address ([LanStopReason.WifiChanged]):
  * moving to another network stops sharing even when the new one hands out the same address. When the server cannot
  * tell its network, the networks that held the address in the watch's first value stand in for it. It also records a
- * failure the server reports by itself.
+ * failure the server reports by itself. A second watch stops it ([LanStopReason.Idle]) once the server's
+ * [LanServerControl.activity] has been idle for [LAN_IDLE_STOP_MILLIS], counted from the start.
  * [stopReason] says why the last sharing ended when the owner did not stop it; [busy] is true from a request until the
  * worker has finished it.
  */
@@ -98,6 +113,9 @@ class LanSharingController(
     /** The Wi-Fi and server watch of the current sharing; guarded by [lock]. */
     private var watch: Job? = null
 
+    /** The ticket of the newest start; guarded by [lock]. */
+    private var startTicket = 0L
+
     /** Starts sharing. Ignored while another request is still running, so a double tap starts once. */
     fun start() {
         val mine = synchronized(lock) {
@@ -105,20 +123,24 @@ class LanSharingController(
             cancelWatchLocked()
             mutableBusy.value = true
             mutableStopReason.value = null
-            ++ticket
+            startTicket = ++ticket
+            startTicket
         }
         worker.execute { runStart(mine) }
     }
 
-    /** Stops sharing because the owner asked (Stop sharing, Back, Home or leaving the screen); forgets the last reason. */
+    /** Stops sharing because the owner asked (Stop sharing on the screen, in the notification or on home); forgets the last reason. */
     fun stop() = requestStop(reason = null)
 
-    /** Stops sharing for [reason]; the reason is kept only when sharing was on. */
+    /** Stops sharing for [reason]; the reason is kept only when sharing was on or this stop cut a start short. */
     fun stopBecause(reason: LanStopReason) = requestStop(reason)
 
     private fun requestStop(reason: LanStopReason?) {
+        var cutsStartShort = false
         val mine = synchronized(lock) {
             cancelWatchLocked()
+            // The newest request is a start still on its way: it will not share, so the reason says why.
+            cutsStartShort = mutableBusy.value && startTicket == ticket
             mutableBusy.value = true
             if (reason == null) mutableStopReason.value = null
             ++ticket
@@ -127,7 +149,7 @@ class LanSharingController(
             try {
                 val wasSharing = server.state.value is LanServerState.Running
                 server.stop()
-                if (reason != null && wasSharing) setReasonIfNewest(mine, reason)
+                if (reason != null && (wasSharing || cutsStartShort)) setReasonIfNewest(mine, reason)
             } finally {
                 finish(mine)
             }
@@ -164,8 +186,10 @@ class LanSharingController(
      * [network] (null when the server could not tell it).
      */
     private fun watch(mine: Long, host: String, network: String?) {
+        server.activity.restart()
         val job = scope.launch {
             val sharing = this
+            launch { stopWhenIdle(mine) }
             launch {
                 server.state.collect { state ->
                     // The server stopped by itself: keep its reason and end this watch.
@@ -193,6 +217,17 @@ class LanSharingController(
         synchronized(lock) {
             if (ticket == mine && job.isActive) watch = job else job.cancel()
         }
+    }
+
+    /** Waits until the server has been idle for [LAN_IDLE_STOP_MILLIS], then stops the sharing started under [mine]. */
+    private suspend fun stopWhenIdle(mine: Long) {
+        val activity = server.activity
+        while (true) {
+            val left = LAN_IDLE_STOP_MILLIS - activity.idleMillis()
+            if (left <= 0) break
+            delay(left)
+        }
+        if (isNewest(mine) && server.state.value is LanServerState.Running) requestStop(LanStopReason.Idle)
     }
 
     private fun reasonFor(failure: LanFailure?): LanStopReason? = when (failure) {

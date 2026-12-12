@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import com.elvisgastelum.einklauncher.accessibility.LauncherAccessibilityService
+import com.elvisgastelum.einklauncher.lan.LanSharingService
 import com.elvisgastelum.einklauncher.notifications.LauncherNotificationListener
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +110,50 @@ class ManifestPermissionsTest {
         PackageManager.GET_META_DATA,
     )
 
+    /**
+     * LAN sharing (MVP-108) keeps running with the phone locked or on another screen until the owner stops it or 30
+     * minutes pass with no computer connected, in a foreground service of the specialUse type (no other type fits a
+     * local web page the owner opens on their computer; specialUse has no time limit). Both are normal permissions
+     * granted at install; this deliberately extends the allowlist.
+     */
+    @Test
+    fun requestsForegroundServicePermissionsToKeepLanSharingRunning() {
+        val requested = requestedPermissions()
+        assertTrue(requested.contains("android.permission.FOREGROUND_SERVICE"))
+        assertTrue(requested.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
+    }
+
+    /**
+     * A foreground service does not keep the processor running; a partial wake lock, held only while sharing runs,
+     * keeps the server and the name answering with the screen off (Android keeps a foreground service's wake locks in
+     * Doze). A normal permission.
+     */
+    @Test
+    fun requestsWakeLockSoLanSharingAnswersWithTheScreenOff() {
+        assertTrue(requestedPermissions().contains("android.permission.WAKE_LOCK"))
+    }
+
+    /**
+     * A runtime permission Start sharing asks for with Android's dialog, so "LAN sharing is on" shows with Stop
+     * sharing; sharing runs without it too.
+     */
+    @Test
+    fun requestsPostNotificationsForTheLanSharingNotification() {
+        assertTrue(requestedPermissions().contains("android.permission.POST_NOTIFICATIONS"))
+    }
+
+    @Test
+    fun lanSharingServiceIsNotExportedAndIsASpecialUseForegroundService() {
+        val info = serviceInfo(LanSharingService::class.java)
+        assertFalse(info.exported)
+        assertNull(info.permission)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, info.foregroundServiceType)
+        // Robolectric's PackageManager does not support getProperty, so read the declaration from the manifest source.
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        val service = manifest.substringAfter(".lan.LanSharingService").substringBefore("</service>")
+        assertTrue(service.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
+    }
+
     @Test
     fun notificationListenerIsBoundByPermissionAndNotExported() {
         val info = serviceInfo(LauncherNotificationListener::class.java)
@@ -141,6 +188,10 @@ class ManifestPermissionsTest {
             "android.permission.CHANGE_WIFI_MULTICAST_STATE",
             "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            "android.permission.WAKE_LOCK",
+            "android.permission.POST_NOTIFICATIONS",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,10 +24,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LanSharingControllerTest {
     private val home = WifiState(name = "Home-5G", addresses = setOf(HOST))
-    private val server = FakeServer()
+    private val scope = TestScope(UnconfinedTestDispatcher())
+    private val server = FakeServer { scope.testScheduler.currentTime }
     private val wifi = FakeWifi(home)
     private val worker = QueueExecutor()
-    private val scope = TestScope(UnconfinedTestDispatcher())
     private val controller = LanSharingController(server, wifi, worker, scope)
 
     @After
@@ -314,23 +316,35 @@ class LanSharingControllerTest {
     }
 
     @Test
-    fun leavingTheScreenWhileSharingKeepsTheReason() {
+    fun aStopForAReasonWhileSharingKeepsTheReason() {
         controller.start()
         worker.runAll()
 
-        controller.stopBecause(LanStopReason.LeftScreen)
+        controller.stopBecause(LanStopReason.Idle)
         worker.runAll()
 
         assertEquals(LanServerState.Stopped(), controller.serverState.value)
-        assertEquals(LanStopReason.LeftScreen, controller.stopReason.value)
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
     }
 
     @Test
-    fun leavingTheScreenWhenNotSharingGivesNoReason() {
-        controller.stopBecause(LanStopReason.LeftScreen)
+    fun aStopForAReasonWhenNotSharingGivesNoReason() {
+        controller.stopBecause(LanStopReason.Idle)
         worker.runAll()
 
         assertNull(controller.stopReason.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun aStopForAReasonThatCutsAStartShortKeepsTheReason() {
+        controller.start()
+        controller.stopBecause(LanStopReason.ServerError)
+        worker.runAll()
+
+        assertEquals(0, server.starts)
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.ServerError, controller.stopReason.value)
         assertFalse(controller.busy.value)
     }
 
@@ -347,10 +361,110 @@ class LanSharingControllerTest {
         assertNull(controller.stopReason.value)
         worker.runAll()
 
-        controller.stopBecause(LanStopReason.LeftScreen)
+        controller.stopBecause(LanStopReason.Idle)
         worker.runAll()
-        assertEquals(LanStopReason.LeftScreen, controller.stopReason.value)
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
         controller.stop()
+        assertNull(controller.stopReason.value)
+    }
+
+    @Test
+    fun thirtyMinutesWithNoRequestStopsSharingAsIdle() {
+        controller.start()
+        worker.runAll()
+
+        passMillis(LAN_IDLE_STOP_MILLIS - 1)
+        assertTrue(server.state.value is LanServerState.Running)
+
+        passMillis(1)
+        assertTrue(controller.busy.value)
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
+        assertEquals(0, wifi.watchers)
+    }
+
+    @Test
+    fun aRequestPutsTheIdleStopOff() {
+        controller.start()
+        worker.runAll()
+
+        passMillis(20 * MINUTE)
+        server.activity.hold().close()
+        passMillis(LAN_IDLE_STOP_MILLIS - 1)
+        worker.runAll()
+        assertTrue(server.state.value is LanServerState.Running)
+
+        passMillis(1)
+        worker.runAll()
+
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
+    }
+
+    @Test
+    fun anOpenRequestOrPageKeepsSharingOnHoweverLongItTakes() {
+        controller.start()
+        worker.runAll()
+        passMillis(MINUTE)
+        val upload = server.activity.hold()
+
+        passMillis(3 * 60 * MINUTE)
+        worker.runAll()
+        assertTrue(server.state.value is LanServerState.Running)
+
+        upload.close()
+        passMillis(LAN_IDLE_STOP_MILLIS)
+        worker.runAll()
+
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
+    }
+
+    @Test
+    fun idleTimeCountsFromEachStart() {
+        controller.start()
+        worker.runAll()
+        passMillis(25 * MINUTE)
+        controller.stop()
+        worker.runAll()
+
+        controller.start()
+        worker.runAll()
+        passMillis(LAN_IDLE_STOP_MILLIS - 1)
+        worker.runAll()
+        assertTrue(server.state.value is LanServerState.Running)
+
+        passMillis(1)
+        worker.runAll()
+        assertEquals(LanStopReason.Idle, controller.stopReason.value)
+    }
+
+    @Test
+    fun theIdleWatchEndsWithSharing() {
+        controller.start()
+        worker.runAll()
+        controller.stop()
+        worker.runAll()
+        val stops = server.stops
+
+        passMillis(2 * LAN_IDLE_STOP_MILLIS)
+        worker.runAll()
+
+        assertEquals(stops, server.stops)
+        assertNull(controller.stopReason.value)
+        assertFalse(controller.busy.value)
+    }
+
+    @Test
+    fun anIdleStopRacingAnOwnerStopKeepsNoReason() {
+        controller.start()
+        worker.runAll()
+
+        passMillis(LAN_IDLE_STOP_MILLIS)
+        controller.stop()
+        worker.runAll()
+
+        assertEquals(LanServerState.Stopped(), controller.serverState.value)
         assertNull(controller.stopReason.value)
     }
 
@@ -374,8 +488,11 @@ class LanSharingControllerTest {
         assertEquals(running(pin = "105726"), controller.serverState.value)
     }
 
-    private class FakeServer : LanServerControl {
+    /** A server whose requests the test makes through [activity], timed by [now] (the test's virtual time). */
+    private class FakeServer(now: () -> Long) : LanServerControl {
         override val state = MutableStateFlow<LanServerState>(LanServerState.Stopped())
+        override val activity = LanActivity(now)
+        var stops = 0
         var nextStart: () -> LanServerState = { running() }
         var duringStart: () -> Unit = {}
         var starts = 0
@@ -388,6 +505,7 @@ class LanSharingControllerTest {
         }
 
         override fun stop() {
+            stops++
             state.value = LanServerState.Stopped()
         }
     }
@@ -419,8 +537,15 @@ class LanSharingControllerTest {
         }
     }
 
+    /** Moves the test's virtual time, which is also the server's activity clock, and runs what came due. */
+    private fun passMillis(millis: Long) {
+        scope.advanceTimeBy(millis)
+        scope.runCurrent()
+    }
+
     private companion object {
         const val HOST = "192.168.1.5"
+        const val MINUTE = 60_000L
 
         fun running(pin: String = "482913") = LanServerState.Running("http://$HOST:8080", HOST, 8080, pin)
     }

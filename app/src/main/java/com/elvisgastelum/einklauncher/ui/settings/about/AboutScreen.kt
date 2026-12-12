@@ -74,9 +74,11 @@ internal data class Licence(val label: String, val title: String, val file: Stri
 internal const val PRIVACY_TEXT =
     "The launcher keeps your settings, favorites, hidden apps, custom app names, footer note and tasks on this " +
         "phone only. It never connects to the internet, and it has no analytics or crash reporting.\n\n" +
-        "LAN sharing serves your storage to computers on the same Wi-Fi only while its screen is open, behind a " +
+        "LAN sharing serves your storage to computers on the same Wi-Fi only while sharing is on, behind a " +
         "PIN that changes every time. Nothing listens on the network until you tap Start sharing, and sharing " +
-        "never uses mobile data. It stops when you tap Stop sharing, leave the screen or lose Wi-Fi. While " +
+        "never uses mobile data. It keeps running when the phone locks or you leave its screen, with a " +
+        "notification that never shows the PIN. It stops when you tap Stop sharing, after 30 minutes with no " +
+        "computer connected, or when the phone loses Wi-Fi. While " +
         "sharing, the phone also answers for its name, such as hibreak.local, on that Wi-Fi. The connection is " +
         "not encrypted (plain HTTP), so share only on a Wi-Fi you trust.\n\n" +
         "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
@@ -111,7 +113,7 @@ private val ABOUT_ENTRIES = listOf(PRIVACY) + LICENCES
 
 /**
  * About (screens 16 and 17): a top bar "About" with Back, the "E-Ink Launcher · Version x" line, the
- * privacy line (no internet access, LAN sharing on Wi-Fi only while its screen is open, no analytics), then the
+ * privacy line (no internet access, LAN sharing on Wi-Fi only until it stops, no analytics), then the
  * sections Read (Privacy) and Licences (the bundled texts
  * read from assets/licenses). Opens from the settings screen; [onBack] returns to it. Opening Privacy or a
  * licence shows its text paged by measured lines under a top bar with the document title and Back; Back
@@ -215,8 +217,8 @@ private fun AboutMain(
             modifier = Modifier.padding(top = EInkTheme.spacing.S),
         )
         Text(
-            text = "No internet access. LAN sharing uses your Wi-Fi only while its screen is open. " +
-                "No analytics or crash reporting.",
+            text = "No internet access. LAN sharing uses your Wi-Fi only until you stop it or 30 minutes pass " +
+                "with no computer connected. No analytics or crash reporting.",
             style = typography.body,
             color = colors.divider,
             modifier = Modifier.padding(vertical = EInkTheme.spacing.S),

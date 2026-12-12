@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.lan
 
 import android.content.Context
 import android.os.Environment
+import android.os.SystemClock
 import com.elvisgastelum.einklauncher.data.settings.LanName
 import com.elvisgastelum.einklauncher.lan.http.HttpParser
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
@@ -121,7 +122,8 @@ data class LanTimeouts(
  * only the IP address.
  *
  * [start] binds a socket and announces the name, which takes about a second, so call it off the main thread.
- * [state] can be collected from anywhere.
+ * [state] can be collected from anywhere. Every request holds [activity] from its head until its answer has gone out,
+ * for the idle stop; by default it is timed by [nanoTime].
  */
 class LanFileServer(
     private val storageRoot: File,
@@ -135,6 +137,7 @@ class LanFileServer(
     private val timeouts: LanTimeouts = LanTimeouts(),
     private val name: () -> String = { LanName.DEFAULT },
     private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
+    val activity: LanActivity = LanActivity { TimeUnit.NANOSECONDS.toMillis(nanoTime()) },
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -315,6 +318,7 @@ class LanFileServer(
         }
 
         private fun serve(connection: Connection) {
+            var request: AutoCloseable? = null
             try {
                 val socket = connection.socket
                 socket.soTimeout = READ_TIMEOUT_MILLIS
@@ -324,7 +328,10 @@ class LanFileServer(
                 val output = BufferedOutputStream(progress, OUTPUT_BUFFER_BYTES)
                 var body: ProgressInputStream? = null
                 var bodyLength = 0L
-                val response = when (val parsed = HttpParser.parse(input) { connection.isPastDeadline() }) {
+                val parsed = HttpParser.parse(input) { connection.isPastDeadline() }
+                // Any request, from its head until its answer has gone out, keeps sharing from going idle.
+                if (parsed != ParseResult.Closed) request = activity.hold()
+                val response = when (parsed) {
                     ParseResult.Closed -> return
                     is ParseResult.Rejected -> router.rejected(parsed.status)
                     is ParseResult.Parsed -> try {
@@ -350,6 +357,7 @@ class LanFileServer(
             } catch (e: Exception) {
                 // A bug must cost one connection, never the launcher's process.
             } finally {
+                request?.close()
                 drop(connection)
                 // After the answer that says so went out: stop sharing for good. Not on this worker: close()
                 // interrupts every worker, which would cut short its wait for the accept thread to free the port.
@@ -501,6 +509,8 @@ class LanFileServer(
                 AndroidWifiAddressProvider(appContext),
                 name = name,
                 announcer = MdnsNameAnnouncer(appContext),
+                // Real time, deep sleep included, so 30 idle minutes are 30 minutes on the clock.
+                activity = LanActivity(SystemClock::elapsedRealtime),
             )
         }
     }
