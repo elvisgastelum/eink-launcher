@@ -193,7 +193,7 @@ object HabitStats {
      * DARK from half the target and LIGHT from a quarter; LIGHT for a day off with nothing done; EMPTY otherwise.
      */
     fun shade(habit: Habit, days: Map<LocalDate, Int>, date: LocalDate, today: LocalDate): HabitShade =
-        shade(habit, days, start(habit, days), date, today)
+        shade(habit, days, start = start(habit, days), date = date, today = today)
 
     /**
      * The last [count] days up to [today], oldest first: BLANK before the start; BLACK when done; for a count habit DARK
@@ -201,7 +201,9 @@ object HabitStats {
      */
     fun lastDays(habit: Habit, days: Map<LocalDate, Int>, today: LocalDate, count: Int = 7): List<HabitShade> {
         val start = start(habit, days)
-        return daysBetween(today.minusDays(count - 1L), today).map { date -> shade(habit, days, start, date, today) }
+        return daysBetween(today.minusDays(count - 1L), today).map { date ->
+            shade(habit, days, start = start, date = date, today = today)
+        }
     }
 
     /** Today's box for today's [count]. */

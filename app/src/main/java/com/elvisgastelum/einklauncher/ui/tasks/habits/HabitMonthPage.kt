@@ -165,7 +165,7 @@ private fun MonthGrid(
                 if (day == null) {
                     Box(cell)
                 } else {
-                    val shade = HabitStats.shade(habit, days, day, today)
+                    val shade = HabitStats.shade(habit, days, date = day, today = today)
                     DayCell(habit, day, days[day] ?: 0, shade, today, locale, onFix, cell)
                 }
             }
