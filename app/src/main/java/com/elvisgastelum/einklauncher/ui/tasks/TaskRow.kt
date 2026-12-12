@@ -42,6 +42,9 @@ internal const val TASK_ROW_TAG = "taskRow"
  * The whole row toggles through [onToggle]; [onLongPress] is the hook for the task menus (MVP-84 open tasks,
  * MVP-85 completed tasks). Keep it always null or always set for one row (see noMotionClickable). Its height
  * is [taskRowHeightPx], which the paging uses.
+ * A [trailing] text (Shopping's amount, "×2") is drawn at the row's end after the text column, which then takes the
+ * remaining width: one line in the value style, in the row's text colour and never struck, a gap before it. Pass the
+ * same [trailing] to [taskRowHeightPx], so the measured height is the drawn one.
  */
 @Composable
 internal fun TaskRow(
@@ -54,6 +57,7 @@ internal fun TaskRow(
     struck: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     underlined: Boolean = false,
+    trailing: String? = null,
 ) {
     val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
     val bar = EInkTheme.sizes.FocusBorder
@@ -74,7 +78,8 @@ internal fun TaskRow(
         TaskCheckbox(checked)
         Spacer(Modifier.width(EInkTheme.spacing.M))
         // The text wraps at the whole width; a one-line text is only as wide as itself, so the underline is too.
-        Column(Modifier.weight(1f, fill = false)) {
+        // With a trailing text the column takes the width left, which keeps that text at the row's end.
+        Column(Modifier.weight(1f, fill = trailing != null)) {
             Text(
                 text = title,
                 style = EInkTheme.typography.appRow,
@@ -92,15 +97,27 @@ internal fun TaskRow(
                 Text(text = subtitle, style = EInkTheme.typography.value, color = color)
             }
         }
+        // Shopping (MVP-132): the amount at the row's end.
+        if (trailing != null) {
+            Spacer(Modifier.width(EInkTheme.spacing.M))
+            Text(text = trailing, style = EInkTheme.typography.value, color = color, softWrap = false)
+        }
     }
 }
 
 /**
  * Pixel height [TaskRow] lays out for [title] and [subtitle] in a row [widthPx] wide: the wrapped text
- * (next to the checkbox and the gap) plus the vertical padding, at least the touch target.
+ * (next to the checkbox and the gap, and next to the [trailing] text and its gap) plus the vertical padding, at least
+ * the touch target.
  */
 @Composable
-internal fun taskRowHeightPx(measurer: TextMeasurer, title: String, subtitle: String?, widthPx: Int): Int =
+internal fun taskRowHeightPx(
+    measurer: TextMeasurer,
+    title: String,
+    subtitle: String?,
+    widthPx: Int,
+    trailing: String? = null,
+): Int =
     taskRowHeightPx(
         measurer = measurer,
         density = LocalDensity.current,
@@ -112,6 +129,7 @@ internal fun taskRowHeightPx(measurer: TextMeasurer, title: String, subtitle: St
         title = title,
         subtitle = subtitle,
         widthPx = widthPx,
+        trailing = trailing,
     )
 
 /** The measuring behind [taskRowHeightPx], with every theme input passed in so callers can remember it. */
@@ -126,8 +144,20 @@ internal fun taskRowHeightPx(
     title: String,
     subtitle: String?,
     widthPx: Int,
+    trailing: String? = null,
 ): Int = with(density) {
-    val textWidth = (widthPx - TASK_CHECKBOX_SIZE.roundToPx() - gap.roundToPx()).coerceAtLeast(0)
+    // Shopping (MVP-132): the trailing text and the gap before it come out of the text's width.
+    val trailingSize = trailing?.let {
+        measurer.measure(
+            text = it,
+            style = subtitleStyle,
+            constraints = Constraints(),
+            density = density,
+            softWrap = false,
+        ).size
+    }
+    val trailingWidth = trailingSize?.let { it.width + gap.roundToPx() } ?: 0
+    val textWidth = (widthPx - TASK_CHECKBOX_SIZE.roundToPx() - gap.roundToPx() - trailingWidth).coerceAtLeast(0)
     val constraints = Constraints(maxWidth = textWidth)
     val titleHeight = measurer.measure(
         text = title,
@@ -145,6 +175,6 @@ internal fun taskRowHeightPx(
             density = density,
         ).size.height
     }
-    val content = maxOf(TASK_CHECKBOX_SIZE.roundToPx(), titleHeight + subtitleHeight)
+    val content = maxOf(TASK_CHECKBOX_SIZE.roundToPx(), titleHeight + subtitleHeight, trailingSize?.height ?: 0)
     maxOf(minHeight.roundToPx(), content + 2 * verticalPadding.roundToPx())
 }

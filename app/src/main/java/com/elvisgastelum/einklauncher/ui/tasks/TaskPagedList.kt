@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
@@ -30,6 +31,9 @@ import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
 import com.elvisgastelum.einklauncher.ui.settings.settingsHeaderHeightPx
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
+/** Test tag of a section header drawn by [TaskPagedList]. */
+internal const val TASK_HEADER_TAG = "taskHeader"
+
 /**
  * The paged task area shared by the Tasks and Completed screens. The area is measured, each row's height
  * comes from [taskRowHeightPx] at the area width, [taskPages] splits the rows, and only the rows of the
@@ -39,8 +43,10 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * a list that shrinks never leaves the screen on a page that no longer exists. When the task [followId]
  * changes place or lands on another page (it was moved, or the area changed size and the rows split again),
  * the page that now holds it is shown at once and reported through [onPageChange]; otherwise the pages turn
- * as usual. A task for which [header] gives a text has that section header (a Checklist's group) drawn over its
- * row; the two are measured and paged as one, so a header never ends a page apart from its first row.
+ * as usual. A task for which [header] gives a text has that section header (a Checklist's group, a Shopping list's
+ * aisle or In the cart) drawn over its row; the two are measured and paged as one, so a header never ends a page apart
+ * from its first row. [trailing] gives the text a row shows at its end (as [TaskRow]'s `trailing`; the caller passes it
+ * to the row too).
  */
 @Composable
 internal fun TaskPagedList(
@@ -51,6 +57,7 @@ internal fun TaskPagedList(
     onPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     followId: Long? = null,
+    trailing: (Task) -> String? = { null },
     empty: @Composable ColumnScope.() -> Unit = {},
     header: (Task) -> String? = { null },
     row: @Composable (Task) -> Unit,
@@ -67,13 +74,16 @@ internal fun TaskPagedList(
     // title/subtitle lambdas are keyed through the strings they give, not by identity.
     val titles = tasks.map(title)
     val subtitles = tasks.map(subtitle)
+    // Shopping (MVP-132): the trailing texts, keyed the same way.
+    val trailings = tasks.map(trailing)
     val heights = remember(
-        tasks, titles, subtitles, area.width, measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
+        tasks, titles, subtitles, trailings, area.width, measurer, density, titleStyle, subtitleStyle, gap,
+        verticalPadding, minHeight,
     ) {
         tasks.indices.map {
             taskRowHeightPx(
                 measurer, density, titleStyle, subtitleStyle, gap, verticalPadding, minHeight,
-                titles[it], subtitles[it], area.width,
+                titles[it], subtitles[it], area.width, trailings[it],
             )
         }
     }
@@ -117,7 +127,7 @@ internal fun TaskPagedList(
                 key(shownIndices.map { headerHeights[it] to heights[it] }) {
                     Column {
                         shownIndices.forEach { index ->
-                            headers[index]?.let { SettingsHeader(it) }
+                            headers[index]?.let { SettingsHeader(it, Modifier.testTag(TASK_HEADER_TAG)) }
                             row(tasks[index])
                         }
                     }
