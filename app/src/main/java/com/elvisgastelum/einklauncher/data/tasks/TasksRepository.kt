@@ -63,6 +63,9 @@ class TasksRepository(
     /** Every task, open and done, in stored order. */
     val tasks: Flow<List<Task>> = preferences.map(::readTasks).distinctUntilChanged()
 
+    /** The id of every stored project entry, readable or not, which [counts] needs to tell a missing project apart. */
+    private val storedProjectIds: Flow<Set<Long>> = preferences.map(::readStoredProjectIds).distinctUntilChanged()
+
     /** Done tasks, newest done first. */
     val doneTasks: Flow<List<Task>> = tasks.map(TaskRules::sortedDone).distinctUntilChanged()
 
@@ -95,8 +98,9 @@ class TasksRepository(
      * ([TaskRules.toDoTasks]). Re-evaluated when the tasks or the projects change and at each local midnight.
      */
     val counts: Flow<TaskCounts> =
-        combine(tasks, projects, calendars) { list, projects, _ -> calendar().counts(TaskRules.toDoTasks(list, projects)) }
-            .distinctUntilChanged()
+        combine(tasks, projects, storedProjectIds, calendars) { list, projects, storedIds, _ ->
+            calendar().counts(TaskRules.toDoTasks(list, projects, storedIds))
+        }.distinctUntilChanged()
 
     /** Today and the week rule from the injected clock, zone and locale. */
     fun calendar(): TaskCalendar = TaskCalendar.of(clock, zone(), locale())
@@ -250,7 +254,7 @@ class TasksRepository(
         val setting = readAutoClear(prefs)
         if (!setting.enabled) return 0
         val current = readTasks(prefs)
-        val next = TaskRules.autoClear(current, setting, now, readProjects(prefs))
+        val next = TaskRules.autoClear(current, setting, now, readProjects(prefs), readStoredProjectIds(prefs))
         if (next == current) return 0
         writeTasks(prefs, next)
         return current.size - next.size
@@ -274,6 +278,8 @@ class TasksRepository(
     }
 
     private fun readProjects(prefs: Preferences): List<Project> = ProjectCodec.decode(prefs[TasksKeys.PROJECTS])
+
+    private fun readStoredProjectIds(prefs: Preferences): Set<Long> = ProjectCodec.storedIds(prefs[TasksKeys.PROJECTS])
 
     // Only the format the Inbox move wrote; the old `tasks` key is never read or written here.
     private fun readTasks(prefs: Preferences): List<Task> =
