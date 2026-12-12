@@ -99,7 +99,7 @@ class LanPages(private val title: String, private val clock: Clock) {
         val invalid = if (notice != null) """ aria-invalid="true"""" else ""
         val message = notice?.let { """<p class="msg" id="pin-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
         return layout(
-            pageTitle = "Sign in · ${escape(title)}",
+            pageTitle = escape(title),
             body = """
 <main class="pin">
 <h1>${escape(title)}</h1>
@@ -145,7 +145,7 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
         pageTitle = "Tasks · ${escape(title)}",
         body = """
 <main class="files-page" id="tasks">
-${topLine()}
+${topLine("Tasks")}
 <header class="bar"><h1 class="trail">Tasks</h1></header>
 <p class="sub">Tasks from the computer are coming soon. Until then, edit them on the phone.</p>
 </main>""",
@@ -193,7 +193,7 @@ ${topLine()}
             pageTitle = "${if (segments.isEmpty()) "Files" else folderName} · ${escape(title)}",
             body = """
 <main class="${classes.joinToString(" ")}" id="files"$inert>
-${topLine()}
+${topLine("Files")}
 <header class="bar">
 <nav class="trail" aria-label="Folder">${trail(segments) { folderHref(it) }}</nav>
 $tools$bar
@@ -236,9 +236,10 @@ $link
         return date.format(format)
     }
 
-    /** The line the file and Tasks pages start with: the site's name, back to the hub. */
-    private fun topLine(): String =
-        """<nav class="hubline" aria-label="Site"><a href="$HUB_PATH">${escape(title)}</a></nav>"""
+    /** The line the file and Tasks pages start with: the site's name, back to the hub, then [page]. */
+    private fun topLine(page: String): String =
+        """<nav class="hubline" aria-label="Site">""" +
+            """<span><a href="$HUB_PATH">${escape(title)}</a> › ${escape(page)}</span></nav>"""
 
     /** One of the hub's two choices: its name, and under it a grey [line] when there is one. */
     private fun choice(name: String, href: String, line: String?): String {
