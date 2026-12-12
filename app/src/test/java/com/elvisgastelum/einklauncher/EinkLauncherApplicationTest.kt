@@ -39,8 +39,8 @@ class EinkLauncherApplicationTest {
             val old = Task(id = 1, text = "Old", order = 1, doneAt = Instant.now().minus(3, ChronoUnit.DAYS))
             val open = Task(id = 2, text = "Open", order = 2)
             TasksDataStore.get(app).edit {
-                it[intPreferencesKey("format_version")] = TaskCodec.FORMAT_VERSION
-                it[stringPreferencesKey("tasks")] = TaskCodec.encode(listOf(old, open))
+                it[intPreferencesKey("store_version")] = TaskCodec.FORMAT_VERSION
+                it[stringPreferencesKey("project_tasks")] = TaskCodec.encode(listOf(old, open))
             }
             assertEquals(listOf("Old", "Open"), repository.tasks.first().map { it.text })
 
