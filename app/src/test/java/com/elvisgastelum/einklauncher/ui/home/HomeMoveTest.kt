@@ -26,6 +26,9 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDot
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.favorites.SettingsFlowHarness
 import kotlinx.coroutines.flow.first
@@ -272,6 +275,21 @@ class HomeMoveTest {
         assertEquals(0, host.position().first)
         compose.tapPageDots(host::settle)
         assertEquals(0, host.position().first)
+        assertTrue(selected("App a"))
+        assertTrue(isMoving())
+    }
+
+    @Test
+    fun tappingAnyDotDuringAMoveKeepsThePage() {
+        showHome(*names.toTypedArray())
+        startMoving("App a")
+        val count = compose.pageDotsPosition().second
+        assertTrue(count > 1)
+        for (target in 1 until count) {
+            if (target !in compose.shownPageDots()) continue
+            compose.tapPageDot(target, host::settle)
+            assertEquals(0, host.position().first)
+        }
         assertTrue(selected("App a"))
         assertTrue(isMoving())
     }

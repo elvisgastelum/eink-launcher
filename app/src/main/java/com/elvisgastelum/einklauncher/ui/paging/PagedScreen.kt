@@ -29,8 +29,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
  * or the left in a right-to-left language.
  * State is hoisted: [onPageChange] is called once per real change. Page turns go through the
  * `launcherGestures` arbiter, which asks `resolveSwipe` what each swipe means on the screen: swipe up is
- * the next page and swipe down the previous one, never past either end. A tap on the dots opens the next
- * page, and on the last page the first. A long-press on empty space runs [onLongPress] when it is not null,
+ * the next page and swipe down the previous one, never past either end. A tap on a dot opens that dot's page, and the
+ * current page's dot does nothing ([PageDots]). A long-press on empty space runs [onLongPress] when it is not null,
  * else the screen's own long-press or Settings, as `launcherGestures` resolves it.
  *
  * Each page change the user makes this way gives one haptic tick ([rememberPageTick]) once the screen shows another

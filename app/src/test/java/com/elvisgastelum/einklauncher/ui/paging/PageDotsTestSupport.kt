@@ -8,16 +8,19 @@ import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
 /*
- * Shared helpers for the page dots. The dots are one tap target, the strip tagged PAGE_DOTS_TAG: a tap opens the next
- * page, the last page wraps to the first, and it is spoken as "Page n of N". The drawn dots (pageDotTag) are parts of
- * that target, so they are only in the unmerged semantics tree.
+ * Shared helpers for the page dots. The strip tagged PAGE_DOTS_TAG holds one tap band per shown dot and says the open
+ * page as "Page n of N". Each band opens its own dot's page and is spoken "Page k of N". The drawn dots are tagged
+ * pageDotTag.
  */
 
 private val PAGE_DESCRIPTION = Regex("""^Page (\d+) of (\d+)$""")
@@ -55,22 +58,37 @@ internal fun SemanticsNodeInteractionsProvider.shownPageDots(): List<Int> =
 internal fun SemanticsNodeInteractionsProvider.hasPageDot(page: Int): Boolean =
     onAllNodesWithTag(pageDotTag(page), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-/** Taps the page dots once, which opens the next page (the last page wraps to the first), then runs [settle]. */
-internal fun SemanticsNodeInteractionsProvider.tapPageDots(settle: () -> Unit) {
-    onNodeWithTag(PAGE_DOTS_TAG).performClick()
+/**
+ * Taps the drawn dot of the 0-based [page] at its centre, as a finger does, then runs [settle]; the dot must be shown.
+ */
+internal fun SemanticsNodeInteractionsProvider.tapPageDot(page: Int, settle: () -> Unit) {
+    val dots = onAllNodesWithTag(pageDotTag(page), useUnmergedTree = true)
+    assertTrue("the dot of page $page is shown", dots.fetchSemanticsNodes().isNotEmpty())
+    val dotCentre = dots.onFirst().fetchSemanticsNode().boundsInRoot.center
+    val stripTopLeft = onNodeWithTag(PAGE_DOTS_TAG).fetchSemanticsNode().boundsInRoot.topLeft
+    onNodeWithTag(PAGE_DOTS_TAG).performTouchInput { click(dotCentre - stripTopLeft) }
     settle()
 }
 
 /**
- * Taps the page dots until the 0-based [page] is shown, at most once round the pages, then asserts it is. Each tap
- * opens the next page, so this reaches any page the way a person does with the dots.
+ * Taps the dot of the page after the current one, then runs [settle]; on the last page it taps the first dot shown (the
+ * first page's when every dot is shown). Each dot opens its own page.
+ */
+internal fun SemanticsNodeInteractionsProvider.tapPageDots(settle: () -> Unit) {
+    val (page, count) = pageDotsPosition()
+    tapPageDot(if (page + 1 < count) page + 1 else shownPageDots().first(), settle)
+}
+
+/**
+ * Opens the page the way a person does with the dots: taps its dot, or, when only a window of dots is shown and the
+ * page is outside it, the shown dot closest to it until its dot shows; then asserts it is open.
  */
 internal fun SemanticsNodeInteractionsProvider.goToPageWithDots(page: Int, settle: () -> Unit) {
     val count = pageDotsPosition().second
     assertTrue("page $page is one of the $count pages", page in 0 until count)
     var taps = 0
     while (pageDotsPosition().first != page && taps < count) {
-        tapPageDots(settle)
+        tapPageDot(shownPageDots().minBy { abs(it - page) }, settle)
         taps++
     }
     assertEquals("page after $taps taps on the dots", page, pageDotsPosition().first)

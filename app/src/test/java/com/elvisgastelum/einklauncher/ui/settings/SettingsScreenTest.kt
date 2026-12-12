@@ -39,8 +39,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
-import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
-import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
+import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDot
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.FAVORITES_ORDER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.hidden.HIDDEN_APPS_SCREEN_TAG
@@ -686,12 +686,13 @@ class SettingsScreenTest {
             if (page > 0) compose.swipeToPreviousPage(::settle)
         }
 
-        // Tapping the dots opens the next page; on the last page it wraps to the first.
-        compose.tapPageDots(::settle)
-        assertEquals(1 to count, compose.pagePosition())
-        assertNoPagingText("settings page 1 after a dot tap")
-        compose.goToPageWithDots(0, ::settle)
-        assertEquals(0 to count, compose.pagePosition())
+        // Tapping a dot opens that dot's page.
+        assertEquals((0 until count).toList(), compose.shownPageDots())
+        for (page in (count - 1) downTo 0) {
+            compose.tapPageDot(page, ::settle)
+            assertEquals(page to count, compose.pagePosition())
+            assertNoPagingText("settings page $page after a dot tap")
+        }
 
         compose.onNode(hasText("Back") and hasClickAction()).performClick()
         settle()
