@@ -378,7 +378,8 @@ class AboutScreenTest {
             "It stops when you tap Stop sharing, after 30 minutes with no computer connected, or when the phone loses Wi-Fi.",
             "never uses mobile data",
             "The connection is not encrypted (plain HTTP), so share only on a Wi-Fi you trust.",
-            "anywhere in the phone's shared storage, and nowhere else",
+            "anywhere in the phone's shared storage, and see how many tasks are open and due today, and nothing " +
+                "else",
             "All files access, which is off until you turn it on",
             "only to know which apps have notifications and how many",
             "only for Recent apps, Lock screen and the notifications panel",
