@@ -368,8 +368,9 @@ fun TasksRoute(
                 },
             )
         }
-        // Shopping (MVP-132).
-        if (isShopping) addAll(shoppingItemMenuItems(shoppingPages, task))
+        // Shopping (MVP-132). The list comes back on the page that holds the item, as after an add, however its page
+        // closes.
+        if (isShopping) addAll(shoppingItemMenuItems(shoppingPages, task) { addedId = task.id })
         add(TaskMenuItem("Delete") { popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } } })
     }
     val openMenu: (Task) -> Unit = { task ->
@@ -457,15 +458,8 @@ fun TasksRoute(
                 onRenameAisle = { old, new -> scope.launchWrite { repository.renameAisle(project.id, old, new) } },
                 onMoveAisle = { name, offset -> scope.launchWrite { repository.moveAisle(project.id, name, offset) } },
                 onDeleteAisle = { name -> scope.launchWrite { repository.deleteAisle(project.id, name) } },
-                // The list comes back on the page that now holds the item, as after an add.
-                onSetAisle = { id, aisle ->
-                    addedId = id
-                    scope.launchWrite { repository.setAisle(id, aisle) }
-                },
-                onSetAmount = { id, amount ->
-                    addedId = id
-                    scope.launchWrite { repository.setAmount(id, amount) }
-                },
+                onSetAisle = { id, aisle -> scope.launchWrite { repository.setAisle(id, aisle) } },
+                onSetAmount = { id, amount -> scope.launchWrite { repository.setAmount(id, amount) } },
                 modifier = modifier,
             )
         } else if (showingCompleted && isToDo && project != null) {

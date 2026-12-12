@@ -17,8 +17,18 @@ internal fun PopUpState.shoppingProjectMenuItems(
     add(TaskMenuItem("Aisles", pages::openAisles))
 }
 
-/** Shopping's entries of an item's long-press menu, between Edit and Delete: Amount and Aisle open their pages. */
-internal fun shoppingItemMenuItems(pages: ShoppingPagesState, task: Task): List<TaskMenuItem> = listOf(
-    TaskMenuItem("Amount") { pages.openItemAmount(task.id, task.amount) },
-    TaskMenuItem("Aisle") { pages.openItemAisle(task.id) },
-)
+/**
+ * Shopping's entries of an item's long-press menu, between Edit and Delete: Amount and Aisle open their pages, after
+ * [onOpen] (the route keeps the item's page to come back to).
+ */
+internal fun shoppingItemMenuItems(pages: ShoppingPagesState, task: Task, onOpen: () -> Unit = {}): List<TaskMenuItem> =
+    listOf(
+        TaskMenuItem("Amount") {
+            onOpen()
+            pages.openItemAmount(task.id, task.amount)
+        },
+        TaskMenuItem("Aisle") {
+            onOpen()
+            pages.openItemAisle(task.id)
+        },
+    )
