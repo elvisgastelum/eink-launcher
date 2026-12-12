@@ -1,0 +1,36 @@
+package com.elvisgastelum.einklauncher.domain.tasks
+
+import java.time.Instant
+
+/** The kind of a project, which decides how its tasks work. [storageId] is stored, so it never changes. */
+enum class ProjectType(val storageId: String) {
+    SIMPLE_LIST("simple_list"),
+    SHOPPING("shopping"),
+    CHECKLIST("checklist"),
+    HABIT_TRACKER("habit_tracker"),
+    TO_DO("to_do"),
+    DEVELOPMENT("development"),
+    ;
+
+    companion object {
+        /** Null for unknown or missing ids, so each caller picks its own fallback. */
+        fun fromStorageId(id: String?): ProjectType? = entries.firstOrNull { it.storageId == id }
+    }
+}
+
+/** A named list of tasks of one [type]. */
+data class Project(
+    val id: Long,
+    val name: String,
+    val type: ProjectType,
+    /** Manual position among projects; lower comes first. */
+    val order: Long,
+    val createdAt: Instant,
+) {
+    companion object {
+        /** Inbox, the To-do project that holds every task stored before projects existed. */
+        const val INBOX_ID = 1L
+        const val INBOX_NAME = "Inbox"
+        const val INBOX_ORDER = 1L
+    }
+}

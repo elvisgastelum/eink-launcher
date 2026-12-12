@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.time.Clock
 
 /**
  * Owns the single DataStore for the tasks file. DataStore forbids two active instances on
@@ -31,10 +33,19 @@ object TasksDataStore {
             ).also { instance = it }
         }
 
-    /** A corrupted file is replaced with empty preferences, so the task list starts empty. */
-    fun create(scope: CoroutineScope, file: File): DataStore<Preferences> =
+    /**
+     * A corrupted file is replaced with empty preferences, so the task list starts empty. [migrations] run before the
+     * first read or write; the default is the one-time [InboxMove]. Tests that write the file as an older build did
+     * pass none.
+     */
+    fun create(
+        scope: CoroutineScope,
+        file: File,
+        migrations: List<DataMigration<Preferences>> = listOf(InboxMove(Clock.systemUTC())),
+    ): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            migrations = migrations,
             scope = scope,
             produceFile = { file },
         )

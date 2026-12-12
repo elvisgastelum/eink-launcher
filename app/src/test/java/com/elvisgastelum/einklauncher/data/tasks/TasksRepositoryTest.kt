@@ -88,8 +88,8 @@ class TasksRepositoryTest {
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(30_000) { block() } }
 
     private val date = LocalDate.of(2026, 12, 10)
-    private val formatKey = intPreferencesKey("format_version")
-    private val tasksKey = stringPreferencesKey("tasks")
+    private val formatKey = intPreferencesKey("store_version")
+    private val tasksKey = stringPreferencesKey("project_tasks")
 
     @Test
     fun newStoreIsEmptyWithDefaults() = test {
@@ -138,7 +138,7 @@ class TasksRepositoryTest {
         val h = open(newFile())
         h.repo.add("a")
         val prefs = h.store.data.first()
-        assertEquals(1, prefs[formatKey])
+        assertEquals(2, prefs[formatKey])
         assertEquals(1, JSONArray(prefs[tasksKey]).length())
     }
 

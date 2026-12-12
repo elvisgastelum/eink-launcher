@@ -38,9 +38,11 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 /**
- * Fixture holds every stored name of the Tasks storage (the `tasks` file, the format version, the
- * task fields and the setting keys), each with a non-default value, as literal strings (never
- * derived from the production constants, keys or codec), so a renamed key or field fails here.
+ * Fixture holds every stored name of the Tasks storage before projects (the `tasks` file, the format
+ * version, the task fields and the setting keys), each with a non-default value, as literal strings
+ * (never derived from the production constants, keys or codec), so a renamed key or field fails here.
+ * It is written with no Inbox move, as the build before projects wrote it; the names the move adds
+ * are checked the same way after the writes.
  *
  * Runs under a plain [Application]: the launcher's own application opens the process-wide tasks
  * store on this same file at startup, and DataStore forbids a second active instance.
@@ -54,6 +56,9 @@ class TasksStoredNamesTest {
 
     private val formatVersionKey = intPreferencesKey("format_version")
     private val tasksKey = stringPreferencesKey("tasks")
+    private val storeVersionKey = intPreferencesKey("store_version")
+    private val projectsKey = stringPreferencesKey("projects")
+    private val projectTasksKey = stringPreferencesKey("project_tasks")
     private val nextIdKey = longPreferencesKey("next_id")
     private val autoClearKey = booleanPreferencesKey("auto_clear")
     private val autoClearDaysKey = intPreferencesKey("auto_clear_days")
@@ -81,15 +86,16 @@ class TasksStoredNamesTest {
 
     private fun open(): Handle {
         val (job, scope) = scope()
-        val store = TasksDataStore.create(scope, context.preferencesDataStoreFile(TasksDataStore.FILE_NAME))
         val clock = Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC)
+        val file = context.preferencesDataStoreFile(TasksDataStore.FILE_NAME)
+        val store = TasksDataStore.create(scope, file, migrations = listOf(InboxMove(clock)))
         return Handle(job, TasksRepository(store, clock, { ZoneOffset.UTC }, { Locale.UK }))
     }
 
     private suspend fun writeFixture() {
         file.parentFile?.mkdirs()
         val (job, scope) = scope()
-        val store = TasksDataStore.create(scope, file)
+        val store = TasksDataStore.create(scope, file, migrations = emptyList())
         store.edit {
             it[intPreferencesKey("format_version")] = 1
             it[stringPreferencesKey("tasks")] = TASKS_LITERAL
@@ -103,7 +109,7 @@ class TasksStoredNamesTest {
 
     private suspend fun readRaw(): Preferences {
         val (job, scope) = scope()
-        val store = TasksDataStore.create(scope, file)
+        val store = TasksDataStore.create(scope, file, migrations = emptyList())
         return store.data.first().also { job.cancelAndJoin() }
     }
 
@@ -153,36 +159,62 @@ class TasksStoredNamesTest {
         handle.job.cancelAndJoin()
 
         val raw = readRaw()
-        // The fixture already holds every name, so a write under a renamed key shows only as an extra name.
+        // The fixture already holds every old name, so a write under a renamed key shows only as an extra name.
         assertEquals(
-            setOf("format_version", "tasks", "next_id", "auto_clear", "auto_clear_days", "last_tab"),
+            setOf(
+                "format_version",
+                "tasks",
+                "next_id",
+                "auto_clear",
+                "auto_clear_days",
+                "last_tab",
+                "store_version",
+                "projects",
+                "project_tasks",
+            ),
             raw.asMap().keys.map { it.name }.toSet(),
         )
+        // The old task keys keep the fixture as it was, for a downgraded build; tasks are now written to project_tasks.
         assertEquals(1, raw[formatVersionKey])
+        assertEquals(TASKS_LITERAL, raw[tasksKey])
+        assertEquals(2, raw[storeVersionKey])
         assertEquals(43L, raw[nextIdKey])
         assertEquals(true, raw[autoClearKey])
         assertEquals(5, raw[autoClearDaysKey])
         assertEquals("today", raw[lastTabKey])
 
-        val tasks = JSONArray(raw[tasksKey])
+        val projects = JSONArray(raw[projectsKey])
+        assertEquals(1, projects.length())
+        val inbox = projects.getJSONObject(0)
+        assertEquals(setOf("id", "name", "type", "order", "createdAt"), inbox.keys().asSequence().toSet())
+        assertEquals(1L, inbox.getLong("id"))
+        assertEquals("Inbox", inbox.getString("name"))
+        assertEquals("to_do", inbox.getString("type"))
+        assertEquals(1L, inbox.getLong("order"))
+        assertEquals("2026-12-10T10:00:00Z", inbox.getString("createdAt"))
+
+        val tasks = JSONArray(raw[projectTasksKey])
         assertEquals(3, tasks.length())
         val first = tasks.getJSONObject(0)
         val second = tasks.getJSONObject(1)
         val third = tasks.getJSONObject(2)
-        assertEquals(setOf("id", "text", "priority", "order", "due"), first.keys().asSequence().toSet())
-        assertEquals(setOf("id", "text", "priority", "order", "doneAt"), second.keys().asSequence().toSet())
-        assertEquals(setOf("id", "text", "priority", "order"), third.keys().asSequence().toSet())
+        assertEquals(setOf("id", "project", "text", "priority", "order", "due"), first.keys().asSequence().toSet())
+        assertEquals(setOf("id", "project", "text", "priority", "order", "doneAt"), second.keys().asSequence().toSet())
+        assertEquals(setOf("id", "project", "text", "priority", "order"), third.keys().asSequence().toSet())
         assertEquals(3L, first.getLong("id"))
+        assertEquals(1L, first.getLong("project"))
         assertEquals("Call the bank", first.getString("text"))
         assertEquals("high", first.getString("priority"))
         assertEquals(20L, first.getLong("order"))
         assertEquals("2026-12-15", first.getString("due"))
         assertEquals(7L, second.getLong("id"))
+        assertEquals(1L, second.getLong("project"))
         assertEquals("Buy stamps", second.getString("text"))
         assertEquals("low", second.getString("priority"))
         assertEquals(10L, second.getLong("order"))
         assertEquals("2026-12-10T08:30:00Z", second.getString("doneAt"))
         assertEquals(42L, third.getLong("id"))
+        assertEquals(1L, third.getLong("project"))
         assertEquals("Water the plants", third.getString("text"))
         assertEquals("medium", third.getString("priority"))
     }
