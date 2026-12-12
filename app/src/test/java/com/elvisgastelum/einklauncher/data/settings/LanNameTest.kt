@@ -18,6 +18,8 @@ class LanNameTest {
         mapOf(
             "HiBreak" to "hibreak",
             "Hibreak S" to "hibreak-s",
+            "Hibreak\tS" to "hibreak-s",
+            "Hibreak\u00a0S" to "hibreak-s",
             "Elvis's Phone" to "elviss-phone",
             "Mi Tel\u00e9fono 13" to "mi-telfono-13",
             "  Pixel 8 Pro  " to "pixel-8-pro",

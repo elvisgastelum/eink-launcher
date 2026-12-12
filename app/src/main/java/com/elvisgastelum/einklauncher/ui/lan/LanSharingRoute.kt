@@ -41,7 +41,8 @@ import kotlinx.coroutines.flow.map
  * What LAN sharing uses from the app and from Android. The app's own comes from [AppContainer]
  * (com.elvisgastelum.einklauncher.AppContainer); tests provide fakes through [LocalLanSharing].
  * [wifiNameAccess] is the location access the screen asks for only to show the Wi-Fi name.
- * [now] is a monotonic clock in milliseconds; [lanName] is the stored name sharing announces as `<name>.local`.
+ * [now] is a monotonic clock in milliseconds; [lanName] is the name settings show, the stored one or the default made
+ * from the phone's name, which sharing announces as `<name>.local`.
  * [notificationAccess] is the permission Start sharing asks for so the notification shows. [keepSharing] starts the
  * foreground service that keeps sharing running after the screen is left ([LanSharingService]); false when Android
  * refused it. [localNetworkAccess] is the permission Android 17 needs before computers can reach the phone, and

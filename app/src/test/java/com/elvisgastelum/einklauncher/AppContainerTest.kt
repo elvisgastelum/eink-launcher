@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.os.UserManager
@@ -12,7 +13,13 @@ import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -49,6 +56,34 @@ class AppContainerTest {
             container.lanServerName(),
             runBlocking { container.settingsRepository.settings.first().lanName },
         )
+    }
+
+    @Test
+    fun aRenamedPhoneUpdatesTheNameSettingsShowAndTheServer() {
+        val resolver = context.contentResolver
+        Settings.Global.putString(resolver, Settings.Global.DEVICE_NAME, "Hibreak S")
+        val container = AppContainer(context)
+        val seen = MutableStateFlow<String?>(null)
+        val collector = CoroutineScope(Dispatchers.IO).launch {
+            container.settingsRepository.settings.collect { seen.value = it.lanName }
+        }
+        try {
+            runBlocking { withTimeout(10_000) { seen.first { it == "hibreak-s" } } }
+            Settings.Global.putString(resolver, Settings.Global.DEVICE_NAME, "Reader")
+            runBlocking {
+                withTimeout(10_000) {
+                    while (seen.value != "reader") {
+                        // Repeated, because the collector may not have registered its observer yet.
+                        resolver.notifyChange(Settings.Global.getUriFor(Settings.Global.DEVICE_NAME), null)
+                        shadowOf(Looper.getMainLooper()).idle()
+                        delay(20)
+                    }
+                }
+            }
+            assertEquals("reader", container.lanServerName())
+        } finally {
+            runBlocking { collector.cancelAndJoin() }
+        }
     }
 
     @Test

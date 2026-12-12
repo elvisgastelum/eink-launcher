@@ -12,8 +12,10 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
 import java.io.IOException
 
@@ -42,7 +44,10 @@ class SettingsRepository(
         true
     }
 
-    val settings: Flow<LauncherSettings> = preferences.map(::readSettings).distinctUntilChanged()
+    // The phone-made default name follows a renamed phone while the settings are collected.
+    val settings: Flow<LauncherSettings> =
+        combine(preferences, deviceName.changes().onStart { emit(Unit) }) { prefs, _ -> readSettings(prefs) }
+            .distinctUntilChanged()
     val favorites: Flow<List<AppKey>> = preferences.map(::readFavorites).distinctUntilChanged()
     val hiddenApps: Flow<Set<AppKey>> = preferences.map(::readHidden).distinctUntilChanged()
     val customLabels: Flow<Map<AppKey, String>> = preferences.map(::readLabels).distinctUntilChanged()
@@ -69,10 +74,15 @@ class SettingsRepository(
     suspend fun setTasksOnHome(value: TasksOnHome) = edit { it[Keys.TASKS_ON_HOME] = value.storageId }
     suspend fun setHapticFeedback(value: HapticFeedback) = edit { it[Keys.HAPTIC_FEEDBACK] = value.storageId }
 
-    /** Stores the [LanName.normalize]d [value] and returns true, or stores nothing and returns false when it is not valid. */
+    /**
+     * Stores the [LanName.normalize]d [value] and returns true, or stores nothing and returns false when it is not
+     * valid. Saving the default made from the phone's name removes the stored name instead, so the name keeps
+     * following the phone; the default is never stored.
+     */
     suspend fun setLanName(value: String): Boolean {
         val name = LanName.validOrNull(value) ?: return false
-        edit { it[Keys.LAN_NAME] = name }
+        val isDefault = name == defaultLanName()
+        edit { if (isDefault) it.remove(Keys.LAN_NAME) else it[Keys.LAN_NAME] = name }
         return true
     }
 
@@ -191,8 +201,8 @@ class SettingsRepository(
     )
 
     /**
-     * The LAN name used while no valid one is stored: made from the phone's own name each time it is read (so a
-     * renamed phone is followed) and never stored.
+     * The LAN name used while no valid one is stored: made from the phone's own name each time it is read
+     * ([settings] reads it again when the phone is renamed) and never stored.
      */
     fun defaultLanName(): String = LanName.fromDeviceName(deviceName.deviceName())
 

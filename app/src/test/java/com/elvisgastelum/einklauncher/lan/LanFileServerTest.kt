@@ -144,7 +144,7 @@ class LanFileServerTest {
                 "127.0.0.1",
                 port,
                 "482913",
-                localHost = "hibreak.local",
+                localHost = "eink-launcher.local",
                 nameStatus = LanNameStatus.Unavailable,
             ),
             state,
