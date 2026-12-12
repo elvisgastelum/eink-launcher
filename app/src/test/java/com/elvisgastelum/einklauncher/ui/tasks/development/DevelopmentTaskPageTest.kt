@@ -20,8 +20,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -40,6 +38,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,19 +81,20 @@ class DevelopmentTaskPageTest {
     private val zone: ZoneId = ZoneOffset.UTC
     private val today: LocalDate = LocalDate.of(2026, 12, 10)
     private val job = Job()
-    private lateinit var store: DataStore<Preferences>
+    private lateinit var store: GatedStore
     private lateinit var repository: TasksRepository
     private var work = 0L
 
     @Before
     fun setUp() {
-        store = TasksDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "tasks.preferences_pb"))
+        store = GatedStore(TasksDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "tasks.preferences_pb")))
         repository = TasksRepository(store, clock, { zone }, { Locale.US })
         work = runBlocking { repository.createProject("Work", ProjectType.DEVELOPMENT)!! }
     }
 
     @After
     fun tearDown() {
+        store.gate?.complete(Unit)
         runBlocking { job.cancelAndJoin() }
     }
 
@@ -188,6 +188,8 @@ class DevelopmentTaskPageTest {
     }
 
     private fun badges() = compose.onAllNodesWithTag(EFFORT_BADGE_TAG).fetchSemanticsNodes()
+
+    private fun barExists() = compose.onAllNodesWithTag(UNDO_BAR_TAG).fetchSemanticsNodes().isNotEmpty()
 
     private fun badgeText(node: androidx.compose.ui.semantics.SemanticsNode) =
         node.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { it.text }
@@ -357,6 +359,76 @@ class DevelopmentTaskPageTest {
         // Done is the last section: the list opens on the last page, not the first.
         waitForText("Task 01")
         assertTrue(!exists("Task 02"))
+    }
+
+    /** Acceptance 14.68: leaving the page, by its Back or the system Back, ends its Undo; the list shows none. */
+    @Test
+    fun leavingThePageEndsItsUndo() {
+        seed("Plan", DevelopmentState.IN_PROGRESS)
+        seed("Other")
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        stateCell(DevelopmentState.IN_REVIEW).performClick()
+        waitForText(undoLabel("Plan", DevelopmentState.IN_REVIEW))
+        pressBack()
+        waitForNoPage()
+        waitForText("Plan")
+        compose.waitForIdle()
+        assertTrue(!barExists())
+        // The page's own Back does too.
+        openPage("Plan")
+        stateCell(DevelopmentState.DONE).performClick()
+        waitForText(undoLabel("Plan", DevelopmentState.DONE))
+        action("Back").performClick()
+        waitForNoPage()
+        waitForText("Plan")
+        compose.waitForIdle()
+        assertTrue(!barExists())
+        assertEquals(DevelopmentState.DONE, stored("Plan").state)
+    }
+
+    @Test
+    fun aStateChangeStoredAfterTheSystemBackBringsNoUndoToTheList() {
+        seed("Plan", DevelopmentState.TO_DO)
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        stateCell(DevelopmentState.IN_REVIEW).performClick()
+        pressBack()
+        waitForNoPage()
+        waitForText("Work ▾")
+        hold.complete(Unit)
+        store.gate = null
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
+        waitForStored("Plan") { it.state == DevelopmentState.IN_REVIEW }
+        compose.waitForIdle()
+        assertTrue(!barExists())
+    }
+
+    @Test
+    fun aDoubleTapOnAStateOnThePageIsOneChangeWithItsUndo() {
+        seed("Plan", DevelopmentState.IN_PROGRESS)
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        val writes = store.writes
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        // The second tap lands before the first change is stored, while the page still shows In progress.
+        stateCell(DevelopmentState.DONE).performClick()
+        stateCell(DevelopmentState.DONE).performClick()
+        hold.complete(Unit)
+        store.gate = null
+        waitForStored("Plan") { it.state == DevelopmentState.DONE }
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
+        assertEquals(writes + 1, store.writes)
+        waitForText(undoLabel("Plan", DevelopmentState.DONE))
+        action("Undo").performClick()
+        waitForStored("Plan") { it.state == DevelopmentState.IN_PROGRESS }
+        assertNull(stored("Plan").doneAt)
     }
 
     @Test

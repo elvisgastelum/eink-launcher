@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -298,6 +299,57 @@ class EffortStoreTest {
 
         assertEquals(efforts, repo.tasks.first().map { it.id to it.effort })
         assertEquals(3, repo.tasks.first().single { it.id == 7L }.effort)
+    }
+
+    /** A clock a test moves on. */
+    private class MovingClock(var now: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = fixed(now, zone)
+        override fun instant(): Instant = now
+    }
+
+    @Test
+    fun effortSurvivesAStateChangeItsUndoClearDoneAndAutoClear() = test {
+        val moving = MovingClock(Instant.parse("2026-12-12T10:00:00Z"))
+        val repo = TasksRepository(CountingStore(), moving, { ZoneOffset.UTC }, { Locale.UK })
+        val work = repo.createProject("Work", ProjectType.DEVELOPMENT)!!
+        val plan = repo.add(text = "Plan", projectId = work, state = DevelopmentState.TO_DO)!!
+        val ship = repo.add(text = "Ship", projectId = work, state = DevelopmentState.TO_DO)!!
+        val milk = repo.add(text = "Buy milk")!!
+        repo.setEffort(plan, 5)
+        repo.setEffort(ship, 8)
+        repo.setEffort(milk, 1)
+        suspend fun task(id: Long) = repo.tasks.first().single { it.id == id }
+
+        val started = repo.setState(plan, DevelopmentState.IN_PROGRESS)!!
+        assertEquals(DevelopmentState.IN_PROGRESS, task(plan).state)
+        assertEquals(5, task(plan).effort)
+        val done = repo.setState(plan, DevelopmentState.DONE)!!
+        assertEquals(moving.now, task(plan).doneAt)
+        assertEquals(5, task(plan).effort)
+        repo.undoState(done)
+        assertEquals(DevelopmentState.IN_PROGRESS, task(plan).state)
+        assertNull(task(plan).doneAt)
+        assertEquals(5, task(plan).effort)
+        repo.undoState(started)
+        assertEquals(DevelopmentState.TO_DO, task(plan).state)
+        assertEquals(5, task(plan).effort)
+
+        // Clear done takes the done Inbox task; every other task keeps its effort.
+        repo.setDone(milk, true)
+        repo.clearDone()
+        assertEquals(setOf(plan to 5, ship to 8), repo.tasks.first().map { it.id to it.effort }.toSet())
+
+        // Auto clear, on its 7-day preset, takes an Inbox task done 8 days ago; the others keep their effort.
+        val old = repo.add(text = "Post the letter")!!
+        repo.setEffort(old, 2)
+        repo.setDone(old, true)
+        repo.setState(ship, DevelopmentState.IN_REVIEW)
+        moving.now = moving.now.plus(Duration.ofDays(8))
+        repo.setAutoClearEnabled(true)
+        repo.runAutoClear()
+        assertEquals(setOf(plan to 5, ship to 8), repo.tasks.first().map { it.id to it.effort }.toSet())
+        assertEquals(DevelopmentState.IN_REVIEW, task(ship).state)
     }
 
     /** An in-memory store, with no Inbox move, that counts its edits. */

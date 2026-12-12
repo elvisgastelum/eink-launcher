@@ -19,8 +19,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -38,15 +36,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,37 +94,6 @@ class DevelopmentRouteTest {
         store.gate?.complete(Unit)
         store.shown?.complete(Unit)
         runBlocking { job.cancelAndJoin() }
-    }
-
-    /**
-     * The tasks store, whose writes wait while [gate] is set and not completed, so a test can act before one lands. While
-     * [shown] is set and not completed, the screen is not told about new data yet, so a test can act after a write
-     * returns and before the list shows it.
-     */
-    private class GatedStore(private val inner: DataStore<Preferences>) : DataStore<Preferences> {
-        @Volatile
-        var gate: CompletableDeferred<Unit>? = null
-
-        @Volatile
-        var shown: CompletableDeferred<Unit>? = null
-
-        private val started = AtomicInteger()
-        private val ended = AtomicInteger()
-
-        /** True when every write started so far has returned. */
-        val settled: Boolean get() = started.get() == ended.get()
-
-        override val data: Flow<Preferences> = inner.data.onEach { shown?.await() }
-
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-            started.incrementAndGet()
-            try {
-                gate?.await()
-                return inner.updateData(transform)
-            } finally {
-                ended.incrementAndGet()
-            }
-        }
     }
 
     /** Shows the route on Inbox, switches to Work and waits for its title. */
