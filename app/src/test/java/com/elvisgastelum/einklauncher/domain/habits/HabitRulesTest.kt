@@ -97,6 +97,26 @@ class HabitRulesTest {
     }
 
     @Test
+    fun fixingADayDoesItOrUndoesIt() {
+        val read = habit(1)
+        assertEquals(1, HabitRules.fix(read, 0))
+        assertEquals(0, HabitRules.fix(read, 1))
+        // A count habit's day takes the whole target, and a done one goes back to nothing.
+        val water = habit(2, kind = HabitKind.COUNT, target = 8)
+        assertEquals(8, HabitRules.fix(water, 0))
+        assertEquals(8, HabitRules.fix(water, 5))
+        assertEquals(0, HabitRules.fix(water, 8))
+        assertEquals(0, HabitRules.fix(water, 12))
+    }
+
+    @Test
+    fun lessOneTakesOneOffAndNeverGoesBelowNothing() {
+        assertEquals(4, HabitRules.lessOne(5))
+        assertEquals(0, HabitRules.lessOne(1))
+        assertEquals(0, HabitRules.lessOne(0))
+    }
+
+    @Test
     fun aDayIsDoneWhenItsCountMeetsTheTarget() {
         assertTrue(HabitRules.isDone(habit(1), 1))
         assertFalse(HabitRules.isDone(habit(1), 0))
