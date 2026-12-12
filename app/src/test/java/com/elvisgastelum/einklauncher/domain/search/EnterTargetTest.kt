@@ -99,17 +99,17 @@ class EnterTargetTest {
     }
 
     @Test
-    fun settingsSinglePrefixResultHasNoTarget() {
-        val settings = item("settings", "Settings", isSettings = true)
+    fun settingsSinglePrefixResultIsTheTarget() {
+        val settings = item("settings", "E-Ink Launcher Settings", isSettings = true)
 
-        assertNull(enterTarget(listOf(result(settings, MatchKind.PREFIX))))
+        assertEquals(settings, enterTarget(listOf(result(settings, MatchKind.PREFIX))))
     }
 
     @Test
-    fun settingsSingleFuzzyResultHasNoTarget() {
-        val settings = item("settings", "Settings", isSettings = true)
+    fun settingsSingleFuzzyResultIsTheTarget() {
+        val settings = item("settings", "E-Ink Launcher Settings", isSettings = true)
 
-        assertNull(enterTarget(listOf(result(settings, MatchKind.FUZZY))))
+        assertEquals(settings, enterTarget(listOf(result(settings, MatchKind.FUZZY))))
     }
 
     @Test
