@@ -136,14 +136,15 @@ Also, at "Text size: XL":
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 5.1 | Have more favorites than fit on one home page (up to 24). Swipe up, then down, on home. | Up shows the next page of favorites, down the previous one. Dots on the right edge mark the current page. | ☐ Pass ☐ Fail |
-| 5.2 | Tap another dot. | Home jumps to that page. | ☐ Pass ☐ Fail |
+| 5.2 | Tap the dots on the right edge. | Home opens the next page. On the last page, a tap opens the first page. | ☐ Pass ☐ Fail |
 | 5.3 | Keep only as many favorites as fit on one page. | No dots are shown. | ☐ Pass ☐ Fail |
 | 5.4 | Open the all-apps list. Swipe up, then down. | The list pages the same way. On the right edge there is an A-Z letter index instead of dots: a tight column of small bold letters that starts level with the first row, not spread over the whole height. | ☐ Pass ☐ Fail |
 | 5.5 | Look at the letter index. | Only letters that start an app name are listed; names that start with a digit, a symbol or a non-Latin letter are under "#". Every letter is bold; the current letter is one step larger and heavier, and the spacing stays the same around it. | ☐ Pass ☐ Fail |
 | 5.6 | Tap a letter, then slide a finger along the letters. Then swipe up on the empty space below the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter, and Back does not open. The swipe below the letters turns to the next page. | ☐ Pass ☐ Fail |
 | 5.7 | Go to the last page of the list. | Its last row is "E-Ink Launcher Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
-| 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
+| 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways by swipe, and each tap on its dots opens the next page. | ☐ Pass ☐ Fail |
 | 5.9 | After 5.7, press Back. Then go to page 2 of home, open the all-apps list and press Back. Open the list again and swipe left to right on it. | The list shows its last page again. Home shows page 2 both times. | ☐ Pass ☐ Fail |
+| 5.10 | At text sizes S, M, L and XL, look at the page dots on home, app list search, Settings, About, the permission page, first run, Favorites order and Tasks. Then, with TalkBack on, tap the dots on the last page of each. On Privacy page 3 at size M, read the text. | Each dot is a rounded square: the current page filled, the others outlined. The dots sit one margin in from the right edge and are centred vertically. One tap on the dots opens the next page, and the last page wraps to the first. TalkBack says "Page n of N". Every text ends clearly before the dots. | ☐ Pass ☐ Fail |
 
 Known limit: app names in non-Latin scripts are all grouped under "#".
 
