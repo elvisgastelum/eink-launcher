@@ -18,11 +18,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -53,11 +56,19 @@ class SettingsRepositoryTest {
 
     private class Handle(val job: Job, val repo: SettingsRepository)
 
-    private fun open(file: File, deviceName: String? = null): Handle {
+    private fun open(file: File, deviceName: String? = null): Handle = open(file, DeviceNameSource { deviceName })
+
+    private fun open(file: File, source: DeviceNameSource): Handle {
         val job = Job()
         jobs += job
         val scope = CoroutineScope(Dispatchers.IO + job)
-        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file), DeviceNameSource { deviceName }))
+        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file), source))
+    }
+
+    private class FakeDeviceName(initial: String?) : DeviceNameSource {
+        val name = MutableStateFlow(initial)
+        override fun deviceName() = name.value
+        override fun changes(): Flow<Unit> = name.map { }
     }
 
     private fun newRepo(
@@ -755,6 +766,44 @@ class SettingsRepositoryTest {
         assertTrue(repo.setLanName("kitchen"))
         assertEquals("elviss-phone", repo.defaultLanName())
         assertEquals("kitchen", repo.current().lanName)
+    }
+
+    @Test
+    fun aRenamedPhoneChangesTheDefaultForALongLivedCollector() = test {
+        val fake = FakeDeviceName("Hibreak S")
+        val repo = open(File(tmp.root, "settings.preferences_pb"), fake).repo
+        val seen = MutableStateFlow<String?>(null)
+        val collector = CoroutineScope(Dispatchers.IO).launch { repo.settings.collect { seen.value = it.lanName } }
+        try {
+            seen.first { it == "hibreak-s" }
+            fake.name.value = "Reader"
+            seen.first { it == "reader" }
+        } finally {
+            collector.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun aRenamedPhoneLeavesAStoredNameAlone() = test {
+        val fake = FakeDeviceName("Hibreak S")
+        val repo = open(File(tmp.root, "settings.preferences_pb"), fake).repo
+        assertTrue(repo.setLanName("kitchen"))
+        fake.name.value = "Reader"
+        assertEquals("kitchen", repo.current().lanName)
+    }
+
+    @Test
+    fun savingThePhonesDefaultStoresNothingSoTheNameFollowsThePhone() = test {
+        val file = File(tmp.root, "settings.preferences_pb")
+        val fake = FakeDeviceName("Hibreak S")
+        val handle = open(file, fake)
+        assertTrue(handle.repo.setLanName("kitchen"))
+        assertTrue(handle.repo.setLanName("Hibreak-S"))
+        assertEquals("hibreak-s", handle.repo.current().lanName)
+        fake.name.value = "Reader"
+        assertEquals("reader", handle.repo.current().lanName)
+        handle.job.cancelAndJoin()
+        assertNull(readRaw(file)[stringPreferencesKey("lan_name")])
     }
 
     @Test

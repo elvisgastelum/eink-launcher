@@ -68,7 +68,10 @@ class AppContainer(val context: Context) {
         )
     }
 
-    /** The name the LAN server announces as `<name>.local`: the one settings show, stored or made from the phone's name. */
+    /**
+     * The name the LAN server announces as `<name>.local`: the one settings show, stored or made from the phone's
+     * name.
+     */
     internal fun lanServerName(): String = runBlocking { settingsRepository.settings.first().lanName }
 
     /** The phone's Wi-Fi, for the LAN sharing screen and for stopping sharing when the Wi-Fi goes or changes. */

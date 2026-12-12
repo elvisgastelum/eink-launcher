@@ -1,7 +1,14 @@
 package com.elvisgastelum.einklauncher.data.settings
 
 import android.content.Context
+import android.content.ContentResolver
+import android.database.ContentObserver
 import android.provider.Settings
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Why a typed name cannot be the LAN page's name (screen 25). */
 enum class LanNameProblem {
@@ -50,13 +57,14 @@ object LanName {
 
     /**
      * The default name made from the phone's own name in Android settings ([deviceName], null when it has none):
-     * [normalize]d, spaces become hyphens, every other character outside a to z, 0 to 9 and hyphen is dropped, hyphens
-     * are trimmed from both ends, the result is cut to [MAX_LENGTH] characters and a hyphen left at the end by the cut
-     * is trimmed. [FALLBACK] when nothing usable is left.
+     * [normalize]d, any space becomes a hyphen, every other character outside a to z, 0 to 9 and hyphen is dropped,
+     * hyphens are trimmed from both ends, the result is cut to [MAX_LENGTH] characters and a hyphen left at the end by
+     * the cut is trimmed. [FALLBACK] when nothing usable is left.
      */
     fun fromDeviceName(deviceName: String?): String {
         val label = normalize(deviceName.orEmpty())
-            .replace(' ', '-')
+            .map { if (it.isWhitespace()) '-' else it }
+            .joinToString("")
             .filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }
             .trim('-')
             .take(MAX_LENGTH)
@@ -74,17 +82,37 @@ object LanName {
 fun interface DeviceNameSource {
     fun deviceName(): String?
 
+    /** Emits each time the phone's name may have changed; a name that never changes emits nothing. */
+    fun changes(): Flow<Unit> = emptyFlow()
+
     companion object {
         /** Reads [Settings.Global.DEVICE_NAME], which needs no permission; a failed read counts as no name. */
         fun android(context: Context): DeviceNameSource {
-            val resolver = context.applicationContext.contentResolver
-            return DeviceNameSource {
-                try {
-                    Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME)
-                } catch (e: RuntimeException) {
-                    null
-                }
-            }
+            return AndroidDeviceNameSource(context.applicationContext.contentResolver)
         }
     }
+}
+
+private class AndroidDeviceNameSource(private val resolver: ContentResolver) : DeviceNameSource {
+    override fun deviceName(): String? = try {
+        Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME)
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    override fun changes(): Flow<Unit> = callbackFlow {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        // A refused registration only means the name is not followed live; it is still read on every settings read.
+        val registered = try {
+            resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.DEVICE_NAME), false, observer)
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
+        awaitClose { if (registered) resolver.unregisterContentObserver(observer) }
+    }.conflate()
 }

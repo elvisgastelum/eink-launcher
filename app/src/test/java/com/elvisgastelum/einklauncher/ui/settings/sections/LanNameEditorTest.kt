@@ -209,6 +209,18 @@ class LanNameEditorTest {
     }
 
     @Test
+    fun resetThenSaveFollowsThePhonesNameAgain() {
+        runBlocking { repository.setLanName("kitchen") }
+        render("kitchen")
+        click("Reset")
+        click("Save")
+        waitFor { backs == 1 }
+        assertEquals("hibreak-s", stored().lanName)
+        phoneName = "Reader"
+        assertEquals("reader", stored().lanName)
+    }
+
+    @Test
     fun resetOnAPhoneWithNoUsableNamePutsEinkLauncher() {
         phoneName = "!!!"
         render("kitchen")
