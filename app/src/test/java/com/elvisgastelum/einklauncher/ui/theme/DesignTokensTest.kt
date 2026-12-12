@@ -69,24 +69,41 @@ class DesignTokensTest {
         assertEquals(24.dp, EInkSizes.PopUpMargin)
     }
 
+    private fun assertPitches(label: String, expected: List<Float>, actual: List<Float>) {
+        assertEquals(label, expected.size, actual.size)
+        expected.zip(actual).forEachIndexed { i, (e, a) -> assertEquals("$label $i", e, a, 0.01f) }
+    }
+
     @Test
-    fun oneLineRowsAre175TimesTheirTextSizeAndAtLeast48dp() {
+    fun oneLineRowsAre13TimesTheirTextSizeAndAtLeastTheirLineHeight() {
         val density = Density(1f)
         fun pitch(role: (EInkTypography) -> TextStyle) = TextSize.entries.map { size ->
             EInkSpacing.forTextSize(size).rowPitch(role(einkTypography(LauncherTypeface.INTER, size)), density).value
         }
-        assertEquals("favorites", listOf(49f, 56f, 63f, 77f), pitch { it.favorites })
-        assertEquals("app list", listOf(48f, 49f, 56f, 70f), pitch { it.appRow })
-        assertEquals("settings sections", listOf(48f, 48f, 49f, 63f), pitch { it.settingName })
+        assertPitches("favorites", listOf(36.4f, 41.6f, 46.8f, 57.2f), pitch { it.favorites })
+        assertPitches("app list", listOf(32f, 36.4f, 41.6f, 52f), pitch { it.appRow })
+        assertPitches("settings sections", listOf(28f, 32f, 36.4f, 46.8f), pitch { it.settingName })
     }
 
     @Test
     fun rowPaddingIsWhatThePitchAddsToOneLine() {
         val density = Density(1f)
         TextSize.entries.forEach { size ->
-            val role = einkTypography(LauncherTypeface.INTER, size).settingName
-            val padding = EInkSpacing.forTextSize(size).rowPadding(role, density).value
-            assertEquals("$size", role.fontSize.value * 1.75f, role.lineHeight.value + 2 * padding, 0.01f)
+            val typography = einkTypography(LauncherTypeface.INTER, size)
+            val spacing = EInkSpacing.forTextSize(size)
+            val roles = mapOf(
+                "favorites" to typography.favorites,
+                "appRow" to typography.appRow,
+                "settingName" to typography.settingName,
+            )
+            roles.forEach { (name, role) ->
+                assertEquals(
+                    "$size $name",
+                    spacing.rowPitch(role, density).value,
+                    role.lineHeight.value + 2 * spacing.rowPadding(role, density).value,
+                    0.01f,
+                )
+            }
         }
     }
 

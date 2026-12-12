@@ -143,8 +143,8 @@ internal fun SettingsNameValueRow(name: String, value: String?, onClick: (() -> 
 
 /**
  * The least height of a [SettingsNameValueRow]. A row with only its name, such as a section on the Settings screen,
- * follows the measured row pitch (1.75 x the name's size, at least 48 dp); a row with a [value] below is at least the
- * touch target.
+ * follows the measured row pitch (1.3 x the name's size, never shorter than its line height); a row with a [value] below
+ * is at least the touch target.
  */
 @Composable
 @ReadOnlyComposable

@@ -775,12 +775,14 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun rowsAreAtLeastFortyEightDp() {
+    fun touchTargetsAreAtLeastFortyEightDpAndSectionRowsTheirPitch() {
         show()
         compose.onNodeWithText("Close").assertHeightIsAtLeast(48.dp)
+        // Section rows hold only a name: 1.3 x its 24 sp size is under its 32 sp line height at M,
+        // which sets their height.
         sectionRows.keys.forEach { section ->
             reveal(section)
-            compose.onNode(row(section)).assertHeightIsAtLeast(48.dp)
+            compose.onNode(row(section)).assertHeightIsAtLeast(32.dp)
         }
         openSection("Display")
         compose.onNode(hasText("Back") and hasClickAction()).assertHeightIsAtLeast(48.dp)
@@ -792,7 +794,8 @@ class SettingsScreenTest {
         pressBack()
         openSection("More")
         reveal("Hidden apps")
-        compose.onNode(row("Hidden apps")).assertHeightIsAtLeast(48.dp)
+        // A row with only its name, like the sections: its 32 sp line height at M sets it.
+        compose.onNode(row("Hidden apps")).assertHeightIsAtLeast(32.dp)
     }
 
     @Test

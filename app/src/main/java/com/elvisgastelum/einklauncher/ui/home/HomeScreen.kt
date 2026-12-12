@@ -151,8 +151,9 @@ fun HomeScreen(
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
     val footerGap = EInkTheme.spacing.S
-    // Favorites in their 32 Bold role, one row every 1.75 x the text size and at least 48 dp, the measured standard
-    // (56 dp at text size M: 9 per page on the HiBreak S). Each one taps and long-presses only on its name.
+    // Favorites in their 32 Bold role, one row every 1.3 x the text size and never shorter than its line height (about
+    // 42 dp at text size M), and at most MAX_FAVORITES_PER_PAGE (9) on a page. Each one taps and long-presses only on
+    // its name.
     val rowStyle = EInkTheme.typography.favorites
     // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
@@ -257,7 +258,7 @@ fun HomeScreen(
                     val bottomHeight = footerGapPx + footerHeight + signGapPx + signHeight
                     val available = (height - headerHeight - spacerPx - bottomHeight).coerceAtLeast(0)
                     val availableDp = available.toDp()
-                    val rows = maxOf(Paging.rowsPerPage(available, rowHeight), 1)
+                    val rows = favoriteRowsPerPage(available, rowHeight)
                     val count = favoritePageCount(favorites.size, rows)
                     if (pageCountState.intValue != count) {
                         pageCountState.intValue = count

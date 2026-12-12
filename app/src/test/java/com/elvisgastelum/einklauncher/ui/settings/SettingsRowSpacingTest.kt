@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Settings rows keep 48 dp at S and M and grow with the text from L; row padding is the S gap. */
@@ -50,7 +51,9 @@ class SettingsRowSpacingTest {
 
     private val job = Job()
     private var textSize by mutableStateOf(TextSize.S)
-    private val sectionRowHeights = mapOf(TextSize.S to 48f, TextSize.M to 48f, TextSize.L to 49f, TextSize.XL to 63f)
+    private val sectionRowHeights =
+        mapOf(TextSize.S to 28f, TextSize.M to 32f, TextSize.L to 36.4f, TextSize.XL to 46.8f)
+    private val sectionLineHeights = mapOf(TextSize.S to 28f, TextSize.M to 32f, TextSize.L to 36f, TextSize.XL to 44f)
     private val sGaps = mapOf(TextSize.S to 7f, TextSize.M to 8f, TextSize.L to 9f, TextSize.XL to 11f)
 
     @After
@@ -94,13 +97,18 @@ class SettingsRowSpacingTest {
     }
 
     @Test
+    // Real font metrics: at S and M the line height, not 1.3 x the size, sets the row.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun sectionRowsScaleWithText() {
         showSettings()
         TextSize.entries.forEach { size ->
             at(size) {
                 val row = compose.onNode(hasText("Display") and hasClickAction()).getUnclippedBoundsInRoot()
                 assertDp("Section row at $size", sectionRowHeights.getValue(size), row.height)
-                assertTrue("Section row at $size is at least 48 dp", row.height.value >= 48f - tolerance)
+                assertTrue(
+                    "Section row at $size is at least its line height",
+                    row.height.value >= sectionLineHeights.getValue(size) - tolerance,
+                )
             }
         }
     }

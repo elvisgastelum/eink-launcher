@@ -98,7 +98,9 @@ class LauncherAppRowTest {
             val row = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNode()
             val bounds = row.boundsInRoot
             if (bounds.left / density < -0.5f || bounds.right / density > 360.5f) failures += "ROW OUT $ctx: $bounds"
-            if (bounds.height / density < 47.5f) failures += "ROW SHORT $ctx: ${bounds.height / density}dp"
+            // At least the row pitch of its 24, 28, 32 or 40 sp text: 1.3 x the size, never under the line height.
+            val pitch = mapOf(TextSize.S to 32f, TextSize.M to 36.4f, TextSize.L to 41.6f, TextSize.XL to 52f)
+            if (bounds.height / density < pitch.getValue(size) - 0.5f) failures += "ROW SHORT $ctx: ${bounds.height / density}dp"
             val result = layoutOf(labelNode(longLabel))
             if (!result.isLineEllipsized(0)) failures += "NOT ELLIPSIZED $ctx: lines=${result.lineCount}"
             if (result.lineCount != 1) failures += "WRAPPED $ctx: lines=${result.lineCount}"
@@ -197,8 +199,9 @@ class LauncherAppRowTest {
     }
 
     @Test fun theCallerPicksTheTextRoleAndRowsFollowItsPitch() {
-        // The measured standard: a row every 1.75 x the text size, at least 48 dp (favorites 28, 32, 36 and 44 sp).
-        val pitch = mapOf(TextSize.S to 49f, TextSize.M to 56f, TextSize.L to 63f, TextSize.XL to 77f)
+        // The measured standard: a row every 1.3 x the text size, never shorter than its line height
+        // (favorites 28, 32, 36 and 44 sp).
+        val pitch = mapOf(TextSize.S to 36.4f, TextSize.M to 41.6f, TextSize.L to 46.8f, TextSize.XL to 57.2f)
         for (size in TextSize.entries) {
             var favorites: TextStyle? = null
             show(size) {
@@ -215,9 +218,10 @@ class LauncherAppRowTest {
         }
     }
 
-    @Test fun appListRowsFollowTheirPitchAndStayAtLeast48dp() {
-        // App list rows (24, 28, 32 and 40 sp): 1.75 x the size is under 48 dp at S, so the touch minimum sets it there.
-        val pitch = mapOf(TextSize.S to 48f, TextSize.M to 49f, TextSize.L to 56f, TextSize.XL to 70f)
+    @Test fun appListRowsFollowTheirPitchAndStayAtLeastTheirLineHeight() {
+        // App list rows (24, 28, 32 and 40 sp): 1.3 x the size is under the 32 sp line height at S,
+        // so the line height sets it there.
+        val pitch = mapOf(TextSize.S to 32f, TextSize.M to 36.4f, TextSize.L to 41.6f, TextSize.XL to 52f)
         for (size in TextSize.entries) {
             show(size) { LauncherAppRow(label = "Asana", layout = AppRowLayout.LEFT, onClick = {}) }
             assertEquals("$size row height", pitch.getValue(size), rowBounds().height / density, 1f / density)

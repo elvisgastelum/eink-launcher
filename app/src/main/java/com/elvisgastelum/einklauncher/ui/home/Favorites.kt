@@ -3,6 +3,7 @@ package com.elvisgastelum.einklauncher.ui.home
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.domain.paging.Paging
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
@@ -25,6 +26,16 @@ fun favoritePageCount(count: Int, rowsPerPage: Int): Int {
     if (count <= 0 || rowsPerPage <= 0) return 1
     return (count + rowsPerPage - 1) / rowsPerPage
 }
+
+/** Home shows at most this many favorites on a page, however many rows the text size fits (owner, 2026-12-12). */
+const val MAX_FAVORITES_PER_PAGE = 9
+
+/**
+ * Favorites on one home page: as many rows [rowHeightPx] tall as [availableHeightPx] fits ([Paging.rowsPerPage], at
+ * least 1), and at most [MAX_FAVORITES_PER_PAGE].
+ */
+fun favoriteRowsPerPage(availableHeightPx: Int, rowHeightPx: Int): Int =
+    Paging.rowsPerPage(availableHeightPx, rowHeightPx).coerceAtMost(MAX_FAVORITES_PER_PAGE)
 
 /** The [items] shown on [page] (0-based) at [rowsPerPage] rows each; empty when the page is out of range. */
 fun <T> favoritesOnPage(items: List<T>, page: Int, rowsPerPage: Int): List<T> {

@@ -214,15 +214,16 @@ class HomeSharingSignTest {
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `the sign takes rows from each page on the HiBreak in Left and gives them back when sharing stops`() {
+    fun `the sign leaves the nine favorites at text size M on the HiBreak in Left`() {
         show(favorites(18), layout = AppRowLayout.LEFT)
         assertEquals(9, rowNodes().size)
         assertEquals(0 to 2, compose.pageDotsPosition())
 
         startSharing()
-        // The 68 dp sign and the gap above it take two of the 56 dp favorite rows at text size M.
-        assertEquals(7, rowNodes().size)
-        assertEquals(0 to 3, compose.pageDotsPosition())
+        // Ten rows of about 42 dp still fit above the 68 dp sign and the gap above it at text size M,
+        // so home keeps its nine.
+        assertEquals(9, rowNodes().size)
+        assertEquals(0 to 2, compose.pageDotsPosition())
         assertRowsClearTheSign()
         // The title and the address lines (24 dp each) with 8 dp above and below, moved 4 dp down so the title sits
         // on the baseline of Stop's 48 dp target at the top right.
@@ -241,12 +242,21 @@ class HomeSharingSignTest {
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `the sign takes rows from each page on the HiBreak in Centered`() {
-        show(favorites(18), layout = AppRowLayout.CENTERED)
+    fun `the sign takes rows from each page at text size XL on the HiBreak in Centered and gives them back`() {
+        show(favorites(16), layout = AppRowLayout.CENTERED, textSize = TextSize.XL)
+        assertEquals(8, rowNodes().size)
+        assertEquals(0 to 2, compose.pageDotsPosition())
+
         startSharing()
-        assertEquals(7, rowNodes().size)
+        // At text size XL eight rows fill the page, so the sign and the gap above it take rows from each page.
+        assertEquals(6, rowNodes().size)
         assertEquals(0 to 3, compose.pageDotsPosition())
         assertRowsClearTheSign()
+
+        lan.controller.stop()
+        settle()
+        assertEquals(8, rowNodes().size)
+        assertEquals(0 to 2, compose.pageDotsPosition())
     }
 
     @Test
@@ -323,12 +333,13 @@ class HomeSharingSignTest {
     private fun show(
         favorites: List<AppEntry>,
         layout: AppRowLayout = AppRowLayout.LEFT,
+        textSize: TextSize = TextSize.M,
         move: FavoriteMove? = null,
         sharing: @Composable () -> HomeSharing? = { rememberHomeSharing() },
     ) {
-        val settings = LauncherSettings(textSize = TextSize.M, appRowLayout = layout, firstRunDone = true)
+        val settings = LauncherSettings(textSize = textSize, appRowLayout = layout, firstRunDone = true)
         compose.setContent {
-            EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = TextSize.M) {
+            EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = textSize) {
                 bodyRole = EInkTheme.typography.body
                 CompositionLocalProvider(LocalLanSharing provides lan.deps) {
                     HomeScreen(
