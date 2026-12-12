@@ -74,7 +74,7 @@ private const val ROWS_SLOT = "rows"
 private const val FOOTER_SLOT = "footer"
 private const val SIGN_SLOT = "sign"
 
-/** Home's gestures: `resolveSwipe` gives every sideways swipe to its saved binding here. */
+/** Home's gestures: `resolveSwipe` gives its fixed sideways swipes here (right to left the app list, left to right Tasks). */
 private val HomeGestures = ScreenGestures(GestureScreen.Home)
 
 /**
@@ -90,8 +90,8 @@ class FavoriteMove(val key: AppKey, val onUp: () -> Unit, val onDown: () -> Unit
  * measured so rows never overlap the header or the bottom row and are never cut off; the favorites split into pages
  * of that size. Swiping up shows the next page and swiping down the
  * previous one (it no longer opens the app list); [onPageFlip] is called once per real page change. A long press
- * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run the saved
- * bindings. A tap on a row launches the app at once and a long press calls [onLongPress].
+ * on any empty space inside the safe area calls [onOpenSettings]; double tap and sideways swipes run their fixed
+ * actions, and the home button always opens the app list. A tap on a row launches the app at once and a long press calls [onLongPress].
  * [favorites] are already resolved (see [resolveFavorites]); with none, a hint is shown instead of rows.
  * [taskCounts] feed the open task count at the end of the status line; tapping it calls [onOpenTasks] with its tab.
  *
@@ -239,7 +239,7 @@ fun HomeScreen(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 // The note takes what the icon leaves and ellipsizes there, so it never runs under the icon.
                                 Box(Modifier.weight(1f)) { HomeFooter(settings) }
-                                HomeActionButton(settings)
+                                HomeActionButton()
                             }
                         }
                     }.map { it.measure(loose) }

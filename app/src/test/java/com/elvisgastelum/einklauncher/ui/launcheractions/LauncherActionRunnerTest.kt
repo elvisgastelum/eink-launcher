@@ -4,8 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.elvisgastelum.einklauncher.accessibility.GlobalAction
 import com.elvisgastelum.einklauncher.accessibility.SystemActions
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
-import com.elvisgastelum.einklauncher.domain.model.AppEntry
-import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.eink.EpdHook
 import com.elvisgastelum.einklauncher.eink.RefreshController
 import com.elvisgastelum.einklauncher.ui.navigation.Destination
@@ -37,16 +35,12 @@ class LauncherActionRunnerTest {
         }
     }
 
-    private val installed = AppEntry(AppKey("com.example.a/.Main", 0), "App a", isSystemApp = false, isHidden = false)
-    private val launched = mutableListOf<AppEntry>()
     private val hook = RecordingHook()
     private val controller = RefreshController(hook).apply { configure(enabled = false, flashEveryN = 10) }
     private val navigator = LauncherNavigator(SavedStateHandle())
 
     private fun runner(systemActions: SystemActions = FakeSystemActions(enabled = true)) = NavigatingActionRunner(
         navigator = navigator,
-        apps = { listOf(installed) },
-        launch = { launched += it },
         flash = controller::requestFlash,
         systemActions = systemActions,
     )
@@ -59,30 +53,10 @@ class LauncherActionRunnerTest {
     }
 
     @Test
-    fun openInstalledAppLaunchesIt() {
-        runner().run(LauncherAction.OpenApp(installed.key))
-        assertEquals(listOf(installed), launched)
-    }
-
-    @Test
-    fun openMissingAppDoesNothing() {
-        runner().run(LauncherAction.OpenApp(AppKey("com.example.gone/.Main", 0)))
-        assertTrue(launched.isEmpty())
-        assertEquals(Destination.HOME, navigator.destination.value)
-    }
-
-    @Test
     fun appListOpensList() {
         runner().run(LauncherAction.AppList)
         assertEquals(Destination.LIST, navigator.destination.value)
         assertFalse(navigator.focusSearch.value)
-    }
-
-    @Test
-    fun searchOpensListWithFocus() {
-        runner().run(LauncherAction.Search)
-        assertEquals(Destination.LIST, navigator.destination.value)
-        assertTrue(navigator.focusSearch.value)
     }
 
     @Test
@@ -95,15 +69,6 @@ class LauncherActionRunnerTest {
     fun tasksOpensTasks() {
         runner().run(LauncherAction.Tasks)
         assertEquals(Destination.TASKS, navigator.destination.value)
-    }
-
-    @Test
-    fun doNothingChangesNothing() {
-        runner().run(LauncherAction.DoNothing)
-        assertEquals(Destination.HOME, navigator.destination.value)
-        assertTrue(launched.isEmpty())
-        assertEquals(0, hook.calls)
-        assertFalse(navigator.focusSearch.value)
     }
 
     private val systemCases = listOf(
@@ -128,7 +93,7 @@ class LauncherActionRunnerTest {
         for ((action, _) in systemCases) {
             val nav = LauncherNavigator(SavedStateHandle())
             val system = FakeSystemActions(enabled = false)
-            NavigatingActionRunner(nav, { emptyList() }, {}, {}, system).run(action)
+            NavigatingActionRunner(nav, {}, system).run(action)
             assertTrue(system.performed.isEmpty())
             assertEquals(Destination.PERMISSION, nav.destination.value)
             assertEquals(OptInService.ACCESSIBILITY, nav.permissionService.value)
@@ -140,7 +105,7 @@ class LauncherActionRunnerTest {
         for ((action, global) in systemCases) {
             val nav = LauncherNavigator(SavedStateHandle())
             val system = FakeSystemActions(enabled = true, result = false)
-            NavigatingActionRunner(nav, { emptyList() }, {}, {}, system).run(action)
+            NavigatingActionRunner(nav, {}, system).run(action)
             assertEquals(listOf(global), system.performed)
             assertEquals(Destination.PERMISSION, nav.destination.value)
             assertEquals(OptInService.ACCESSIBILITY, nav.permissionService.value)

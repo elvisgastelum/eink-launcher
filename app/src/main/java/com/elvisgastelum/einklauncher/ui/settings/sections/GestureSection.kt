@@ -1,34 +1,42 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
-import androidx.compose.runtime.Composable
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.ui.settings.actions.ActionBindingPicker
-import com.elvisgastelum.einklauncher.ui.settings.actions.displayName
-
-/** The gestures with a row here, in row order. */
-private val gestureBindings = listOf(
-    ActionBinding.DOUBLE_TAP,
-    ActionBinding.SWIPE_LEFT_TO_RIGHT,
-    ActionBinding.SWIPE_RIGHT_TO_LEFT,
+/**
+ * The owner's fixed gesture map, one line per gesture per screen family, in the map's order, then its two notes. Each
+ * line names its screen family, so a line read on its own (after the list pages) still says where it applies.
+ */
+private val fixedGestureMap = listOf(
+    "Home · Swipe up / down · Next / previous favorites page",
+    "Home · Swipe right to left · App list",
+    "Home · Swipe left to right · Tasks",
+    "Home · Double tap · Refresh the screen",
+    "Home · Long-press · Settings",
+    "Home · Bottom-right button · App list",
+    "App list · Swipe up / down · Pages (A-Z index on the side)",
+    "App list · Swipe down on page 1 · Search, keyboard up",
+    "App list · Swipe left to right · Home",
+    "App list · Double tap · Refresh the screen",
+    "App list · Long-press · Settings",
+    "Tasks and Completed · Swipe up / down · Pages",
+    "Tasks and Completed · Swipe right to left · Home",
+    "Tasks and Completed · Double tap · Refresh the screen",
+    "Tasks and Completed · Long-press · Settings",
+    "Tasks and Completed · Swipe left to right · Back",
+    "Tasks · Swipe down on page 1 · Add a task, keyboard up",
+    "Settings, LAN, About and other pages · Swipe up / down · Pages",
+    "Settings, LAN, About and other pages · Back · Android's Back",
+    "Settings, LAN, About and other pages · Swipe left to right · Back",
+    "Settings, LAN, About and other pages · Double tap · Refresh the screen",
+    "Settings, LAN, About and other pages · Long-press · Settings",
+    "Long-press means on empty space; favorites, apps and tasks keep their own menus.",
+    "Long-press on a Settings page opens the Settings section list.",
 )
 
 /**
- * One row per gesture showing its current action; a tap opens the action picker for it. Long-press to
- * settings on home is fixed, so it is a grey note row that cannot be tapped, and HOME_BUTTON belongs to the home section.
+ * The gestures are fixed, so this section only lists them: every line is a grey note row that cannot be tapped. The
+ * home button's line belongs to the home section.
  */
 val gestureSection = SettingsSection(
     id = "gestures",
     header = "Gestures",
-    rows = {
-        gestureBindings.map<ActionBinding, SettingRow> { binding ->
-            SettingRow.Item(binding.displayName(), settings.action(binding).displayName(apps)) {
-                openSubPage(binding.storageId)
-            }
-        } + SettingRow.Note("Long-press \u00b7 Settings \u00b7 always")
-    },
-    subPages = gestureBindings.associate<ActionBinding, String, @Composable SettingsSubPageScope.() -> Unit> { binding ->
-        binding.storageId to {
-            ActionBindingPicker(binding, repository, settings, apps, onBack, modifier)
-        }
-    },
+    rows = { fixedGestureMap.map(SettingRow::Note) },
 )

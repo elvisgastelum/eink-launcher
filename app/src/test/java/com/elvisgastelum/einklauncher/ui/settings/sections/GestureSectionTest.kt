@@ -6,6 +6,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -104,35 +109,60 @@ class GestureSectionTest {
         settle()
     }
 
-    @Test
-    fun threeGestureRowsShowTheirDefaultActions() {
-        listOf("Double tap" to "Refresh screen", "Swipe left to right" to "Tasks", "Swipe right to left" to "App list")
-            .forEach { (name, action) ->
-                reveal(name)
-                assertTrue("missing row $name", exists(name))
-                assertTrue(
-                    "$name shows $action",
-                    compose.onAllNodes(hasText(name) and hasText(action) and hasClickAction()).fetchSemanticsNodes().isNotEmpty(),
-                )
-            }
+    private fun assertReadOnlyGrey(text: String) {
+        val node = compose.onAllNodes(hasText(text)).onFirst()
+        node.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        node.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        compose.onAllNodes(hasText(text) and hasAnyAncestor(hasClickAction())).assertCountEquals(0)
+        assertEquals("$text is grey", divider, colorOf(text))
     }
 
     @Test
-    fun longPressIsAGreyNoteRowAndTheHomeButtonRowIsOnlyTheHomeSectionOne() {
-        val note = "Long-press \u00b7 Settings \u00b7 always"
-        reveal(note)
-        assertTrue(exists(note))
-        assertEquals(divider, colorOf(note))
-        assertFalse(compose.onAllNodes(hasText(note) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
-        // With Tasks on home in the Home section, the note can fall on the page after Double tap.
-        reveal("Double tap")
-        assertEquals(content, colorOf("Double tap"))
-        // The Gestures sub-screen has no home button row; it appears once, on the Home sub-screen.
-        reveal("Home button")
-        assertFalse(exists("Home button"))
-        openRow("Back")
-        openRow("Home")
-        reveal("Home button")
-        assertEquals(1, compose.onAllNodes(hasText("Home button")).fetchSemanticsNodes().size)
+    fun gesturesListsTheFixedMapAsReadOnlyRows() {
+        FIXED_MAP_ROWS.forEach { text ->
+            reveal(text)
+            assertTrue("missing row $text", exists(text))
+            assertReadOnlyGrey(text)
+        }
+    }
+
+    @Test
+    fun gesturesHasNoChoiceRowsAndNoHomeButtonRow() {
+        // Walk every page so each row has been on screen once.
+        FIXED_MAP_ROWS.forEach { reveal(it) }
+        listOf("Double tap", "Swipe left to right", "Swipe right to left", "Home button", "Long-press \u00b7 Settings \u00b7 always")
+            .forEach { text ->
+                assertFalse("unexpected row $text", compose.onAllNodes(hasText(text, substring = false)).fetchSemanticsNodes().isNotEmpty())
+            }
+        FIXED_MAP_ROWS.forEach { text ->
+            assertFalse("$text is clickable", compose.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        }
     }
 }
+
+private val FIXED_MAP_ROWS = listOf(
+    "Home \u00b7 Swipe up / down \u00b7 Next / previous favorites page",
+    "Home \u00b7 Swipe right to left \u00b7 App list",
+    "Home \u00b7 Swipe left to right \u00b7 Tasks",
+    "Home \u00b7 Double tap \u00b7 Refresh the screen",
+    "Home \u00b7 Long-press \u00b7 Settings",
+    "Home \u00b7 Bottom-right button \u00b7 App list",
+    "App list \u00b7 Swipe up / down \u00b7 Pages (A-Z index on the side)",
+    "App list \u00b7 Swipe down on page 1 \u00b7 Search, keyboard up",
+    "App list \u00b7 Swipe left to right \u00b7 Home",
+    "App list \u00b7 Double tap \u00b7 Refresh the screen",
+    "App list \u00b7 Long-press \u00b7 Settings",
+    "Tasks and Completed \u00b7 Swipe up / down \u00b7 Pages",
+    "Tasks and Completed \u00b7 Swipe right to left \u00b7 Home",
+    "Tasks and Completed \u00b7 Double tap \u00b7 Refresh the screen",
+    "Tasks and Completed \u00b7 Long-press \u00b7 Settings",
+    "Tasks and Completed \u00b7 Swipe left to right \u00b7 Back",
+    "Tasks \u00b7 Swipe down on page 1 \u00b7 Add a task, keyboard up",
+    "Settings, LAN, About and other pages \u00b7 Swipe up / down \u00b7 Pages",
+    "Settings, LAN, About and other pages \u00b7 Back \u00b7 Android's Back",
+    "Settings, LAN, About and other pages \u00b7 Swipe left to right \u00b7 Back",
+    "Settings, LAN, About and other pages \u00b7 Double tap \u00b7 Refresh the screen",
+    "Settings, LAN, About and other pages \u00b7 Long-press \u00b7 Settings",
+    "Long-press means on empty space; favorites, apps and tasks keep their own menus.",
+    "Long-press on a Settings page opens the Settings section list.",
+)

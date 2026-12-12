@@ -1,7 +1,5 @@
 package com.elvisgastelum.einklauncher.data.settings
 
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 
 /**
@@ -119,10 +117,7 @@ data class LauncherSettings(
     val tasksOnHome: TasksOnHome = TasksOnHome.DEFAULT,
     /** Always valid and lowercase (see [LanName]); the LAN page answers as `<lanName>.local`. */
     val lanName: String = LanName.DEFAULT,
-    val actionBindings: Map<ActionBinding, LauncherAction> = DEFAULT_ACTION_BINDINGS,
 ) {
-    fun action(binding: ActionBinding): LauncherAction = actionBindings[binding] ?: binding.default
-
     /** Full refresh every N page flips; dark theme ghosts more, so its default is lower. */
     val flashEveryNFlips: Int
         get() = flashEveryNFlipsOverride ?: defaultFlashEveryNFlips(theme)
@@ -131,8 +126,6 @@ data class LauncherSettings(
         const val DEFAULT_FLASH_EVERY_N_FLIPS_LIGHT = 10
         const val DEFAULT_FLASH_EVERY_N_FLIPS_DARK = 5
         val FLASH_EVERY_N_FLIPS_RANGE = 1..100
-        val DEFAULT_ACTION_BINDINGS: Map<ActionBinding, LauncherAction> =
-            ActionBinding.entries.associateWith { it.default }
 
         private val LINE_BREAKS = Regex("\r\n|[\r\n\u2028\u2029\u0085]")
 

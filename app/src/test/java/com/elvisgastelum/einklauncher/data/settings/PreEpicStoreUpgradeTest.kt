@@ -7,8 +7,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +113,6 @@ class PreEpicStoreUpgradeTest {
         assertEquals("", s.footerNote)
         assertEquals(true, s.showNotificationCount)
         assertEquals(true, s.showNotificationBadges)
-        assertEquals(LauncherSettings.DEFAULT_ACTION_BINDINGS, s.actionBindings)
     }
 
     @Test
@@ -143,7 +140,6 @@ class PreEpicStoreUpgradeTest {
 
         val handle = open(file)
         handle.repo.setAppRowLayout(AppRowLayout.CENTERED)
-        handle.repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen)
         handle.job.cancelAndJoin()
 
         // New keys may be added by the write; no existing pre-epic key may change or disappear.
@@ -154,7 +150,6 @@ class PreEpicStoreUpgradeTest {
         assertPreEpicDataLoaded(fresh)
         val s = fresh.settings.first()
         assertEquals(AppRowLayout.CENTERED, s.appRowLayout)
-        assertEquals(LauncherAction.LockScreen, s.action(ActionBinding.DOUBLE_TAP))
     }
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(30_000) { block() } }

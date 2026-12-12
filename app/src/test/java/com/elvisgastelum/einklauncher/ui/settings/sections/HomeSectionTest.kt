@@ -4,7 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
@@ -25,8 +29,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
@@ -74,6 +76,7 @@ class HomeSectionTest {
             BackHandler { }
             val settings by repository.settings.collectAsState(LauncherSettings())
             EInkTheme {
+                dividerColor = EInkTheme.colors.divider
                 PopUpHost {
                     SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
                 }
@@ -95,6 +98,16 @@ class HomeSectionTest {
             compose.waitForIdle()
         }
         compose.mainClock.advanceTimeByFrame()
+    }
+
+    private var dividerColor = Color.Unspecified
+
+    /** The colour [text] is drawn in, read from its text layout. */
+    private fun lineColor(text: String): Color {
+        val node = compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().first()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.first().layoutInput.style.color
     }
 
     private fun exists(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
@@ -133,14 +146,16 @@ class HomeSectionTest {
     }
 
     @Test
-    fun homeButtonRowShowsItsDefaultAndNothingHidesIt() {
-        reveal("Home button")
-        assertTrue(compose.onAllNodes(hasText("Home button") and hasText("App list") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
-        click("Home button")
-        reveal("Nothing")
-        click("Nothing")
-        waitFor { stored().action(ActionBinding.HOME_BUTTON) == LauncherAction.DoNothing }
-        waitFor { reveal("Home button"); shows("Home button", "Nothing") }
+    fun homeButtonIsAReadOnlyLineSayingItOpensTheAppList() {
+        val line = "Home button \u00b7 App list"
+        reveal(line)
+        assertTrue(exists(line))
+        val node = compose.onAllNodes(hasText(line)).onFirst()
+        node.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        node.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        compose.onAllNodes(hasText(line) and hasAnyAncestor(hasClickAction())).assertCountEquals(0)
+        assertEquals(dividerColor, lineColor(line))
+        assertTrue(compose.onAllNodes(hasText("Home button", substring = false)).fetchSemanticsNodes().isEmpty())
     }
 
     // Pins the existing caller's behaviour, which the new optional NoMotionTextField parameter must not change.
@@ -209,7 +224,6 @@ class HomeSectionTest {
     fun savedValuesSurviveReopeningTheStore() {
         runBlocking {
             repository.setFooterNote("Stay inspired")
-            repository.setAction(ActionBinding.HOME_BUTTON, LauncherAction.DoNothing)
             job.cancelAndJoin()
         }
         job = Job()
@@ -218,7 +232,6 @@ class HomeSectionTest {
         )
         val settings = runBlocking { reopened.settings.first() }
         assertEquals("Stay inspired", settings.footerNote)
-        assertEquals(LauncherAction.DoNothing, settings.action(ActionBinding.HOME_BUTTON))
     }
 
     private fun popUpOption(label: String) =

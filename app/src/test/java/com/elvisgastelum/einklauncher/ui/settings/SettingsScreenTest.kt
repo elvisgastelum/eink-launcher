@@ -35,8 +35,6 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
@@ -44,7 +42,6 @@ import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
-import com.elvisgastelum.einklauncher.ui.settings.actions.ACTION_PICKER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.FAVORITES_ORDER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.hidden.HIDDEN_APPS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
@@ -72,7 +69,33 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
 
-private const val LONG_PRESS_NOTE = "Long-press \u00b7 Settings \u00b7 always"
+/** The Gestures section's read-only lines, in order. */
+private val GESTURE_LINES = listOf(
+    "Home \u00b7 Swipe up / down \u00b7 Next / previous favorites page",
+    "Home \u00b7 Swipe right to left \u00b7 App list",
+    "Home \u00b7 Swipe left to right \u00b7 Tasks",
+    "Home \u00b7 Double tap \u00b7 Refresh the screen",
+    "Home \u00b7 Long-press \u00b7 Settings",
+    "Home \u00b7 Bottom-right button \u00b7 App list",
+    "App list \u00b7 Swipe up / down \u00b7 Pages (A-Z index on the side)",
+    "App list \u00b7 Swipe down on page 1 \u00b7 Search, keyboard up",
+    "App list \u00b7 Swipe left to right \u00b7 Home",
+    "App list \u00b7 Double tap \u00b7 Refresh the screen",
+    "App list \u00b7 Long-press \u00b7 Settings",
+    "Tasks and Completed \u00b7 Swipe up / down \u00b7 Pages",
+    "Tasks and Completed \u00b7 Swipe right to left \u00b7 Home",
+    "Tasks and Completed \u00b7 Double tap \u00b7 Refresh the screen",
+    "Tasks and Completed \u00b7 Long-press \u00b7 Settings",
+    "Tasks and Completed \u00b7 Swipe left to right \u00b7 Back",
+    "Tasks \u00b7 Swipe down on page 1 \u00b7 Add a task, keyboard up",
+    "Settings, LAN, About and other pages \u00b7 Swipe up / down \u00b7 Pages",
+    "Settings, LAN, About and other pages \u00b7 Back \u00b7 Android's Back",
+    "Settings, LAN, About and other pages \u00b7 Swipe left to right \u00b7 Back",
+    "Settings, LAN, About and other pages \u00b7 Double tap \u00b7 Refresh the screen",
+    "Settings, LAN, About and other pages \u00b7 Long-press \u00b7 Settings",
+    "Long-press means on empty space; favorites, apps and tasks keep their own menus.",
+    "Long-press on a Settings page opens the Settings section list.",
+)
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -179,8 +202,8 @@ class SettingsScreenTest {
     /** The main list's sections in order, each with exactly the rows its sub-screen lists, in order. */
     private val sectionRows = linkedMapOf(
         "Display" to listOf("Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every"),
-        "Home" to listOf("Layout", "Home button", "Footer note", "Tasks on home"),
-        "Gestures" to listOf("Double tap", "Swipe left to right", "Swipe right to left", LONG_PRESS_NOTE),
+        "Home" to listOf("Layout", "Home button \u00b7 App list", "Footer note", "Tasks on home"),
+        "Gestures" to GESTURE_LINES,
         "Notifications" to listOf("Notification access", "Count on home", "Badges on favorites"),
         "LAN sharing" to listOf("LAN sharing", "Name", "All files access"),
         "More" to listOf("Favorites order", "Hidden apps", "About & licences"),
@@ -543,18 +566,6 @@ class SettingsScreenTest {
         assertRowShows("Layout", "Centered")
         pressBack()
 
-        openSection("Gestures")
-        reveal("Double tap")
-        compose.onNode(row("Double tap")).performClick()
-        settle()
-        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
-        reveal("Nothing")
-        compose.onNode(row("Nothing")).performClick()
-        await { it.action(ActionBinding.DOUBLE_TAP) == LauncherAction.DoNothing }
-        assertOnSection("Gestures")
-        assertRowShows("Double tap", "Nothing")
-        pressBack()
-
         openSection("Notifications")
         tap("Count on home") { !it.showNotificationCount }
         assertRowShows("Count on home", "Off")
@@ -584,19 +595,6 @@ class SettingsScreenTest {
             assertOnSection("More")
         }
         assertEquals(false, closedByHost)
-    }
-
-    @Test
-    fun actionPickerOpenedFromGesturesReturnsToGestures() {
-        showSection("Gestures")
-        reveal("Swipe left to right")
-        compose.onNode(row("Swipe left to right")).performClick()
-        settle()
-        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
-        pressBack()
-        assertOnSection("Gestures")
-        assertEquals(false, closedByHost)
-        assertRowShows("Swipe left to right", "Tasks")
     }
 
     @Test
@@ -783,27 +781,6 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun longPressNoteIsGreyNotTappableAndAfterTheGestures() {
-        showSection("Gestures")
-        val note = LONG_PRESS_NOTE
-        reveal(note)
-        compose.onNodeWithText(note).assertIsDisplayed().assertHasNoClickAction()
-        assertEquals(divider, colorOf(note))
-        val notePage = compose.pagePosition().first
-        reveal("Swipe right to left")
-        val gesturePage = compose.pagePosition().first
-        assertTrue("the note is on the last gesture's page or later", notePage >= gesturePage)
-        if (notePage == gesturePage) {
-            val gesture = compose.onNodeWithText("Swipe right to left").fetchSemanticsNode().boundsInRoot.top
-            assertTrue(gesture < compose.onNodeWithText(note).fetchSemanticsNode().boundsInRoot.top)
-        }
-        pressBack()
-        openSection("Display")
-        reveal("Theme")
-        assertEquals(content, colorOf("Light"))
-    }
-
-    @Test
     fun notificationRowsAreRenamed() {
         showSection("Notifications")
         reveal("Count on home")
@@ -908,8 +885,8 @@ class SettingsScreenTest {
         }
         compose.waitForIdle()
         val expected = listOf(
-            "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button", "Footer note",
-            "Tasks on home", "Double tap", "Swipe left to right", "Swipe right to left", "Long-press \u00b7 Settings \u00b7 always",
+            "Text size", "Theme", "Typeface", "Clock", "Date", "Refresh flash", "Flash every", "Layout", "Home button \u00b7 App list", "Footer note",
+            "Tasks on home", *GESTURE_LINES.toTypedArray(),
             "Notification access", "Count on home", "Badges on favorites",
             "LAN sharing", "Name", "All files access",
             "Favorites order", "Hidden apps", "About & licences",
@@ -919,7 +896,8 @@ class SettingsScreenTest {
             assertTrue("$name is a choice", rows[names.indexOf(name)] is SettingRow.Choice)
         }
         assertTrue(rows[names.indexOf("Flash every")] is SettingRow.Stepper)
-        assertTrue(rows[names.indexOf("Long-press \u00b7 Settings \u00b7 always")] is SettingRow.Note)
+        GESTURE_LINES.forEach { line -> assertTrue("$line is a note", rows[names.indexOf(line)] is SettingRow.Note) }
+        assertTrue(rows[names.indexOf("Home button \u00b7 App list")] is SettingRow.Note)
         assertEquals(
             listOf("Display", "Home", "Home", "Gestures", "Notifications", "LAN sharing", "More"),
             defaultSettingsSections.map { it.header },
