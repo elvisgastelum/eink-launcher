@@ -1,11 +1,19 @@
 package com.elvisgastelum.einklauncher.lan
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import com.elvisgastelum.einklauncher.lan.http.UrlCoding
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -63,7 +71,20 @@ class LanHubTest {
             auth,
             LanPages("E-Ink Launcher", clock),
             taskCounts = { counts },
+            tasks = TasksRepository(MemoryStore()),
         ) { it == HOST }
+    }
+
+    /** A tasks file in memory, empty at first; a [failing] one cannot be read or written, like a file Android refuses. */
+    private class MemoryStore(private val failing: Boolean = false) : DataStore<Preferences> {
+        private val state = MutableStateFlow(emptyPreferences())
+
+        override val data: Flow<Preferences> = if (failing) flow { throw IOException("unreadable") } else state
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (failing) throw IOException("unwritable")
+            return transform(state.value).also { state.value = it }
+        }
     }
 
     private fun send(
@@ -226,17 +247,14 @@ class LanHubTest {
     }
 
     @Test
-    fun tasksIsAPlaceholder() {
+    fun tasksWithoutProjectsSaysSo() {
         val response = get("/tasks", signIn())
         assertEquals(200, response.status)
         val html = response.bodyText()
         assertTrue(html.contains("<title>Tasks · E-Ink Launcher</title>"))
         assertTrue(html.contains("""<h1 class="trail">Tasks</h1>"""))
-        assertTrue(
-            html.contains(
-                """<p class="sub">Tasks from the computer are coming soon. Until then, edit them on the phone.</p>""",
-            ),
-        )
+        assertTrue(html.contains("""<p class="empty">No projects yet.</p>"""))
+        assertFalse(html.contains("coming soon"))
         assertFalse(html.contains("<form"))
     }
 

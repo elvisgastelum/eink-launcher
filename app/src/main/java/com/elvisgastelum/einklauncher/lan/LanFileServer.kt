@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Environment
 import android.os.SystemClock
 import com.elvisgastelum.einklauncher.data.settings.LanName
+import com.elvisgastelum.einklauncher.EinkLauncherApplication
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.HttpParser
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
@@ -141,6 +143,7 @@ class LanFileServer(
     private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
     val activity: LanActivity = LanActivity { TimeUnit.NANOSECONDS.toMillis(nanoTime()) },
     private val taskCounts: () -> TaskCounts? = { null },
+    private val tasks: TasksRepository? = null,
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -267,6 +270,7 @@ class LanFileServer(
             LanPages(pageTitle, clock),
             random,
             taskCounts,
+            tasks,
         ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, announcedHost) }
         private val workers = ThreadPoolExecutor(
             0,
@@ -521,6 +525,8 @@ class LanFileServer(
                 // Real time, deep sleep included, so 30 idle minutes are 30 minutes on the clock.
                 activity = LanActivity(SystemClock::elapsedRealtime),
                 taskCounts = taskCounts,
+                // The app's one tasks repository, so the computer's Tasks pages change the same store as the phone.
+                tasks = (appContext as? EinkLauncherApplication)?.container?.tasksRepository,
             )
         }
     }

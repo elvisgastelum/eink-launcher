@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
@@ -550,6 +551,22 @@ class TasksRepository(
     }
 
     private fun readHabits(prefs: Preferences): List<Habit> = HabitCodec.decode(prefs[TasksKeys.HABITS])
+
+    // The computer's Tasks pages and the LAN hub (MVP-111): one read of the file as it is now. Unlike the flows above,
+    // which show defaults while they retry, it tells a file that cannot be read apart from an empty one.
+
+    /**
+     * Every project and task as stored now, with today's calendar, zone and locale; null when the file cannot be read,
+     * never the empty defaults the flows show meanwhile. Writes still go through the functions above.
+     */
+    suspend fun snapshot(): TasksSnapshot? {
+        val prefs = try {
+            dataStore.data.first()
+        } catch (e: IOException) {
+            return null
+        }
+        return TasksSnapshot(readProjects(prefs), readTasks(prefs), calendar(), zone(), locale())
+    }
 
     companion object {
         private const val READ_RETRY_BASE_MS = 500L

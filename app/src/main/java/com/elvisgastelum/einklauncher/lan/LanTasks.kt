@@ -1,0 +1,357 @@
+package com.elvisgastelum.einklauncher.lan
+
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
+import com.elvisgastelum.einklauncher.data.tasks.TasksSnapshot
+import com.elvisgastelum.einklauncher.domain.tasks.Project
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingData
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
+import com.elvisgastelum.einklauncher.lan.http.HttpRequest
+import com.elvisgastelum.einklauncher.lan.http.HttpResponse
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+
+/**
+ * The Tasks pages of the LAN site (screens 31 to 31e, with the project types of MVP-123): the list of one project at
+ * `/tasks?project=`, its dialogs as GET pages that change nothing, and the POSTs that change it. [LanRouter] lets a
+ * request in only with the PIN session and a known Host, and a POST only from this site ([LanRouter.writeAction]).
+ *
+ * - Ids come from the query (`project`, `task`, and `tab` for a To-do list); what is typed or picked comes from the
+ *   form. A project or task that is not on the phone gets a 404 page; a task of another project counts as not there.
+ * - Every change is one call of [TasksRepository] (one DataStore edit, under the phone's own rules), checked first
+ *   against a fresh [TasksRepository.snapshot] with the phone's limits: text not blank, an amount of 1 to 999, a
+ *   listed aisle or group, a real date, a known priority. Nothing is cached between requests.
+ * - Development and Habit tracker projects show on the computer as a note that they open on the phone; nothing
+ *   changes them from here until their own pages (MVP-137, MVP-139).
+ * - A file that cannot be read shows a page saying so, never an empty list.
+ */
+internal class LanTasks(
+    private val repository: TasksRepository,
+    private val pages: LanPages,
+    private val readTimeoutMs: Long = READ_TIMEOUT_MS,
+) {
+    /** One read of the tasks file; null when it cannot be read or does not answer in time. */
+    fun read(): TasksSnapshot? = runBlocking { withTimeoutOrNull(readTimeoutMs) { repository.snapshot() } }
+
+    /** `GET /tasks`: the list of the project in `?project=`, or of the project Tasks opens on (as the phone). */
+    fun listPage(request: HttpRequest): HttpResponse = answer {
+        val snapshot = read() ?: refuse(unreadable())
+        val tab = tabOf(request.query["tab"])
+        val project = if ("project" in request.query) {
+            projectOf(snapshot, request.query["project"])
+        } else {
+            ProjectRules.firstToOpen(snapshot.projects)
+        }
+        HttpResponse.html(200, pages.tasksPage(TasksView(snapshot, project, tab)))
+    }
+
+    /** A dialog route's GET: the list behind the dialog, dimmed; or for Edit the list with the row as a field. */
+    fun dialogPage(request: HttpRequest): HttpResponse = answer {
+        val place = place(request)
+        val view = TasksView(place.snapshot, place.project, place.tab)
+        val dialog: TasksDialog = when (request.path) {
+            EDIT_PATH -> {
+                val task = taskOf(request, place)
+                return@answer HttpResponse.html(200, pages.tasksPage(view.copy(editing = TaskEdit(task.id, task.text))))
+            }
+            DATE_PATH -> dateDialog(request, place)
+            PRIORITY_PATH -> TasksDialog.Priority(toDoTask(request, place, NO_PRIORITY))
+            DELETE_PATH -> TasksDialog.Delete(taskOf(request, place))
+            CLEAR_CHECKED_PATH -> {
+                requireType(place, ProjectType.SHOPPING, NO_CLEAR_CHECKED)
+                val checked = place.projectTasks.count { it.isDone }
+                if (checked == 0) return@answer HttpResponse.redirect(place.listHref)
+                TasksDialog.ClearChecked(checked)
+            }
+            RESET_PATH -> {
+                requireType(place, ProjectType.CHECKLIST, NO_RESET)
+                TasksDialog.Reset
+            }
+            else -> refuse(message(404, "Page not found.", "Open Tasks", TASKS_PATH))
+        }
+        HttpResponse.html(200, pages.tasksPage(view, dialog))
+    }
+
+    /** A write route's POST: one change, then back to the list (POST-redirect-GET). */
+    fun write(request: HttpRequest): HttpResponse = answer {
+        if (request.contentLength > MAX_FORM_BYTES) refuse(message(413, "The form is too large.", "Open Tasks", TASKS_PATH))
+        val form = LanFileActions.readForm(request) ?: refuse(message(400, "The form could not be read.", "Open Tasks", TASKS_PATH))
+        val place = place(request)
+        when (request.path) {
+            ADD_PATH -> add(place, form)
+            DONE_PATH -> {
+                val task = taskOf(request, place)
+                val done = when (form.single("done")) {
+                    "1" -> true
+                    "0" -> false
+                    else -> refuse(badInput(place, "Tick or untick the task."))
+                }
+                store { repository.setDone(task.id, done) }
+            }
+            EDIT_PATH -> {
+                val task = taskOf(request, place)
+                val typed = form.single("text").orEmpty()
+                val text = TaskRules.normalizeText(typed) ?: refuse(
+                    HttpResponse.html(
+                        400,
+                        pages.tasksPage(TasksView(place.snapshot, place.project, place.tab, TaskEdit(task.id, typed, EMPTY_TEXT))),
+                    ),
+                )
+                store { repository.setText(task.id, text) }
+            }
+            DATE_PATH -> {
+                val date = dateOf(place, form.single("date"))
+                if ("task" in request.query) {
+                    val task = toDoTask(request, place, NO_DUE_DATE)
+                    store { repository.setDueDate(task.id, date) }
+                } else {
+                    requireType(place, ProjectType.CHECKLIST, NO_PROJECT_DATE)
+                    store { repository.setProjectDate(place.project.id, date) }
+                }
+            }
+            PRIORITY_PATH -> {
+                val task = toDoTask(request, place, NO_PRIORITY)
+                val raw = form.single("priority")
+                val priority = TaskPriority.entries.firstOrNull { it.storageId == raw }
+                    ?: refuse(badInput(place, "Pick High, Medium or Low."))
+                store { repository.setPriority(task.id, priority) }
+            }
+            DELETE_PATH -> {
+                val task = taskOf(request, place)
+                store { repository.delete(task.id) }
+            }
+            CLEAR_CHECKED_PATH -> {
+                requireType(place, ProjectType.SHOPPING, NO_CLEAR_CHECKED)
+                store { repository.clearChecked(place.project.id) }
+            }
+            RESET_PATH -> {
+                requireType(place, ProjectType.CHECKLIST, NO_RESET)
+                store { repository.resetChecklist(place.project.id) }
+            }
+            else -> refuse(message(404, "Page not found.", "Open Tasks", TASKS_PATH))
+        }
+        HttpResponse.redirect(place.listHref)
+    }
+
+    /** Adds to the end of the list the way the phone's add field does for the project's type. */
+    private fun add(place: Place, form: LanFileActions.Form) {
+        val text = TaskRules.normalizeText(form.single("text").orEmpty()) ?: refuse(badInput(place, EMPTY_TEXT))
+        val project = place.project
+        when (project.type) {
+            ProjectType.SHOPPING -> {
+                val amount = amountOf(place, form.single("amount"))
+                val aisle = aisleOf(place, form.single("aisle"))
+                store { repository.add(text = text, projectId = project.id, amount = amount, aisle = aisle) }
+            }
+            ProjectType.CHECKLIST -> {
+                val group = groupOf(place, form.single("group"))
+                store { repository.add(text = text, projectId = project.id, group = group) }
+            }
+            // As on the phone: Today gives today's date, This week the week's last day, All none.
+            ProjectType.TO_DO -> store {
+                repository.add(text = text, dueDate = place.snapshot.calendar.lastDueDate(place.tab), projectId = project.id)
+            }
+            else -> store { repository.add(text = text, projectId = project.id) }
+        }
+    }
+
+    /** The Due date dialog of a To-do task (`?task=`), or the date of a Checklist (no task). */
+    private fun dateDialog(request: HttpRequest, place: Place): TasksDialog.Date {
+        val task = if ("task" in request.query) toDoTask(request, place, NO_DUE_DATE) else null
+        if (task == null) requireType(place, ProjectType.CHECKLIST, NO_PROJECT_DATE)
+        val current = if (task != null) task.dueDate else place.project.date
+        // A picked day or a browsed month that does not read is left out, as if it had not been sent.
+        val picked = request.query["pick"]?.let(::parseDate)
+        val month = request.query["month"]?.let(::parseMonth)
+            ?: (picked ?: current ?: place.snapshot.calendar.today).let(YearMonth::from)
+        return TasksDialog.Date(task, current, month, picked)
+    }
+
+    private fun place(request: HttpRequest): Place {
+        val snapshot = read() ?: refuse(unreadable())
+        val project = projectOf(snapshot, request.query["project"])
+        if (project.type !in COMPUTER_TYPES) {
+            refuse(message(403, phoneOnlyNote(project.type), "Open ${project.name}", listHref(project.id)))
+        }
+        return Place(snapshot, project, tabOf(request.query["tab"]))
+    }
+
+    private fun projectOf(snapshot: TasksSnapshot, raw: String?): Project {
+        val id = idOf(raw)
+        return snapshot.projects.firstOrNull { it.id == id }
+            ?: refuse(message(404, "This project is no longer on the phone.", "Open Tasks", TASKS_PATH))
+    }
+
+    /** The task in `?task=`, which must be one of the project's own. */
+    private fun taskOf(request: HttpRequest, place: Place): Task {
+        val id = idOf(request.query["task"])
+        return place.projectTasks.firstOrNull { it.id == id }
+            ?: refuse(message(404, "This task is no longer on the phone.", "Open ${place.project.name}", place.listHref))
+    }
+
+    private fun toDoTask(request: HttpRequest, place: Place, refusal: String): Task {
+        requireType(place, ProjectType.TO_DO, refusal)
+        return taskOf(request, place)
+    }
+
+    private fun requireType(place: Place, type: ProjectType, refusal: String) {
+        if (place.project.type != type) refuse(badInput(place, refusal))
+    }
+
+    /** Blank is no amount; anything else must be a whole number from 1 to 999, as the phone's amount picker. */
+    private fun amountOf(place: Place, raw: String?): Int? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val amount = value.takeIf { it.length <= MAX_AMOUNT_DIGITS && it.all { c -> c in '0'..'9' } }?.toInt()
+        return ShoppingRules.normalizeAmount(amount)
+            ?: refuse(badInput(place, "The amount must be a number from 1 to ${ShoppingData.MAX_AMOUNT}."))
+    }
+
+    /** Blank is no aisle; anything else must be one of the list's aisles, stored with the list's spelling. */
+    private fun aisleOf(place: Place, raw: String?): String? {
+        val value = ShoppingRules.normalizeAisle(raw) ?: return null
+        return ShoppingRules.aisles(place.project).firstOrNull { it.equals(value, ignoreCase = true) }
+            ?: refuse(badInput(place, "That aisle isn't on this list."))
+    }
+
+    /** No field is the group steps go to on the phone; blank is no group; else one of the Checklist's groups. */
+    private fun groupOf(place: Place, raw: String?): String? {
+        if (raw == null) return ChecklistRules.addTarget(place.project)
+        val value = raw.trim().takeIf { it.isNotEmpty() } ?: return null
+        return place.project.groups.firstOrNull { it.equals(value, ignoreCase = true) }
+            ?: refuse(badInput(place, "That group isn't in this checklist."))
+    }
+
+    /** Blank is No date; anything else must be a real day written as 2026-12-31. */
+    private fun dateOf(place: Place, raw: String?): LocalDate? {
+        if (raw == null) refuse(badInput(place, "Pick a date."))
+        if (raw.isEmpty()) return null
+        return parseDate(raw) ?: refuse(badInput(place, "That date couldn't be read."))
+    }
+
+    private fun badInput(place: Place, text: String) = message(400, text, "Open ${place.project.name}", place.listHref)
+
+    private fun unreadable() = message(503, "Tasks can't be read on the phone right now. Try again in a moment.", "Try again", TASKS_PATH)
+
+    private fun message(status: Int, text: String, linkLabel: String, linkHref: String) =
+        HttpResponse.html(status, pages.messagePage(text, linkLabel, linkHref))
+
+    /** Runs one repository change on this connection's thread. */
+    private fun store(change: suspend () -> Unit) = runBlocking { change() }
+
+    /** One project of the request, with its tasks; only types the computer may change. */
+    private class Place(val snapshot: TasksSnapshot, val project: Project, val tab: TaskFilter) {
+        val projectTasks: List<Task> = snapshot.tasks.filter { it.projectId == project.id }
+        val listHref: String get() = listHref(project.id, tab)
+    }
+
+    /** The answer a check gave up with; [answer] turns it back into that answer. */
+    private class Refusal(val response: HttpResponse) : RuntimeException() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private inline fun answer(block: () -> HttpResponse): HttpResponse = try {
+        block()
+    } catch (refusal: Refusal) {
+        refusal.response
+    }
+
+    private fun refuse(response: HttpResponse): Nothing = throw Refusal(response)
+
+    companion object {
+        const val TASKS_PATH = LanPages.TASKS_PATH
+        const val ADD_PATH = "/tasks/add"
+        const val DONE_PATH = "/tasks/done"
+        const val EDIT_PATH = "/tasks/edit"
+        const val DATE_PATH = "/tasks/date"
+        const val PRIORITY_PATH = "/tasks/priority"
+        const val DELETE_PATH = "/tasks/delete"
+        const val CLEAR_CHECKED_PATH = "/tasks/clear-checked"
+        const val RESET_PATH = "/tasks/reset"
+
+        /** GET pages that only show a dialog (or the edit field); a POST to the same address saves it. */
+        val DIALOG_ROUTES = setOf(EDIT_PATH, DATE_PATH, PRIORITY_PATH, DELETE_PATH, CLEAR_CHECKED_PATH, RESET_PATH)
+
+        /** Every route that changes tasks: the dialogs' POSTs, Add, and the tick box. */
+        val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH
+
+        /** The types the computer shows as lists and may change; Development and Habit tracker stay on the phone. */
+        val COMPUTER_TYPES = setOf(ProjectType.SIMPLE_LIST, ProjectType.SHOPPING, ProjectType.CHECKLIST, ProjectType.TO_DO)
+
+        /** Room for a long task (several thousand characters once encoded) and the other fields. */
+        const val MAX_FORM_BYTES = 16 * 1024L
+        private const val READ_TIMEOUT_MS = 5_000L
+        private const val MAX_AMOUNT_DIGITS = 3
+        private const val MAX_ID_DIGITS = 18
+        private const val EMPTY_TEXT = "Type the task first."
+        private const val NO_DUE_DATE = "Only To-do tasks have a due date."
+        private const val NO_PRIORITY = "Only To-do tasks have a priority."
+        private const val NO_PROJECT_DATE = "Only a Checklist has a date."
+        private const val NO_CLEAR_CHECKED = "Only a Shopping list has Clear checked."
+        private const val NO_RESET = "Only a Checklist has Reset."
+
+        /** What the computer says of a project it does not show yet (Development and Habit tracker). */
+        fun phoneOnlyNote(type: ProjectType): String = when (type) {
+            ProjectType.DEVELOPMENT -> "Development projects open on the phone for now."
+            ProjectType.HABIT_TRACKER -> "Habit trackers open on the phone for now."
+            else -> "This project opens on the phone for now."
+        }
+
+        /** `?tab=`: `today` and `week` (design 31); anything else, or none, is All. */
+        fun tabOf(raw: String?): TaskFilter = when (raw) {
+            "today" -> TaskFilter.TODAY
+            "week" -> TaskFilter.THIS_WEEK
+            else -> TaskFilter.ALL
+        }
+
+        private fun tabParam(tab: TaskFilter): String? = when (tab) {
+            TaskFilter.TODAY -> "today"
+            TaskFilter.THIS_WEEK -> "week"
+            else -> null
+        }
+
+        /** Only plain digits name an id: no sign, space or leading `+`. */
+        fun idOf(raw: String?): Long? =
+            raw?.takeIf { it.length in 1..MAX_ID_DIGITS && it.all { c -> c in '0'..'9' } }?.toLong()
+
+        /** `/tasks?project=3&tab=today`; every part is digits or a fixed word, so nothing needs encoding. */
+        fun listHref(projectId: Long, tab: TaskFilter = TaskFilter.ALL): String =
+            "$TASKS_PATH?project=$projectId" + tabParam(tab)?.let { "&tab=$it" }.orEmpty()
+
+        /** A dialog or write route of [projectId], for [taskId] when it is about one task. */
+        fun actionHref(route: String, projectId: Long, tab: TaskFilter = TaskFilter.ALL, taskId: Long? = null): String =
+            "$route?project=$projectId" + taskId?.let { "&task=$it" }.orEmpty() + tabParam(tab)?.let { "&tab=$it" }.orEmpty()
+
+        /**
+         * Where a POST sent after the session ended goes back to: its project's list when `?project=` is an id,
+         * else `/tasks`. Built from the parsed id, never from the raw query.
+         */
+        fun signedOutHref(request: HttpRequest): String =
+            idOf(request.query["project"])?.let { listHref(it, tabOf(request.query["tab"])) } ?: TASKS_PATH
+
+        fun parseDate(raw: String): LocalDate? = try {
+            if (raw.length == ISO_DATE_LENGTH) LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE) else null
+        } catch (e: DateTimeParseException) {
+            null
+        }
+
+        private fun parseMonth(raw: String): YearMonth? = try {
+            if (raw.length == ISO_MONTH_LENGTH) YearMonth.parse(raw) else null
+        } catch (e: DateTimeParseException) {
+            null
+        }
+
+        private const val ISO_DATE_LENGTH = 10
+        private const val ISO_MONTH_LENGTH = 7
+    }
+}

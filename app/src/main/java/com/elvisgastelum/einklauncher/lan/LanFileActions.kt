@@ -705,8 +705,8 @@ internal class LanFileActions(
         private fun joinNames(names: List<String>): String =
             if (names.size <= 1) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
 
-        /** A url-encoded form of at most [MAX_FORM_BYTES], keeping repeated names (several items). */
-        private fun readForm(request: HttpRequest): Form? {
+        /** A url-encoded form of at most [MAX_FORM_BYTES], keeping repeated names (several items). The Tasks routes use it too. */
+        internal fun readForm(request: HttpRequest): Form? {
             val contentType = request.header("content-type")?.substringBefore(';')?.trim()
             if (!contentType.equals(FORM_TYPE, ignoreCase = true) || request.contentLength > MAX_FORM_BYTES) return null
             val bytes = request.body.readNBytes(request.contentLength.toInt())
@@ -715,7 +715,7 @@ internal class LanFileActions(
         }
     }
 
-    private class Form(private val pairs: List<Pair<String, String>>) {
+    internal class Form(private val pairs: List<Pair<String, String>>) {
         /** The one value of [key]; null when it is missing or repeated. */
         fun single(key: String): String? = pairs.filter { it.first == key }.singleOrNull()?.second
 
