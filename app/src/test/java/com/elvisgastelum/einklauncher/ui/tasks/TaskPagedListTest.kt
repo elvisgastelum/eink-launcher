@@ -364,6 +364,59 @@ class TaskPagedListTest {
         assertEquals(before, shownRows())
     }
 
+    @Test
+    fun `headers are measured again at every text size, so each page still holds exactly the rows that fit`() {
+        // Every step opens a group, so every page holds several headers: a header height kept from another text size
+        // would add up to more than a page's slack.
+        val list = (1..24).map { Task(id = it.toLong(), text = "Step $it", order = it.toLong()) }
+        var page by mutableStateOf(0)
+        compose.setContent {
+            EInkTheme(textSize = textSize) {
+                Box(Modifier.width(WIDE_DP.dp).height(SHORT_DP.dp)) {
+                    TaskPagedList(
+                        tasks = list,
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = page,
+                        onPageChange = { page = it },
+                        modifier = Modifier.fillMaxSize(),
+                        header = { task -> "Group ${task.id}" },
+                    ) { task ->
+                        TaskRow(taskTitle(task), null, checked = false, onToggle = {}, modifier = Modifier.testTag("row:${task.id}"))
+                    }
+                }
+            }
+        }
+        // Larger, then smaller than the first size: a header kept at an old height would over- or under-fill a page.
+        for (size in listOf(TextSize.DEFAULT, TextSize.XL, TextSize.S, TextSize.L)) {
+            compose.runOnIdle {
+                textSize = size
+                page = 0
+            }
+            compose.waitForIdle()
+            val (_, count) = compose.pageDotsPosition()
+            val pages = (0 until count).map { shown ->
+                compose.runOnIdle { page = shown }
+                compose.waitForIdle()
+                shownRows()
+            }
+            assertEquals("$size: every step once, in order", list.map { it.id }, pages.flatten().map { it.first })
+            // Every step is one line, so every row is as tall as the first; a page given more than fits squeezes its last.
+            val rowHeight = pages.first().first().second.let { it.bottom - it.top }
+            pages.forEachIndexed { index, rows ->
+                rows.forEach { (id, bounds) ->
+                    assertEquals("$size: step $id on page ${index + 1} should not be squeezed", rowHeight, bounds.bottom - bounds.top)
+                }
+                val bottom = rows.last().second.bottom
+                assertTrue("$size: page ${index + 1} should end inside the screen, not at $bottom", bottom <= SHORT_DP.dp)
+                // The next page's first row ends where its header and itself end: the room it needs.
+                pages.getOrNull(index + 1)?.first()?.second?.let { next ->
+                    assertTrue("$size: page ${index + 1} should hold every row that fits", bottom + next.bottom > SHORT_DP.dp)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val WIDE_DP = 480
         const val NARROW_DP = 200
