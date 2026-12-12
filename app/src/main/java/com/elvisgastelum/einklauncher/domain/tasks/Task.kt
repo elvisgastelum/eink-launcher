@@ -46,6 +46,11 @@ data class Task(
     val aisle: String? = null,
     /** A Development task's planned effort (MVP-128): a point of [EffortRules.SCALE], or null for none. Kept under every type. */
     val effort: Int? = null,
+    // Time spent (MVP-129): see [TimerRules]. Kept under every type.
+    /** Whole minutes counted before [startedAt], or in all while the timer is stopped; 0 for none. */
+    val spentMinutes: Int = 0,
+    /** When the running timer started counting; null while it is stopped. Only one open task has one. */
+    val startedAt: Instant? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
