@@ -72,6 +72,7 @@ private const val ROW_PROBE_SLOT = "rowProbe"
 private const val HEADER_SLOT = "header"
 private const val ROWS_SLOT = "rows"
 private const val FOOTER_SLOT = "footer"
+private const val SIGN_SLOT = "sign"
 
 /** Home's gestures: `resolveSwipe` gives every sideways swipe to its saved binding here. */
 private val HomeGestures = ScreenGestures(GestureScreen.Home)
@@ -98,7 +99,12 @@ class FavoriteMove(val key: AppKey, val onUp: () -> Unit, val onDown: () -> Unit
  * Done (the main action) sit at the bottom centre. The moved favorite is underlined and its page stays shown, so the
  * view follows it across pages; swipes and dots do not change the page then. Up is greyed on the first favorite and
  * Down on the last. Done, Back or a tap on any favorite ends the move (the tap launches nothing), and long-presses do
- * nothing. A move whose favorite is no longer on home ends by itself.
+ * nothing. A move whose favorite is no longer on home ends by itself. The sharing sign stays during a move; its own
+ * tap does nothing then, as the LAN sharing icon is hidden, but Stop still works.
+ *
+ * While LAN sharing runs, [sharing] is non-null and the sharing sign (screen 29) sits above the bottom row on every
+ * page: a tap on it calls [onOpenLanSharing] and its Stop calls [HomeSharing.onStop]. The favorites give up the rows
+ * the sign needs, so the rows per page and the page count are measured with it, and they come back when it goes.
  */
 @Composable
 fun HomeScreen(
@@ -114,6 +120,7 @@ fun HomeScreen(
     onOpenTasks: (TaskFilter) -> Unit = {},
     onOpenLanSharing: () -> Unit = {},
     move: FavoriteMove? = null,
+    sharing: HomeSharing? = null,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
@@ -239,7 +246,19 @@ fun HomeScreen(
                     val footerHeight = footerPlaceables.maxOfOrNull { it.height } ?: 0
                     val footerGapPx = if (footerHeight > 0) footerGap.roundToPx() else 0
 
-                    val available = (height - headerHeight - spacerPx - footerGapPx - footerHeight).coerceAtLeast(0)
+                    // Screen 29: the sharing sign sits above the bottom row, so the rows give up its height and a gap.
+                    val signPlaceables = if (sharing != null) {
+                        subcompose(SIGN_SLOT) {
+                            HomeSharingSign(sharing, onOpen = if (moving == null) onOpenLanSharing else null)
+                        }.map { it.measure(loose) }
+                    } else {
+                        emptyList()
+                    }
+                    val signHeight = signPlaceables.maxOfOrNull { it.height } ?: 0
+                    val signGapPx = if (signHeight > 0) footerGap.roundToPx() else 0
+
+                    val bottomHeight = footerGapPx + footerHeight + signGapPx + signHeight
+                    val available = (height - headerHeight - spacerPx - bottomHeight).coerceAtLeast(0)
                     val availableDp = available.toDp()
                     val rows = maxOf(Paging.rowsPerPage(available, rowHeight), 1)
                     val count = favoritePageCount(favorites.size, rows)
@@ -294,6 +313,7 @@ fun HomeScreen(
                     layout(width, height) {
                         headerPlaceables.forEach { it.place(0, 0) }
                         rowsPlaceables.forEach { it.place(0, headerHeight + spacerPx) }
+                        signPlaceables.forEach { it.place(0, height - footerHeight - footerGapPx - signHeight) }
                         footerPlaceables.forEach { it.place(0, height - footerHeight) }
                     }
                 }

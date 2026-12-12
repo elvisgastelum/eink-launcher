@@ -2,8 +2,11 @@ package com.elvisgastelum.einklauncher.ui.navigation
 
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -35,6 +38,9 @@ import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.home.HOME_SHARING_SIGN_TAG
+import com.elvisgastelum.einklauncher.ui.lan.FakeLanSharing
+import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
@@ -97,22 +103,25 @@ class SafeAreaShellTest {
     private fun app(name: String, label: String = "App $name") =
         AppEntry(key(name), label = label, isSystemApp = false, isHidden = false)
 
-    private fun show(apps: List<AppEntry>, favorites: List<AppKey>) {
+    private fun show(apps: List<AppEntry>, favorites: List<AppKey>, lan: FakeLanSharing? = null) {
         compose.setContent {
             composeView = LocalView.current
-            EInkTheme {
-                LauncherNavHost(
-                    navigator = navigator,
-                    settings = LauncherSettings(firstRunDone = true),
-                    apps = apps,
-                    favorites = favorites,
-                    repository = repository,
-                    tasksRepository = tasksRepository,
-                    onLaunch = {},
-                    onRefreshEvent = {},
-                    onFlash = {},
-                )
+            val host = @Composable {
+                EInkTheme {
+                    LauncherNavHost(
+                        navigator = navigator,
+                        settings = LauncherSettings(firstRunDone = true),
+                        apps = apps,
+                        favorites = favorites,
+                        repository = repository,
+                        tasksRepository = tasksRepository,
+                        onLaunch = {},
+                        onRefreshEvent = {},
+                        onFlash = {},
+                    )
+                }
             }
+            if (lan == null) host() else CompositionLocalProvider(LocalLanSharing provides lan.deps) { host() }
         }
         settle()
     }
@@ -281,6 +290,52 @@ class SafeAreaShellTest {
         hiBreak()
         assertEquals(dots, homePageDots())
         assertEquals(shown, homeFavorites())
+    }
+
+    @Test
+    fun `home keeps its pages, favorites and sharing sign while the rename sheet has the keyboard up`() {
+        val lan = FakeLanSharing()
+        try {
+            lan.controller.start()
+            val apps = (1..20).map { app("F%02d".format(it), "Fav %02d".format(it)) }
+            show(apps, apps.map { it.key }, lan)
+            hiBreak()
+            // Like the test above, read home only after a page tap: bottom-anchored placements (the footer, the
+            // sign) reach the semantics tree a pass after the insets change in this harness.
+            compose.tapPageDots(::settle)
+            val dots = homePageDots()
+            val shown = homeFavorites()
+            val (page, count) = compose.pageDotsPosition()
+            assertTrue("home has more than one page: $dots", count > 1)
+            assertEquals("home shows its second page: $dots", 1, page)
+            compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).assertIsDisplayed()
+            val sign = compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).getUnclippedBoundsInRoot()
+            val home = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+            assertTrue("the sign $sign is inside home $home", sign.top >= home.top && sign.bottom <= home.bottom)
+
+            navigator.openActions(apps.first { it.label == shown.first() }.key)
+            settle()
+            compose.onNodeWithText("Rename").performClick()
+            settle()
+            hiBreak(imeBottom = 300)
+            val root = compose.onRoot().getUnclippedBoundsInRoot()
+            val field = compose.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+            val fieldGap = with(compose.density) { (root.bottom - field.bottom).roundToPx() }
+            assertTrue("rename field ends $fieldGap px above the bottom", fieldGap >= 300)
+            assertEquals(dots, homePageDots())
+            assertEquals(shown, homeFavorites())
+            assertEquals(55, offsets(HOME_SCREEN_TAG)[3])
+            assertEquals("the sign stays put under the keyboard", sign, compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).getUnclippedBoundsInRoot())
+
+            navigator.closeActions()
+            settle()
+            hiBreak()
+            assertEquals(dots, homePageDots())
+            assertEquals(shown, homeFavorites())
+            assertEquals("and after it closes", sign, compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).getUnclippedBoundsInRoot())
+        } finally {
+            lan.close()
+        }
     }
 
     @Test

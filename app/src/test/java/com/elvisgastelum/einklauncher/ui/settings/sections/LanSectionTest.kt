@@ -142,7 +142,20 @@ class LanSectionTest {
         show()
         reveal("All files access")
         compose.onNode(shows("All files access", "On")).assertIsDisplayed()
-        // Sharing is only ever on while its own screen is open, so the list always reads Off.
+        // Sharing is off here, so the row reads Off.
+        reveal("LAN sharing")
+        compose.onNode(shows("LAN sharing", "Off")).assertIsDisplayed()
+    }
+
+    @Test
+    fun lanSharingRowReadsOnWhileSharingRunsAndOffAfterItStops() {
+        show()
+        lan.controller.start()
+        settle()
+        reveal("LAN sharing")
+        compose.onNode(shows("LAN sharing", "On")).assertIsDisplayed()
+        lan.controller.stop()
+        settle()
         reveal("LAN sharing")
         compose.onNode(shows("LAN sharing", "Off")).assertIsDisplayed()
     }

@@ -103,6 +103,7 @@ Pass for a screen when:
 | Auto clear pop-up | Completed page > "Auto clear after … ›" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Tasks on home pop-up | Settings > "Tasks on home: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | LAN sharing (Needs access, Ready, Sharing, No Wi-Fi) | Top-right icon on home; look at each state | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home while LAN sharing is on | Start sharing, then go home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | LAN Name page | Settings > "Name: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | First run | Section 2 | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 
@@ -110,7 +111,7 @@ Also, at "Text size: XL":
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 3.1 | With 24 favorites, the LAN icon and the home button shown, a footer note set and a task count on the status line (set "Tasks on home: All" with at least one open task), look at every home page. | Clock, status line, favorites, page dots, LAN icon, home button and footer never overlap; every favorite is reachable by paging. | ☐ Pass ☐ Fail |
+| 3.1 | With 24 favorites, the LAN icon and the home button shown, a footer note set and a task count on the status line (set "Tasks on home: All" with at least one open task), look at every home page. Then start LAN sharing and look at every home page again. | Clock, status line, favorites, page dots, LAN icon, home button, footer and, while sharing, the LAN sharing bar never overlap; every favorite is reachable by paging. | ☐ Pass ☐ Fail |
 | 3.2 | Open the app menu on an app. | Every row of the menu can be reached and tapped. | ☐ Pass ☐ Fail |
 | 3.3 | Open the Privacy text and each licence, and page to the end of each. | No line is cut off at the bottom of a page; each page continues where the previous one stopped. | ☐ Pass ☐ Fail |
 
@@ -130,6 +131,12 @@ Also, at "Text size: XL":
 | 4.10 | Tap the icon in the top-right corner of home (a folder with an arc; TalkBack says "LAN sharing"). | The "LAN sharing" screen opens. | ☐ Pass ☐ Fail |
 | 4.11 | Tap the icon in the bottom-right corner (a 3 × 3 grid of dots). | The all-apps list opens. | ☐ Pass ☐ Fail |
 | 4.12 | Start a swipe in the status bar, and another in the bottom gesture strip. | The launcher gets no home gesture from them: no page turn and no bound action. Home gestures start only inside the content area. | ☐ Pass ☐ Fail |
+| 4.13 | With "Text size: M" and more favorites than fit on one page, start LAN sharing, go home and page through it, with "Layout: Left" and with "Layout: Centered". | A black bar sits above the footer on every page: "LAN sharing is on" and "Stop" on its first line, and under them the address the LAN sharing screen shows, for example "http://hibreak.local:8080", on one line. Nothing overlaps the bar: on the HiBreak S, 9 favorites fit on a page instead of 10, and the rest move to the next page. The top-right icon is unchanged. | ☐ Pass ☐ Fail |
+| 4.14 | While sharing, tap the bar on home outside "Stop". | "LAN sharing" opens with the same address and PIN. Sharing is still on. | ☐ Pass ☐ Fail |
+| 4.15 | Go home and tap "Stop" on the bar. | Sharing stops at once: the bar goes, the favorites take back its rows, and the computer can no longer reach the phone. "LAN sharing" shows the ready state with "Start sharing". | ☐ Pass ☐ Fail |
+| 4.16 | Start sharing, then on home long-press a favorite and tap "Move". Tap the bar outside "Stop", then tap "Stop". | The bar stays during the move. A tap on it outside "Stop" does nothing; "Stop" stops sharing and the bar goes. | ☐ Pass ☐ Fail |
+| 4.17 | Start sharing and stop it from the notification's "Stop sharing". Start it again and leave it 30 minutes with no computer connected. Then look at home each time. | The bar is gone from home after each stop. | ☐ Pass ☐ Fail |
+| 4.18 | Settings > "LAN sharing" > "Name": set a long name, for example "kitchen-tablet-on-the-shelf", start sharing and look at home. | The address shrinks so it stays on one line in the bar and never runs under "Stop". | ☐ Pass ☐ Fail |
 
 ## 5. Paging
 
@@ -327,7 +334,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 15.1 | Open Settings > "LAN sharing". | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "hibreak.local"; "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
+| 15.1 | With sharing off, open Settings > "LAN sharing". | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "hibreak.local"; "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
 | 15.2 | With All files access off, tap the top-right icon on home. | The screen "LAN sharing" opens with "Back". It reads "To show your files to a computer, the launcher needs All files access." and "Android opens a page with one switch. Turn it on, then come back.", and the main button reads "Allow access". | ☐ Pass ☐ Fail |
 | 15.3 | Tap "Allow access", turn the switch on for E-Ink Launcher, and come back. | The screen shows the ready state. If Android's own location dialog also shows, choose "Precise" and "While using the app": the Wi-Fi network's name shows under "WI-FI" without leaving the screen (15.26 to 15.29 check the other answers). In Settings, the row reads "All files access: On". | ☐ Pass ☐ Fail |
 | 15.4 | Look at the ready state. | "Share this phone's storage with a computer on the same Wi-Fi." Under the header "WI-FI" the network name when location access is allowed and location is on, otherwise "Connected" (Android gives the name only with precise location access). Under the header "NAME", "hibreak.local". "Nothing listens on the network until you tap Start sharing." The main button reads "Start sharing". | ☐ Pass ☐ Fail |
@@ -365,6 +372,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.36 | On a phone with Android 17 or later, clear the launcher's "Nearby devices" permission in Android's settings (or use a fresh install), open "LAN sharing", then tap "Start sharing" and choose "Allow" in Android's dialog for nearby devices. | Before the tap, the ready state also reads "To share over Wi-Fi, allow nearby devices on your network to reach this phone.". Android's dialog for nearby devices shows before sharing starts (and before its notifications dialog, if that shows too), and nothing listens until it is answered. After "Allow", sharing starts as in 15.6 and the computer reaches the phone. | ☐ Pass ☐ Fail ☐ Skipped |
 | 15.37 | On Android 17 or later, stop sharing, clear the "Nearby devices" permission again, open "LAN sharing", tap "Start sharing" and choose "Don't allow". Then tap "Open settings", allow "Nearby devices" under Permissions, and come back. | After "Don't allow", sharing does not start and the computer cannot reach the phone. The screen reads "Sharing needs the Nearby devices permission so computers on your Wi-Fi can reach this phone." and "Android opens the launcher's settings. Under Permissions, allow Nearby devices, then come back.", and the main button reads "Open settings". It opens Android's App info page for E-Ink Launcher. Back on the screen, the ready state shows with "Start sharing", and sharing starts only when you tap it. | ☐ Pass ☐ Fail ☐ Skipped |
 | 15.38 | On a phone with Android 16 or lower, open "LAN sharing" and tap "Start sharing". | The ready state has no line about nearby devices, Android shows no dialog for nearby devices, and sharing starts as in 15.6. | ☐ Pass ☐ Fail ☐ Skipped |
+| 15.39 | Start sharing, leave its screen and open Settings > "LAN sharing". Then stop sharing (on home, on its screen or in the notification) and open Settings > "LAN sharing" again. | The "LAN sharing" row reads "On" while sharing runs, and "Off" after it stops. | ☐ Pass ☐ Fail |
 
 Put the name back to "hibreak" when done.
 
