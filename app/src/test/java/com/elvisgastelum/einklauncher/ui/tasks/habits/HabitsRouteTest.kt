@@ -538,4 +538,53 @@ class HabitsRouteTest {
         assertTrue(exists("EVENING"))
         assertTrue("the first page is no longer shown", !exists("Habit 1"))
     }
+
+    private fun hiddenLines() =
+        compose.onAllNodesWithText("hidden · Change type to see them", substring = true).fetchSemanticsNodes()
+
+    @Test
+    fun oneLeftoverListItemShowsTheSingularHiddenLineAsPlainText() {
+        runBlocking { repository.add("Old item", projectId = habitsId) }
+        makeHabit("Read")
+        show()
+        waitForText("1 list item hidden · Change type to see them")
+        compose.onNodeWithText("1 list item hidden · Change type to see them").assert(!hasClickAction())
+        assertTrue(!exists("Old item"))
+    }
+
+    @Test
+    fun openAndDoneLeftoverItemsAreAllCountedInThePlural() {
+        runBlocking {
+            val milk = repository.add("Milk", projectId = habitsId)!!
+            repository.add("Eggs", projectId = habitsId)
+            repository.setDone(milk, true)
+        }
+        show()
+        waitForText("2 list items hidden · Change type to see them")
+        assertTrue(exists("No habits yet."))
+    }
+
+    @Test
+    fun withNoListItemsThereIsNoHiddenLine() {
+        makeHabit("Read")
+        show()
+        waitForText("Read")
+        assertTrue(hiddenLines().isEmpty())
+    }
+
+    @Test
+    fun theHiddenLineGoesOnceTheItemsAreDeletedAsASimpleList() {
+        val old = runBlocking { repository.add("Old item", projectId = habitsId)!! }
+        makeHabit("Read")
+        show()
+        waitForText("1 list item hidden · Change type to see them")
+        runBlocking { repository.setProjectType(habitsId, ProjectType.SIMPLE_LIST) }
+        waitForText("Old item")
+        runBlocking {
+            repository.delete(old)
+            repository.setProjectType(habitsId, ProjectType.HABIT_TRACKER)
+        }
+        waitForText("Read")
+        assertTrue(hiddenLines().isEmpty())
+    }
 }

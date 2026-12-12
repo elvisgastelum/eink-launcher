@@ -31,7 +31,8 @@ private const val TARGET_DIGITS = 4
  * The Habit tracker project [project]: its habit list ([HabitsScreen]) and the New habit page ([NewHabitPage]), opened
  * by Add with the typed text as the name. Back closes the page and makes nothing; Create stores the habit through the
  * repository and closes it, and the list then shows the page of the new habit. The page's values and the list's field
- * text are saved with the route, and a new page starts from the defaults (a yes or no habit, every day, no group).
+ * text are saved with the route, and a new page starts from the defaults (a yes or no habit, every day, no group). List
+ * items the project still stores from an earlier type are counted for the list's hidden items' line.
  */
 @Composable
 internal fun HabitsRoute(
@@ -48,6 +49,7 @@ internal fun HabitsRoute(
 ) {
     val habits by repository.habits.collectAsState(initial = null)
     val history by repository.habitHistory.collectAsState(initial = null)
+    val tasks by repository.tasks.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     var fieldText by rememberSaveable { mutableStateOf("") }
     var newHabitShown by rememberSaveable { mutableStateOf(false) }
@@ -65,7 +67,8 @@ internal fun HabitsRoute(
 
     val loadedHabits = habits
     val loadedHistory = history
-    if (loadedHabits == null || loadedHistory == null) {
+    val loadedTasks = tasks
+    if (loadedHabits == null || loadedHistory == null || loadedTasks == null) {
         Box(modifier.fillMaxSize())
         return
     }
@@ -136,6 +139,8 @@ internal fun HabitsRoute(
             locale = locale,
             onTick = { habit -> scope.launchWrite { repository.tickHabit(habit.id) } },
             modifier = modifier,
+            // Every list item stored in the project, open or done, from before it became a Habit tracker.
+            hiddenItems = loadedTasks.count { it.projectId == project.id },
             followId = addedId,
         )
     }
