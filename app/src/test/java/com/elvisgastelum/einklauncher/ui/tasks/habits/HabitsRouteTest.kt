@@ -521,4 +521,21 @@ class HabitsRouteTest {
         compose.waitUntil(timeoutMillis = 5_000) { habits().isNotEmpty() }
         assertEquals(HabitKind.COUNT, habits().single().kind)
     }
+
+    @Test
+    fun aNewHabitOnALaterPageIsShownAfterCreate() {
+        repeat(20) { makeHabit("Habit ${it + 1}") }
+        show()
+        waitForText("Habit 1")
+        startNewHabit("Stretch")
+        choose("Group", "Evening")
+        action("Create").performClick()
+        waitForGone("New habit")
+        compose.waitUntil(timeoutMillis = 5_000) { habits().size == 21 }
+        // The Evening group comes after the habits with no group, so Stretch is past the first page.
+        compose.waitUntil(timeoutMillis = 5_000) { exists("Stretch") }
+        habitRow("Stretch").assertIsDisplayed()
+        assertTrue(exists("EVENING"))
+        assertTrue("the first page is no longer shown", !exists("Habit 1"))
+    }
 }
