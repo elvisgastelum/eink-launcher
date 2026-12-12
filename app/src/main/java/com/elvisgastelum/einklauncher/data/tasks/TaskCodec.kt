@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
+import com.elvisgastelum.einklauncher.data.tasks.checklist.ChecklistCodec
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
@@ -19,7 +20,8 @@ internal object TaskCodec {
     /**
      * Today's shape, stored under `project_tasks`: adds `project`. Bump it when the shape changes and migrate older
      * payloads in [decode]. An optional field that older builds can skip needs no bump: `state` (a Development task's
-     * state, MVP-127) is written only when set, and an unknown or missing one reads as none and is kept by [encodeOver].
+     * state, MVP-127) is written only when set, and an unknown or missing one reads as none and is kept by [encodeOver];
+     * `group` (a Checklist step's group, MVP-133) is written only when set, and a missing or unreadable one reads as none.
      */
     const val FORMAT_VERSION = 2
 
@@ -46,6 +48,7 @@ internal object TaskCodec {
             // Optional, added with Development projects (MVP-127): only tasks that have a state store one.
             val state: Any? = task.state?.storageId ?: keptStates[task.id]
             state?.let { entry.put("state", it) }
+            ChecklistCodec.writeTask(entry, task)
             array.put(entry)
         }
         return array.toString()
@@ -113,7 +116,7 @@ internal object TaskCodec {
             },
             projectId = entry.optNumber("project")?.takeIf { readsProject } ?: Project.INBOX_ID,
             state = DevelopmentState.fromStorageId(entry.opt("state") as? String),
-        )
+        ).let { ChecklistCodec.readTask(entry, it) }
     }
 
     private fun JSONObject.optNumber(name: String): Long? = (opt(name) as? Number)?.toLong()

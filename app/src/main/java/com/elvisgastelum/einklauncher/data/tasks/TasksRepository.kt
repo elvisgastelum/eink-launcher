@@ -23,6 +23,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
+import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -44,6 +45,8 @@ import java.util.Locale
  * (JSON, see TaskCodec), `next_id` (long), `next_project_id` (long), `auto_clear` (boolean), `auto_clear_days` (int),
  * `last_tab` (string, a TaskFilter storage id). The task list from before projects (`format_version`, `tasks`) is read
  * only by the [InboxMove] the store runs first, and never written. Malformed stored values decode to defaults.
+ * A Checklist's date, groups and group used last are optional fields of its project entry, and a step's group one of
+ * its task entry (see ChecklistCodec): written only when set, kept under every type, gone with the project's delete.
  * The task flows below show every task of every project. Home and the LAN hub read only [counts], which counts the
  * tasks of To-do projects ([TaskRules.toDoTasks]); auto clear clears only those too.
  * Habit tracker projects keep their habits and every day of their history under the optional `habits`, `habit_history`
@@ -116,13 +119,15 @@ class TasksRepository(
 
     /**
      * Adds a Medium task to [projectId] at the end of the list; returns its id, or null for blank text (nothing stored).
-     * The Today tab passes today's date; a Development project passes the new task's [state].
+     * The Today tab passes today's date; a Development project passes the new task's [state]; a Checklist passes the
+     * [group] its step goes in.
      */
     suspend fun add(
         text: String,
         dueDate: LocalDate? = null,
         projectId: Long = Project.INBOX_ID,
         state: DevelopmentState? = null,
+        group: String? = null,
     ): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
@@ -130,7 +135,7 @@ class TasksRepository(
             val current = readTasks(prefs)
             // Ids are never reused, even after deleting the newest task.
             val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
-            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId, state))
+            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group))
             prefs[TasksKeys.NEXT_ID] = id + 1
             added = id
         }
@@ -185,6 +190,20 @@ class TasksRepository(
             deleteHabitsOf(prefs, id)
         }
     }
+
+    // Checklist (MVP-133): the project's one date and groups, and Reset. Each is one edit ([ChecklistRules]).
+
+    /** Sets or, with null, clears the one date of the checklist [id]. */
+    suspend fun setProjectDate(id: Long, date: LocalDate?) = updateProjects { ChecklistRules.setDate(it, id, date) }
+
+    /** Adds the group [name] after the last one of the checklist [id], or finds it, and makes it the group used last. */
+    suspend fun addGroup(id: Long, name: String) = updateProjects { ChecklistRules.addGroup(it, id, name) }
+
+    /** Makes the group [name] of the checklist [id] the group used last, which Add puts the next step in. */
+    suspend fun useGroup(id: Long, name: String) = updateProjects { ChecklistRules.useGroup(it, id, name) }
+
+    /** Reset: unticks every step of the checklist [projectId]; nothing is deleted. */
+    suspend fun resetChecklist(projectId: Long) = update { ChecklistRules.reset(it, projectId) }
 
     suspend fun setText(id: Long, text: String) = update { TaskRules.setText(it, id, text) }
 

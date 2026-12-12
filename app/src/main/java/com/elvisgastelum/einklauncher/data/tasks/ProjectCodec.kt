@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
+import com.elvisgastelum.einklauncher.data.tasks.checklist.ChecklistCodec
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import org.json.JSONArray
@@ -56,6 +57,7 @@ internal object ProjectCodec {
         .put("type", project.type.storageId)
         .put("order", project.order)
         .put("createdAt", project.createdAt.toString())
+        .also { ChecklistCodec.writeProject(it, project) }
 
     private fun parse(json: String?): JSONArray? {
         if (json.isNullOrBlank()) return null
@@ -94,6 +96,6 @@ internal object ProjectCodec {
         } catch (_: DateTimeParseException) {
             null
         } ?: return null
-        return Project(id = id, name = name, type = type, order = order, createdAt = createdAt)
+        return ChecklistCodec.readProject(entry, Project(id = id, name = name, type = type, order = order, createdAt = createdAt))
     }
 }

@@ -37,6 +37,8 @@ data class Task(
      * had one. Kept when the project changes type. Done is [doneAt]: see [DevelopmentStateRules.stateOf].
      */
     val state: DevelopmentState? = null,
+    /** The checklist group the step is in, by name ([Project.groups]); null for none. Kept under every type (MVP-133). */
+    val group: String? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
