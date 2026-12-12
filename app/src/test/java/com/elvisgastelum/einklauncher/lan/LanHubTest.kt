@@ -1,0 +1,311 @@
+package com.elvisgastelum.einklauncher.lan
+
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
+import com.elvisgastelum.einklauncher.lan.http.HttpResponse
+import com.elvisgastelum.einklauncher.lan.http.UrlCoding
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.WeekFields
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class LanHubTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private var now = 0L
+    private var active = 0
+    private var counts: TaskCounts? = TaskCounts(6, 2, 3, 4, 5)
+    private lateinit var root: File
+    private lateinit var auth: LanAuth
+    private lateinit var router: LanRouter
+    private val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
+
+    private val hubline = """<nav class="hubline" aria-label="Site"><a href="/">HiBreak</a></nav>"""
+    private val filesChoice =
+        Regex("""<a class="choice" href="/files"><b>Files</b><span>Storage · [^<]+ free</span></a>""")
+
+    private fun millis(iso: String) = Instant.parse(iso).toEpochMilli()
+
+    @Before
+    fun setUp() {
+        root = temp.newFolder("storage")
+        File(root, "Books/Calibre").mkdirs()
+        File(root, "Books/Dune.epub").apply {
+            writeBytes(ByteArray(1_200_000) { 7 })
+            setLastModified(millis("2026-12-09T10:00:00Z"))
+        }
+        File(root, "Books/Notes on reading.pdf").apply {
+            writeBytes(ByteArray(340_000))
+            setLastModified(millis("2026-12-08T10:00:00Z"))
+        }
+        File(root, "Books/The Hobbit.epub").apply {
+            writeBytes(ByteArray(880_000))
+            setLastModified(millis("2026-11-30T10:00:00Z"))
+        }
+        File(root, "Books/Calibre").setLastModified(millis("2026-12-02T10:00:00Z"))
+        auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
+        router = LanRouter(
+            SharedStorage(root),
+            auth,
+            LanPages("HiBreak", clock),
+            taskCounts = { counts },
+        ) { it == HOST }
+    }
+
+    private fun send(
+        method: String,
+        target: String,
+        cookie: String? = null,
+        body: String = "",
+        extra: List<Pair<String, String>> = emptyList(),
+    ): HttpResponse = router.handle(
+        rawRequest(method, target, HOST, listOfNotNull(cookie?.let { "Cookie" to it }) + extra, body),
+        {},
+        onActive = { active++ },
+    )
+
+    private fun get(target: String, cookie: String? = null): HttpResponse = send("GET", target, cookie)
+
+    private fun sameOriginPost(target: String, cookie: String? = null, body: String = ""): HttpResponse = send(
+        "POST",
+        target,
+        cookie,
+        body,
+        listOf("Content-Type" to "application/x-www-form-urlencoded", "Origin" to "http://$HOST"),
+    )
+
+    private fun postPin(pin: String, next: String = "/", cookie: String? = null): HttpResponse {
+        val body = "pin=${UrlCoding.encode(pin, keepSlash = false)}&next=${UrlCoding.encode(next, keepSlash = false)}"
+        return sameOriginPost("/signin", cookie, body)
+    }
+
+    private fun cookieNamed(response: HttpResponse, name: String): String? =
+        response.headerValues("Set-Cookie").firstOrNull { it.startsWith("$name=") }
+
+    private fun signIn(): String = cookieNamed(postPin("482913"), LanRouter.SESSION_COOKIE)!!.substringBefore(';')
+
+    private fun hub(): String {
+        val response = get("/", signIn())
+        assertEquals(200, response.status)
+        return response.bodyText()
+    }
+
+    @Test
+    fun signedInRootIsTheHub() {
+        val response = get("/", signIn())
+        assertEquals(200, response.status)
+        val html = response.bodyText()
+        assertTrue(html.contains("<title>HiBreak</title>"))
+        assertTrue(html.contains("<h1>HiBreak</h1>"))
+        assertTrue(html.contains("""<p class="sub">Choose what to work on.</p>"""))
+        assertTrue(html, filesChoice.containsMatchIn(html))
+        assertTrue(html.contains("""<a class="choice" href="/tasks"><b>Tasks</b><span>6 open · 2 today</span></a>"""))
+        assertFalse(html.contains("Live"))
+        assertFalse(html.contains("""<nav class="trail""""))
+        assertFalse(html.contains(hubline))
+    }
+
+    @Test
+    fun pinOpensTheHub() {
+        val response = postPin("482913", next = "/")
+        assertEquals(303, response.status)
+        assertEquals("/", response.header("Location"))
+        val session = cookieNamed(response, LanRouter.SESSION_COOKIE)!!.substringBefore(';')
+        assertTrue(get(response.header("Location")!!, session).bodyText().contains("Choose what to work on."))
+    }
+
+    @Test
+    fun hubTasksLineCountsOpenAndTodayWithOverdueLikeHome() {
+        fun task(id: Long, due: String?, doneAt: Instant? = null) =
+            Task(id = id, text = "Task $id", dueDate = due?.let(LocalDate::parse), order = id, doneAt = doneAt)
+        counts = TaskCalendar(LocalDate.of(2026, 12, 10), WeekFields.ISO).counts(
+            listOf(
+                task(1, "2026-12-08"),
+                task(2, "2026-12-10"),
+                task(3, "2026-12-18"),
+                task(4, null),
+                task(5, "2026-12-10", doneAt = Instant.parse("2026-12-09T10:00:00Z")),
+            ),
+        )
+        assertTrue(hub().contains("<b>Tasks</b><span>4 open · 2 today</span>"))
+    }
+
+    @Test
+    fun hubTasksLineLeavesOutTodayWhenNothingIsDue() {
+        counts = TaskCounts(3, 0, 0, 0, 0)
+        assertTrue(hub().contains("<b>Tasks</b><span>3 open</span></a>"))
+    }
+
+    @Test
+    fun hubTasksLineSaysNothingToDoWithNoOpenTasks() {
+        counts = TaskCounts(0, 0, 0, 0, 0)
+        assertTrue(hub().contains("<b>Tasks</b><span>Nothing to do.</span></a>"))
+    }
+
+    @Test
+    fun hubTasksLineIsLeftOutWhenTheCountsAreUnavailable() {
+        counts = null
+        assertTrue(hub().contains("""<a class="choice" href="/tasks"><b>Tasks</b></a>"""))
+    }
+
+    @Test
+    fun filesOpensAtTheNewAddress() {
+        val cookie = signIn()
+        val root = get("/files", cookie)
+        assertEquals(200, root.status)
+        val rootHtml = root.bodyText()
+        assertTrue(rootHtml.contains("<title>Storage · HiBreak</title>"))
+        assertTrue(rootHtml.contains("""<span aria-current="page">Storage</span>"""))
+        assertTrue(rootHtml.contains("""href="/files?path=Books""""))
+
+        val books = get("/files?path=Books", cookie)
+        assertEquals(200, books.status)
+        val html = books.bodyText()
+        assertTrue(html.contains("<title>Books · HiBreak</title>"))
+        assertTrue(html.contains("""<a href="/files">Storage</a>"""))
+        assertTrue(html.contains("""href="/files?path=Books/Calibre""""))
+    }
+
+    @Test
+    fun filesAndTasksPagesStartWithTheTopLine() {
+        val cookie = signIn()
+        val files = get("/files?path=Books", cookie).bodyText()
+        val tasks = get("/tasks", cookie).bodyText()
+        assertTrue(files.contains(hubline))
+        assertTrue(tasks.contains(hubline))
+        val trail = files.indexOf("""<nav class="trail"""")
+        assertTrue(trail >= 0)
+        assertTrue(files.indexOf(hubline) in 0 until trail)
+        assertFalse(files.contains("Live"))
+        assertFalse(tasks.contains("Live"))
+    }
+
+    @Test
+    fun tasksIsAPlaceholder() {
+        val response = get("/tasks", signIn())
+        assertEquals(200, response.status)
+        val html = response.bodyText()
+        assertTrue(html.contains("<title>Tasks · HiBreak</title>"))
+        assertTrue(html.contains("""<h1 class="trail">Tasks</h1>"""))
+        assertTrue(
+            html.contains(
+                """<p class="sub">Tasks from the computer are coming soon. Until then, edit them on the phone.</p>""",
+            ),
+        )
+        assertFalse(html.contains("<form"))
+    }
+
+    @Test
+    fun oldFolderLinksRedirectToTheSameFolder() {
+        val cookie = signIn()
+        fun location(target: String): String {
+            val response = get(target, cookie)
+            assertEquals(target, 303, response.status)
+            return response.header("Location")!!
+        }
+        assertEquals("/files?path=Books/The%20Hobbit", location("/?path=Books/The%20Hobbit"))
+        assertEquals("/files?path=Books", location("/?path=Books"))
+        val empty = location("/?path=")
+        assertEquals("/files?path=", empty)
+        val page = get(empty, cookie)
+        assertEquals(200, page.status)
+        assertTrue(page.bodyText().contains("""<span aria-current="page">Storage</span>"""))
+        assertEquals("/files?path=Books&sel=abc", location("/?path=Books&sel=abc"))
+    }
+
+    @Test
+    fun oldActionLinksStillWork() {
+        val cookie = signIn()
+        assertEquals(200, get("/download?path=Books/Dune.epub", cookie).status)
+        val rename = get("/rename?path=Books&item=Dune.epub", cookie)
+        assertEquals(200, rename.status)
+        assertTrue(rename.bodyText().contains("""href="/files?path=Books""""))
+        val created = sameOriginPost("/new-folder?path=Books", cookie, "name=Comics")
+        assertEquals(303, created.status)
+        assertEquals("/files?path=Books", created.header("Location"))
+        assertTrue(File(root, "Books/Comics").isDirectory)
+    }
+
+    @Test
+    fun newRoutesAreGetOnly() {
+        val cookie = signIn()
+        listOf("/", "/files", "/tasks").forEach {
+            val response = sameOriginPost(it, cookie)
+            assertEquals(it, 405, response.status)
+            assertEquals(it, "GET", response.header("Allow"))
+        }
+    }
+
+    @Test
+    fun signedOutNewRoutesShowThePinAndReturnThere() {
+        val root = get("/")
+        assertEquals(200, root.status)
+        val rootHtml = root.bodyText()
+        assertTrue(rootHtml.contains("<h1>HiBreak</h1>"))
+        assertTrue(rootHtml.contains("<title>HiBreak</title>"))
+        assertTrue(rootHtml.contains("""name="next" value="/""""))
+        assertFalse(rootHtml.contains("Choose what to work on."))
+
+        val files = get("/files")
+        assertEquals(200, files.status)
+        assertTrue(files.bodyText().contains("""name="next" value="/files""""))
+        assertFalse(files.bodyText().contains("Books"))
+
+        val folder = get("/files?path=Books")
+        assertEquals(200, folder.status)
+        assertTrue(folder.bodyText().contains("""name="next" value="/files?path=Books""""))
+        assertFalse(folder.bodyText().contains("Calibre"))
+
+        val tasks = get("/tasks")
+        assertEquals(200, tasks.status)
+        assertTrue(tasks.bodyText().contains("""name="next" value="/tasks""""))
+        assertFalse(tasks.bodyText().contains("coming soon"))
+
+        val old = get("/?path=Books/The%20Hobbit")
+        assertEquals(200, old.status)
+        assertTrue(old.bodyText().contains("""name="next" value="/files?path=Books/The%20Hobbit""""))
+    }
+
+    @Test
+    fun signInReturnsToTheNewPages() {
+        val cookie = signIn()
+        fun next(target: String) = postPin("000000", next = target, cookie = cookie).header("Location")
+        assertEquals("/files?path=Books", next("/files?path=Books"))
+        assertEquals("/files", next("/files"))
+        assertEquals("/tasks", next("/tasks"))
+        assertEquals("/?path=Books", next("/?path=Books"))
+        assertEquals("/", next("/filesystem"))
+        assertEquals("/", next("//evil.example/files"))
+        assertEquals("/", next("/tasks/../files"))
+    }
+
+    @Test
+    fun signedOutRequestsToNewRoutesAreNotActivity() {
+        listOf("/", "/files", "/files?path=Books", "/tasks", "/?path=Books").forEach { get(it) }
+        listOf("/", "/files", "/tasks").forEach { sameOriginPost(it) }
+        assertEquals(0, active)
+    }
+
+    @Test
+    fun signedInRequestsToNewRoutesAreActivity() {
+        val cookie = signIn()
+        active = 0
+        listOf("/", "/files", "/tasks", "/?path=Books").forEach { get(it, cookie) }
+        assertEquals(4, active)
+    }
+
+    private companion object {
+        const val HOST = "192.168.1.5:8080"
+    }
+}

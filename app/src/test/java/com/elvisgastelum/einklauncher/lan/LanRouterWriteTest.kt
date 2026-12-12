@@ -50,7 +50,7 @@ class LanRouterWriteTest {
         File(root, "Documents/Papers").mkdirs()
         val auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
         val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak storage", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
         session = signIn()
     }
 
@@ -136,7 +136,7 @@ class LanRouterWriteTest {
 
     @Test
     fun theFilesPageHasNewFolderUploadAndAMenuOnEveryRow() {
-        val html = get("/?path=Books").bodyText()
+        val html = get("/files?path=Books").bodyText()
         assertTrue(html, html.contains("""<a class="btn plain" id="new-folder" href="/new-folder?path=Books">New folder</a>"""))
         assertTrue(html, html.contains("""<form id="upload" method="post" action="/upload?path=Books" enctype="multipart/form-data""""))
         assertTrue(html, html.contains("""<input class="vh" id="upload-files" type="file" name="files" multiple>"""))
@@ -152,7 +152,7 @@ class LanRouterWriteTest {
 
     @Test
     fun theFilesScriptIsAllowedByTheContentSecurityPolicy() {
-        val response = get("/?path=Books")
+        val response = get("/files?path=Books")
         val script = Regex("<script>(.*?)</script>", RegexOption.DOT_MATCHES_ALL).find(response.bodyText())!!.groupValues[1]
         val hash = "'sha256-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(script.toByteArray())) + "'"
         val csp = response.header("Content-Security-Policy")!!
@@ -171,15 +171,15 @@ class LanRouterWriteTest {
         assertTrue(html, html.contains("""role="dialog" aria-modal="true""""))
         assertTrue(html, html.contains("""<form method="post" action="/new-folder?path=Books" data-once>"""))
         assertTrue(html, html.contains("""name="name" type="text" value="""""))
-        assertTrue(html, html.contains("""<a class="btn plain" href="/?path=Books" data-cancel>Cancel</a>"""))
+        assertTrue(html, html.contains("""<a class="btn plain" href="/files?path=Books" data-cancel>Cancel</a>"""))
         assertEquals(setOf("Calibre", "Dune.epub"), names("Books"))
     }
 
     @Test
     fun newFolderMakesTheFolderAndGoesBack() {
-        assertRedirectsTo("/?path=Books", post("/new-folder?path=Books", "name" to "  Papers  "))
+        assertRedirectsTo("/files?path=Books", post("/new-folder?path=Books", "name" to "  Papers  "))
         assertTrue(File(root, "Books/Papers").isDirectory)
-        assertRedirectsTo("/", post("/new-folder?path=", "name" to "Music"))
+        assertRedirectsTo("/files", post("/new-folder?path=", "name" to "Music"))
         assertTrue(File(root, "Music").isDirectory)
     }
 
@@ -222,7 +222,7 @@ class LanRouterWriteTest {
         assertTrue(dialog, dialog.contains("""value="Dune.epub" autocomplete="off""""))
         assertTrue(dialog, dialog.contains("data-select-base"))
 
-        assertRedirectsTo("/?path=Books", post("/rename?path=Books", "item" to "Dune.epub", "name" to "Dune Messiah.epub"))
+        assertRedirectsTo("/files?path=Books", post("/rename?path=Books", "item" to "Dune.epub", "name" to "Dune Messiah.epub"))
         assertEquals(setOf("Calibre", "Dune Messiah.epub"), names("Books"))
         assertEquals("spice", File(root, "Books/Dune Messiah.epub").readText())
     }
@@ -241,10 +241,10 @@ class LanRouterWriteTest {
     fun aGoneItemSendsTheBrowserBackToItsFolderSayingSoOnce() {
         File(root, "Books/Dune.epub").delete()
         val fromDialog = get("/rename?path=Books&item=Dune.epub")
-        assertRedirectsTo("/?path=Books", fromDialog)
+        assertRedirectsTo("/files?path=Books", fromDialog)
         val page = follow(fromDialog).bodyText()
         assertTrue(page, page.contains("Dune.epub is no longer in Books. It may have been renamed, moved or deleted."))
-        assertFalse(get("/?path=Books").bodyText().contains("no longer in"))
+        assertFalse(get("/files?path=Books").bodyText().contains("no longer in"))
 
         val fromPost = post("/rename?path=Books", "item" to "Dune.epub", "name" to "Other.epub")
         assertTrue(follow(fromPost).bodyText().contains("Dune.epub is no longer in Books."))
@@ -271,9 +271,9 @@ class LanRouterWriteTest {
 
     @Test
     fun moveMovesTheItemAndGoesBackToWhereItWas() {
-        assertRedirectsTo("/?path=Books", post("/move?path=Books", "item" to "Dune.epub", "to" to "Documents/Papers"))
+        assertRedirectsTo("/files?path=Books", post("/move?path=Books", "item" to "Dune.epub", "to" to "Documents/Papers"))
         assertEquals("spice", File(root, "Documents/Papers/Dune.epub").readText())
-        assertRedirectsTo("/?path=Books", post("/move?path=Books", "item" to "Calibre", "to" to ""))
+        assertRedirectsTo("/files?path=Books", post("/move?path=Books", "item" to "Calibre", "to" to ""))
         assertEquals("persuasion", File(root, "Calibre/Old/Persuasion.epub").readText())
         assertEquals(setOf<String>(), names("Books"))
     }
@@ -347,11 +347,11 @@ class LanRouterWriteTest {
 
     @Test
     fun deleteRemovesAFileOrAFolderWithEverythingInIt() {
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "files" to "1"))
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Calibre", "files" to "2"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "files" to "1"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Calibre", "files" to "2"))
         assertEquals(setOf<String>(), names("Books"))
         // A second click is harmless.
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "files" to "1"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "files" to "1"))
     }
 
     @Test
@@ -369,7 +369,7 @@ class LanRouterWriteTest {
     @Test
     fun deletingAFolderNeverReachesThroughALink() {
         java.nio.file.Files.createSymbolicLink(File(root, "Books/Calibre/Leak").toPath(), outside.toPath())
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Calibre", "files" to "3"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Calibre", "files" to "3"))
         assertFalse(File(root, "Books/Calibre").exists())
         assertEquals("TOP-SECRET", File(outside, "secret.txt").readText())
     }
@@ -380,7 +380,7 @@ class LanRouterWriteTest {
     fun uploadSavesEveryFileInTheFolderAndGoesBack() {
         val epub = ByteArray(300_000) { (it % 253).toByte() }
         val response = upload("/upload?path=Books", "Emma.epub" to epub, "Café ñ.txt" to "hola".toByteArray())
-        assertRedirectsTo("/?path=Books", response)
+        assertRedirectsTo("/files?path=Books", response)
         assertNull(response.headerValues("Set-Cookie").firstOrNull { it.startsWith("${LanRouter.NOTICE_COOKIE}=m.") })
         assertArrayEquals(epub, File(root, "Books/Emma.epub").readBytes())
         assertEquals("hola", File(root, "Books/Café ñ.txt").readText())
@@ -390,14 +390,14 @@ class LanRouterWriteTest {
     @Test
     fun uploadNeverOverwritesAndSaysWhichFilesWereSkipped() {
         val response = upload("/upload?path=Books", "Dune.epub" to "new".toByteArray(), "Emma.epub" to "emma".toByteArray())
-        assertRedirectsTo("/?path=Books", response)
+        assertRedirectsTo("/files?path=Books", response)
         val page = follow(response).bodyText()
         assertTrue(page, page.contains("Uploaded 1 of 2 files to Books."))
         assertTrue(page, page.contains("<li>Dune.epub: Books already has a file with this name.</li>"))
         assertEquals("spice", File(root, "Books/Dune.epub").readText())
         assertEquals("emma", File(root, "Books/Emma.epub").readText())
         // The notice shows once; a refresh is a plain GET that uploads nothing.
-        assertFalse(get("/?path=Books").bodyText().contains("Uploaded"))
+        assertFalse(get("/files?path=Books").bodyText().contains("Uploaded"))
     }
 
     @Test
@@ -473,7 +473,7 @@ class LanRouterWriteTest {
 
     @Test
     fun anUploadWithNoFileChosenChangesNothing() {
-        assertRedirectsTo("/?path=Books", upload("/upload?path=Books", "" to ByteArray(0)))
+        assertRedirectsTo("/files?path=Books", upload("/upload?path=Books", "" to ByteArray(0)))
         assertEquals(setOf("Calibre", "Dune.epub"), names("Books"))
     }
 
@@ -513,7 +513,7 @@ class LanRouterWriteTest {
         val response = post("/move?path=Books", "item" to "Dune.epub", "to" to "Books/Leak")
         assertEquals(409, response.status)
         assertTrue(File(root, "Books/Dune.epub").exists())
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books/Leak", "item" to "secret.txt", "files" to "1"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books/Leak", "item" to "secret.txt", "files" to "1"))
         assertEquals("TOP-SECRET", File(outside, "secret.txt").readText())
     }
 
@@ -538,9 +538,9 @@ class LanRouterWriteTest {
     @Test
     fun aChangeSentSignedOutChangesNothingAndSaysSo() {
         val response = post("/delete?path=Books", "item" to "Dune.epub", "files" to "1", cookie = null)
-        assertRedirectsTo("/?path=Books", response)
+        assertRedirectsTo("/files?path=Books", response)
         val notice = response.headerValues("Set-Cookie").first { it.startsWith(LanRouter.NOTICE_COOKIE) }.substringBefore(';')
-        val page = get("/?path=Books", cookie = notice).bodyText()
+        val page = get("/files?path=Books", cookie = notice).bodyText()
         assertTrue(page, page.contains("You were signed out, so nothing changed. Enter the PIN shown on the phone."))
         assertTrue(File(root, "Books/Dune.epub").exists())
     }
@@ -628,7 +628,7 @@ class LanRouterWriteTest {
     @Test
     fun anUploadKeepsTheConnectionAliveWhileTheFileIsSyncedToStorage() {
         var steps = 0
-        assertRedirectsTo("/?path=Books", upload("/upload?path=Books", "Notes.txt" to "n".toByteArray()) { steps++ })
+        assertRedirectsTo("/files?path=Books", upload("/upload?path=Books", "Notes.txt" to "n".toByteArray()) { steps++ })
         assertTrue("keepAlive ran $steps times", steps >= 1)
     }
 

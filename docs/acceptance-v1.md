@@ -370,14 +370,14 @@ Start sharing on the phone first (section 15). Sharing keeps running while the p
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 16.1 | In the computer's browser, open the address from the phone. | The PIN page opens with the title "HiBreak storage", the line "Enter the PIN shown on the phone.", a PIN box, the button "Open" and the hint "Opens on its own after the 6th digit." | ☐ Pass ☐ Fail |
-| 16.2 | Type the 6 digits of the PIN. | The 6th digit sends the PIN at once, and the files page opens. | ☐ Pass ☐ Fail |
-| 16.3 | In a private window, paste the PIN and click "Open". | The files page opens. | ☐ Pass ☐ Fail |
+| 16.1 | In the computer's browser, open the address from the phone. | The PIN page opens with the title "HiBreak", the line "Enter the PIN shown on the phone.", a PIN box, the button "Open" and the hint "Opens on its own after the 6th digit." | ☐ Pass ☐ Fail |
+| 16.2 | Type the 6 digits of the PIN. | The 6th digit sends the PIN at once, and the hub opens at the address from the phone: "HiBreak", "Choose what to work on.", then "Files" with "Storage · <free space> free" and "Tasks" with the open tasks, such as "6 open · 2 today". There is no "Live" sign yet. | ☐ Pass ☐ Fail |
+| 16.3 | In a private window, paste the PIN and click "Open". | The hub opens. | ☐ Pass ☐ Fail |
 | 16.4 | Enter a wrong PIN. | A message reads "Wrong PIN. 4 tries left." Further wrong PINs count down to "Wrong PIN. 1 try left." | ☐ Pass ☐ Fail |
 | 16.5 | Enter 5 wrong PINs in a row. | The message reads "Wrong PIN. The phone now shows a new PIN." and the phone shows a new PIN. | ☐ Pass ☐ Fail |
 | 16.6 | Keep entering wrong PINs until the 15th since sharing started. | The page reads "Too many wrong PINs. Sharing stopped on the phone after 15 wrong PINs, counted since sharing started. Start it again there to get a new PIN." The phone reads "Sharing stopped after too many wrong PINs. Start again for a new PIN." Start sharing again for the next steps. | ☐ Pass ☐ Fail |
-| 16.7 | Look at the files page. | The page shows all of the phone's shared storage, with a trail that starts at "Storage". | ☐ Pass ☐ Fail |
-| 16.8 | Open the "Books" folder, then refresh the page. | The address contains "?path=Books". The refresh, and opening that link in a new tab, land in the same folder. | ☐ Pass ☐ Fail |
+| 16.7 | On the hub, click "Files". | The address ends in "/files". The page starts with a top line "HiBreak", then shows all of the phone's shared storage, with a trail that starts at "Storage". | ☐ Pass ☐ Fail |
+| 16.8 | Open the "Books" folder, then refresh the page. | The address ends in "/files?path=Books". The refresh, and opening that link in a new tab, land in the same folder. | ☐ Pass ☐ Fail |
 | 16.9 | Click "Download" on a file. | The browser downloads the file. | ☐ Pass ☐ Fail |
 | 16.10 | Open the "⋯" menu of a folder and click "Download .zip". | The browser downloads the folder as a .zip. | ☐ Pass ☐ Fail |
 | 16.11 | Click "Upload files" and choose 2 files. | They show in the folder, and the phone has them. | ☐ Pass ☐ Fail |
@@ -398,8 +398,14 @@ Start sharing on the phone first (section 15). Sharing keeps running while the p
 | 16.26 | Tick 2 items and click "Move". Browse to another folder and click "Move here". | Both items leave the first folder and show in the folder you browsed to. | ☐ Pass ☐ Fail |
 | 16.27 | Tick 2 items and click "Delete". In the dialog, click "Delete". | Both items leave the list, and both are gone from the phone. | ☐ Pass ☐ Fail |
 | 16.28 | Open the "Android" folder. | The list shows "media" but no "data" or "obb" folder. | ☐ Pass ☐ Fail |
-| 16.29 | In the browser's address bar, add `/?path=Android/data` to the address the phone shows and open it. Drag a file from the computer onto the page. | The page reads "Android doesn't let apps read this folder." with no "New folder" or "Upload files". The dropped file is not uploaded, and the browser stays on the page. | ☐ Pass ☐ Fail |
+| 16.29 | In the browser's address bar, add `/files?path=Android/data` to the address the phone shows and open it. Drag a file from the computer onto the page. | The page reads "Android doesn't let apps read this folder." with no "New folder" or "Upload files". The dropped file is not uploaded, and the browser stays on the page. | ☐ Pass ☐ Fail |
 | 16.30 | Start sharing, open a folder in the browser, then lock the phone and leave its screen. Reload the page and download a file. | The page keeps working while the phone is locked: the folder opens and the file downloads. | ☐ Pass ☐ Fail |
+| 16.31 | On the phone, have 6 open tasks: 1 due today, 1 overdue, 2 due later and 2 with no date. Turn on Tasks on home with Today. Then open the hub on the computer. | The Tasks line reads "6 open · 2 today", and home's status line reads "2 today". Complete every task due today or before: the hub, after a reload, reads "4 open". Complete them all: it reads "Nothing to do." | ☐ Pass ☐ Fail |
+| 16.32 | On the files page, click "HiBreak" in the top line. Do the same on the Tasks page. | Both open the hub. | ☐ Pass ☐ Fail |
+| 16.33 | Add `/?path=Books` to the address the phone shows and open it, as an old link would. | The address changes to "/files?path=Books" and the "Books" folder opens. | ☐ Pass ☐ Fail |
+| 16.34 | Add `/download?path=Books/<a file in Books>` to the address the phone shows and open it. | The browser downloads the file: links to file actions keep their addresses. | ☐ Pass ☐ Fail |
+| 16.35 | On the hub, click "Tasks". | The address ends in "/tasks". The page starts with the top line "HiBreak", then the title "Tasks" and the line "Tasks from the computer are coming soon. Until then, edit them on the phone." | ☐ Pass ☐ Fail |
+| 16.36 | Open the address the phone shows with `/files?path=Books` added in a new private window. Do the same with `/tasks`, and with `/?path=Books`, each in its own new private window. | Each asks for the PIN first and shows nothing else. After the PIN, each opens what it asked for: the "Books" folder, the Tasks page, and the "Books" folder at "/files?path=Books". | ☐ Pass ☐ Fail |
 
 Notes:
 

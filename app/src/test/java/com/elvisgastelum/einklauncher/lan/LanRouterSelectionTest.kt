@@ -47,7 +47,7 @@ class LanRouterSelectionTest {
         File(root, "Documents/Papers").mkdirs()
         val auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
         val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak storage", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
         session = router.handle(
             rawRequest("POST", "/signin", HOST, listOf("Content-Type" to FORM, "Origin" to ORIGIN), "pin=482913&next=%2F"),
         ).headerValues("Set-Cookie").first { it.startsWith(LanRouter.SESSION_COOKIE) }.substringBefore(';')
@@ -58,7 +58,7 @@ class LanRouterSelectionTest {
     @Test
     fun everyRowHasACheckboxForTheSelectionAndTheHeaderHasOneForAll() {
         File(root, "Books/back\\slash.txt").writeText("odd")
-        val html = get("/?path=Books").bodyText()
+        val html = get("/files?path=Books").bodyText()
         assertTrue(html, html.contains("""<form id="selection" method="post" action="/selection?path=Books"></form>"""))
         assertTrue(
             html,
@@ -73,13 +73,13 @@ class LanRouterSelectionTest {
         assertTrue(html, html.contains("""form="selection" name="do" value="zip">Download .zip</button>"""))
         assertTrue(html, html.contains("""form="selection" name="do" value="move">Move</button>"""))
         assertTrue(html, html.contains("""form="selection" name="do" value="delete">Delete</button>"""))
-        assertTrue(html, html.contains("""<a class="btn" id="sel-clear" href="/?path=Books">Clear</a>"""))
+        assertTrue(html, html.contains("""<a class="btn" id="sel-clear" href="/files?path=Books">Clear</a>"""))
         assertTrue("nothing is selected yet", html.contains("""<main class="files-page" id="files">"""))
     }
 
     @Test
     fun anEmptyFolderHasNoSelection() {
-        val html = get("/?path=Documents/Papers").bodyText()
+        val html = get("/files?path=Documents/Papers").bodyText()
         assertFalse(html, html.contains("""id="selection""""))
         assertFalse(html, html.contains("""id="selbar""""))
     }
@@ -132,7 +132,7 @@ class LanRouterSelectionTest {
         assertEquals(200, response.status)
         assertEquals(mapOf("Dune.epub" to "spice"), unzip(dechunk(written(response))))
         val notice = response.headerValues("Set-Cookie").first { it.startsWith(LanRouter.NOTICE_COOKIE) }.substringBefore(';')
-        val page = get("/?path=Books", cookie = "$session; $notice").bodyText()
+        val page = get("/files?path=Books", cookie = "$session; $notice").bodyText()
         assertTrue(page, page.contains("Downloaded 1 of 2 items as a .zip."))
         assertTrue(page, page.contains("<li>Gone.txt: no longer in Books.</li>"))
     }
@@ -147,7 +147,7 @@ class LanRouterSelectionTest {
         )
         assertEquals(mapOf("Dune.epub" to "spice"), unzip(dechunk(written(response))))
         val notice = response.headerValues("Set-Cookie").first { it.startsWith(LanRouter.NOTICE_COOKIE) }.substringBefore(';')
-        val page = get("/?path=Books", cookie = "$session; $notice").bodyText()
+        val page = get("/files?path=Books", cookie = "$session; $notice").bodyText()
         assertTrue(page, page.contains("Downloaded 1 of 2 items as a .zip."))
         assertTrue(page, page.contains("<li>alias.epub: only files and folders can be downloaded.</li>"))
 
@@ -195,11 +195,11 @@ class LanRouterSelectionTest {
         // The page behind keeps the selection, and Cancel goes back to it.
         assertTrue(documents, documents.contains("""value="Dune.epub" aria-label="Select Dune.epub" checked>"""))
         assertTrue(documents, documents.contains("""<span id="sel-count" aria-live="polite">2 selected</span>"""))
-        assertTrue(documents, documents.contains("""<a class="btn plain" href="/?path=Books&amp;sel=$sel" data-cancel>Cancel</a>"""))
+        assertTrue(documents, documents.contains("""<a class="btn plain" href="/files?path=Books&amp;sel=$sel" data-cancel>Cancel</a>"""))
         assertTrue("the dialog moved nothing", File(root, "Books/Dune.epub").exists())
 
         val moved = post("/move?path=Books", "item" to "Dune.epub", "item" to "Notes.pdf", "to" to "Documents")
-        assertRedirectsTo("/?path=Books", moved)
+        assertRedirectsTo("/files?path=Books", moved)
         assertEquals(setOf("Calibre"), names("Books"))
         assertEquals(setOf("Dune.epub", "Notes.pdf", "Papers"), names("Documents"))
     }
@@ -208,7 +208,7 @@ class LanRouterSelectionTest {
     fun cancelGoesBackToTheFolderWithTheSameItemsTicked() {
         File(root, "Books/Notes.pdf").writeText("notes")
         val sel = selectionOf(post("/selection?path=Books", "item" to "Dune.epub", "item" to "Notes.pdf", "do" to "delete"))
-        val html = get("/?path=Books&sel=$sel").bodyText()
+        val html = get("/files?path=Books&sel=$sel").bodyText()
         // The ticked boxes bring up the bar; nothing else keeps it up once they are unticked.
         assertTrue(html, html.contains("""<main class="files-page" id="files">"""))
         assertTrue(html, html.contains("""value="Dune.epub" aria-label="Select Dune.epub" checked>"""))
@@ -216,7 +216,7 @@ class LanRouterSelectionTest {
         assertTrue(html, html.contains("""value="Calibre" aria-label="Select Calibre">"""))
         assertTrue(html, html.contains("""<span id="sel-count" aria-live="polite">2 selected</span>"""))
         // Another folder's page never shows this selection.
-        assertFalse(get("/?path=Documents&sel=$sel").bodyText().contains(" checked>"))
+        assertFalse(get("/files?path=Documents&sel=$sel").bodyText().contains(" checked>"))
     }
 
     @Test
@@ -234,7 +234,7 @@ class LanRouterSelectionTest {
         File(root, "Books/Notes.pdf").writeText("notes")
         var steps = 0
         val response = post("/move?path=Books", "item" to "Dune.epub", "item" to "Notes.pdf", "item" to "Calibre", "to" to "Documents", keepAlive = { steps++ })
-        assertRedirectsTo("/?path=Books", response)
+        assertRedirectsTo("/files?path=Books", response)
         assertTrue("keepAlive ran $steps times", steps >= 3)
     }
 
@@ -263,12 +263,12 @@ class LanRouterSelectionTest {
     @Test
     fun aSelectionThatIsNoLongerThereSendsBackToTheFolder() {
         val unknown = get("/move?path=Books&from=Books&sel=AAAAAAAAAAAAAAAAAAAAAA")
-        assertRedirectsTo("/?path=Books", unknown)
+        assertRedirectsTo("/files?path=Books", unknown)
         assertTrue(follow(unknown).bodyText().contains("The selection is no longer there. Select the items again."))
         // A selection is tied to its folder: it never names items in another one.
         val sel = selectionOf(post("/selection?path=Books", "item" to "Dune.epub", "do" to "delete"))
-        assertRedirectsTo("/?path=Documents", get("/delete?path=Documents&sel=$sel"))
-        assertRedirectsTo("/?path=Documents", get("/move?path=Documents&from=Documents&sel=$sel"))
+        assertRedirectsTo("/files?path=Documents", get("/delete?path=Documents&sel=$sel"))
+        assertRedirectsTo("/files?path=Documents", get("/move?path=Documents&from=Documents&sel=$sel"))
     }
 
     @Test
@@ -322,7 +322,7 @@ class LanRouterSelectionTest {
             "files" to "1",
             "files" to "1",
         )
-        assertRedirectsTo("/?path=Books", done)
+        assertRedirectsTo("/files?path=Books", done)
         assertEquals(setOf("Calibre"), names("Books"))
     }
 
@@ -375,13 +375,13 @@ class LanRouterSelectionTest {
         val html = again.bodyText()
         assertTrue(html, html.contains("Calibre now has 3 files."))
         assertTrue(html, html.contains("""<input type="hidden" name="item" value="Calibre"><input type="hidden" name="files" value="3">"""))
-        assertTrue(html, html.contains("""<a class="btn plain" href="/?path=Books&amp;sel=$sel" data-cancel autofocus>Cancel</a>"""))
+        assertTrue(html, html.contains("""<a class="btn plain" href="/files?path=Books&amp;sel=$sel" data-cancel autofocus>Cancel</a>"""))
         assertTrue(html, html.contains("""value="Dune.epub" aria-label="Select Dune.epub" checked>"""))
         assertTrue(html, html.contains("""<input type="hidden" name="sel" value="$sel">"""))
         assertTrue("nothing was deleted", File(root, "Books/Dune.epub").exists())
         // An id that is not a selection of this folder is ignored, never shown.
         val other = post("/delete?path=Books", "item" to "Calibre", "files" to "1", "sel" to "<script>").bodyText()
-        assertTrue(other, other.contains("""href="/?path=Books" data-cancel autofocus>Cancel</a>"""))
+        assertTrue(other, other.contains("""href="/files?path=Books" data-cancel autofocus>Cancel</a>"""))
         assertFalse(other, other.contains("<script>\""))
     }
 
@@ -406,7 +406,7 @@ class LanRouterSelectionTest {
         assertTrue("nothing was deleted", File(root, "Books/Calibre/New.epub").exists())
         assertTrue("nothing was deleted", File(root, "Books/Comics/Tintin.cbz").exists())
 
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Calibre", "item" to "Comics", "files" to "3", "files" to "1"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Calibre", "item" to "Comics", "files" to "3", "files" to "1"))
         assertEquals(setOf("Dune.epub"), names("Books"))
     }
 
@@ -424,7 +424,7 @@ class LanRouterSelectionTest {
 
     @Test
     fun aNameSentTwiceIsDeletedOnce() {
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Dune.epub", "files" to "1", "files" to "1"))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Dune.epub", "files" to "1", "files" to "1"))
         assertEquals(setOf("Calibre"), names("Books"))
     }
 
@@ -478,7 +478,7 @@ class LanRouterSelectionTest {
         val fields = Regex("""<input type="hidden" name="(item|files|sel)" value="([^"]*)">""").findAll(dialog)
             .map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(low, fields.count { it.first == "files" })
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", *fields.toTypedArray()))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", *fields.toTypedArray()))
         assertEquals(all.drop(low).toSet() + setOf("Calibre", "Dune.epub"), names("Books"))
     }
 
@@ -491,7 +491,7 @@ class LanRouterSelectionTest {
             for (route in listOf("/selection?path=Books", "/delete?path=Books", "/move?path=Books")) {
                 val fields = listOf("item" to "Dune.epub") + names + listOf("files" to "1", "to" to "Documents", "do" to "delete")
                 val response = post(route, *fields.toTypedArray())
-                assertRedirectsTo("/?path=Books", response)
+                assertRedirectsTo("/files?path=Books", response)
                 val page = follow(response).bodyText()
                 assertTrue(page, page.contains("The selected names are too long to send at once. Select fewer items. Nothing changed."))
                 assertFalse(page, page.contains("Too many items selected."))
@@ -537,12 +537,12 @@ class LanRouterSelectionTest {
     fun aSelectionSentSignedOutChangesAndSendsNothing() {
         for (action in listOf("zip", "move", "delete")) {
             val response = post("/selection?path=Books", "item" to "Dune.epub", "item" to "Calibre", "do" to action, cookie = null)
-            assertRedirectsTo("/?path=Books", response)
+            assertRedirectsTo("/files?path=Books", response)
             val notice = response.headerValues("Set-Cookie").first { it.startsWith(LanRouter.NOTICE_COOKIE) }.substringBefore(';')
-            val page = get("/?path=Books", cookie = notice).bodyText()
+            val page = get("/files?path=Books", cookie = notice).bodyText()
             assertTrue(page, page.contains("You were signed out, so nothing changed. Enter the PIN shown on the phone."))
         }
-        assertRedirectsTo("/?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Calibre", "files" to "3", cookie = null))
+        assertRedirectsTo("/files?path=Books", post("/delete?path=Books", "item" to "Dune.epub", "item" to "Calibre", "files" to "3", cookie = null))
         assertEquals(setOf("Calibre", "Dune.epub"), names("Books"))
     }
 

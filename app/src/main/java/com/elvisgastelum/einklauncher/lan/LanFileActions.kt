@@ -562,10 +562,10 @@ internal class LanFileActions(
         notices.redirect(place.href, Notice("$name is no longer in ${place.name}. It may have been renamed, moved or deleted."))
 
     private fun badItem(): HttpResponse =
-        HttpResponse.html(400, pages.messagePage("This address isn't a file or folder on the phone.", "Open Storage", "/"))
+        HttpResponse.html(400, pages.messagePage("This address isn't a file or folder on the phone.", "Open Storage", LanPages.folderHref(emptyList())))
 
     private fun badAddress(): HttpResponse =
-        HttpResponse.html(400, pages.messagePage("This address isn't a folder on the phone.", "Open Storage", "/"))
+        HttpResponse.html(400, pages.messagePage("This address isn't a folder on the phone.", "Open Storage", LanPages.folderHref(emptyList())))
 
     private fun badForm(): HttpResponse = HttpResponse.text(400, "The form could not be read.")
 

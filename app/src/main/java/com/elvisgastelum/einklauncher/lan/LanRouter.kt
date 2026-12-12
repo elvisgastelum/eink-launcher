@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.lan
 
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.HttpRequest
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
@@ -7,12 +8,15 @@ import com.elvisgastelum.einklauncher.lan.http.UrlCoding
 import java.security.SecureRandom
 
 /**
- * Answers every request of the LAN file site.
+ * Answers every request of the LAN site: the hub at `/` (screen 30), the file pages at `/files?path=` and
+ * the Tasks page at `/tasks`.
  *
  * - Every request must name the phone in its Host header ([isAllowedHost]), so a web page that rebinds
  *   its own name to the phone's address gets nothing.
- * - Without a session cookie, `GET /` shows the PIN page in place (so `/?path=Books` returns to Books
- *   after sign-in), `GET /download` shows it for the file's folder, and anything else goes to `/`.
+ * - Without a session cookie, `GET /`, `/files` and `/tasks` show the PIN page in place (so
+ *   `/files?path=Books` returns to Books after sign-in), `GET /download` shows it for the file's folder,
+ *   and anything else goes to `/`.
+ * - Old links to a folder, `/?path=Books`, go to `/files?path=Books`; the file actions keep their addresses.
  * - Sign-in is a same-origin POST that always answers with a redirect (POST-redirect-GET), so refreshing
  *   never re-sends a PIN. A failed try leaves a one-shot notice cookie that the next page shows once.
  * - Paths come only from `?path=` and go through [SharedStorage], which refuses anything outside.
@@ -29,6 +33,7 @@ class LanRouter(
     private val auth: LanAuth,
     private val pages: LanPages,
     random: SecureRandom = SecureRandom(),
+    private val taskCounts: () -> TaskCounts? = { null },
     private val isAllowedHost: (String) -> Boolean,
 ) {
     private val notices = LanNotices(random)
@@ -90,7 +95,9 @@ class LanRouter(
         onActive()
         val isGet = request.method == "GET"
         return when (request.path) {
-            "/" -> if (isGet) folder(request) else getOnly()
+            LanPages.HUB_PATH -> if (isGet) hub(request) else getOnly()
+            LanPages.FILES_PATH -> if (isGet) folder(request) else getOnly()
+            LanPages.TASKS_PATH -> if (isGet) HttpResponse.html(200, pages.tasksPage()) else getOnly()
             "/download" -> if (isGet) download(request, keepAlive) else getOnly()
             "/new-folder" -> if (isGet) actions.newFolderPage(request) else writeAction(request) { actions.createFolder(request) }
             "/rename" -> if (isGet) actions.renamePage(request) else writeAction(request) { actions.rename(request) }
@@ -115,7 +122,11 @@ class LanRouter(
     private fun signedOut(request: HttpRequest): HttpResponse {
         val path = request.query["path"].orEmpty()
         return when {
-            request.method == "GET" && request.path == "/" -> pinPage(request, folderLink(path), status = 200)
+            request.method == "GET" && request.path == LanPages.HUB_PATH && !isOldFolderLink(request) ->
+                pinPage(request, LanPages.HUB_PATH, status = 200)
+            request.method == "GET" && (request.path == LanPages.HUB_PATH || request.path == LanPages.FILES_PATH) ->
+                pinPage(request, folderLink(path), status = 200)
+            request.method == "GET" && request.path == LanPages.TASKS_PATH -> pinPage(request, LanPages.TASKS_PATH, status = 200)
             // A download link opened while signed out: show the PIN page (never the file) for its folder.
             request.method == "GET" && request.path == "/download" ->
                 pinPage(request, folderLink(path.substringBeforeLast('/', "")), status = 403)
@@ -165,6 +176,25 @@ class LanRouter(
 
     private fun withNotice(next: String, notice: String) =
         HttpResponse.redirect(next, "Set-Cookie" to "$NOTICE_COOKIE=$notice; Path=/; HttpOnly; SameSite=Strict")
+
+    /**
+     * Screen 30: Files and Tasks with a line each. An old folder link, from before the files moved to
+     * `/files`, goes on to the same folder there.
+     */
+    private fun hub(request: HttpRequest): HttpResponse {
+        if (isOldFolderLink(request)) return HttpResponse.redirect(LanPages.FILES_PATH + queryOf(request))
+        return HttpResponse.html(200, pages.hubPage(freeBytes = storage.root.usableSpace.takeIf { it > 0 }, tasks = openTaskCounts()))
+    }
+
+    /**
+     * The phone's open-task counts, as home shows them; null when they cannot be read, so the hub still opens.
+     * An interrupt (sharing stopping) is not caught: the server ends the request.
+     */
+    private fun openTaskCounts(): TaskCounts? = try {
+        taskCounts()
+    } catch (e: RuntimeException) {
+        null
+    }
 
     private fun folder(request: HttpRequest): HttpResponse {
         val path = request.query["path"].orEmpty()
@@ -282,23 +312,35 @@ class LanRouter(
         /** No Max-Age or Expires: the browser drops it when it closes, and the server forgets it on stop. */
         private fun sessionCookie(token: String) = "$SESSION_COOKIE=$token; Path=/; HttpOnly; SameSite=Strict"
 
-        /** `/` or `/?path=…` for a folder path that is at least well formed; anything else is the root. */
-        private fun folderLink(path: String): String =
-            if (path.isNotEmpty() && SharedStorage.isValidRelativePath(path)) LanPages.folderHref(path.split('/')) else "/"
+        /** `/files?path=…` for a folder path that is at least well formed; anything else is the storage root, `/files`. */
+        private fun folderLink(path: String): String = LanPages.folderHref(
+            if (path.isNotEmpty() && SharedStorage.isValidRelativePath(path)) path.split('/') else emptyList(),
+        )
+
+        /** `/?path=Books` (or a kept selection's `/?sel=`): the files page's address before it moved to `/files`. */
+        private fun isOldFolderLink(request: HttpRequest): Boolean = "path" in request.query || "sel" in request.query
 
         /**
-         * Only this site's own folder and dialog pages, which change nothing on a GET; never another host,
-         * a scheme or a header break.
+         * Only this site's own hub, folder, Tasks and dialog pages, which change nothing on a GET; never another
+         * host, a scheme or a header break. An old `/?path=` folder link is kept: the hub sends it on to `/files`.
          */
         private fun safeNext(raw: String?): String {
-            if (raw == null || raw.any { it.code !in 0x21..0x7E }) return "/"
-            val allowed = raw == "/" || raw.startsWith("/?path=") || DIALOG_ROUTES.any { raw.startsWith("$it?") }
-            return if (allowed) raw else "/"
+            if (raw == null || raw.any { it.code !in 0x21..0x7E }) return LanPages.HUB_PATH
+            val allowed = raw == LanPages.HUB_PATH ||
+                raw == LanPages.FILES_PATH ||
+                raw.startsWith(LanPages.FILES_PATH + "?") ||
+                raw == LanPages.TASKS_PATH ||
+                raw.startsWith("/?path=") ||
+                DIALOG_ROUTES.any { raw.startsWith("$it?") }
+            return if (allowed) raw else LanPages.HUB_PATH
         }
 
         /** The address of a GET request, rebuilt from its parsed query with every value encoded. */
-        private fun targetOf(request: HttpRequest): String =
-            request.path + request.query.entries.joinToString("&", prefix = "?") { (key, value) ->
+        private fun targetOf(request: HttpRequest): String = request.path + queryOf(request)
+
+        /** A request's query as `?key=value&…`, rebuilt from the parsed values with every one encoded. */
+        private fun queryOf(request: HttpRequest): String =
+            request.query.entries.joinToString("&", prefix = "?") { (key, value) ->
                 UrlCoding.encode(key, keepSlash = false) + "=" + UrlCoding.encode(value)
             }
 

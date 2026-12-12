@@ -25,6 +25,7 @@ import com.elvisgastelum.einklauncher.ui.lan.NotificationAccess
 import com.elvisgastelum.einklauncher.ui.lan.WifiNameAccess
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manual dependency wiring; no DI framework. [EinkLauncherApplication] creates exactly one
@@ -61,9 +62,13 @@ class AppContainer(val context: Context) {
     /**
      * The LAN file server for all of shared storage. It listens only while [lanSharing] has started it, announced as
      * the `<name>.local` stored in settings when it starts (read on the sharing worker thread, never the main one).
+     * Its hub counts open tasks with [TasksRepository.counts], the counts home shows, read on a connection thread.
      */
     val lanFileServer: LanFileServer by lazy {
-        LanFileServer.forDevice(context) { runBlocking { settingsRepository.settings.first().lanName } }
+        LanFileServer.forDevice(
+            context,
+            taskCounts = { runBlocking { withTimeoutOrNull(HUB_TASK_COUNTS_TIMEOUT_MS) { tasksRepository.counts.first() } } },
+        ) { runBlocking { settingsRepository.settings.first().lanName } }
     }
 
     /** The phone's Wi-Fi, for the LAN sharing screen and for stopping sharing when the Wi-Fi goes or changes. */
@@ -81,3 +86,6 @@ class AppContainer(val context: Context) {
     /** The permission Start sharing asks for so the sharing notification shows; one per process. */
     val notificationAccess: NotificationAccess by lazy { AndroidNotificationAccess(context) }
 }
+
+/** How long the LAN hub waits for the task counts before it opens without them. */
+private const val HUB_TASK_COUNTS_TIMEOUT_MS = 2_000L

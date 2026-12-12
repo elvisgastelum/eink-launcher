@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Environment
 import android.os.SystemClock
 import com.elvisgastelum.einklauncher.data.settings.LanName
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.HttpParser
 import com.elvisgastelum.einklauncher.lan.http.HttpWriter
 import com.elvisgastelum.einklauncher.lan.http.ParseResult
@@ -123,7 +124,8 @@ data class LanTimeouts(
  *
  * [start] binds a socket and announces the name, which takes about a second, so call it off the main thread.
  * [state] can be collected from anywhere. Every signed-in request, and every PIN the lockout counts, holds [activity]
- * until its answer has gone out, for the idle stop; by default it is timed by [nanoTime].
+ * until its answer has gone out, for the idle stop; by default it is timed by [nanoTime]. [taskCounts] gives the
+ * hub its Tasks line, read on a connection thread each time the hub opens.
  */
 class LanFileServer(
     private val storageRoot: File,
@@ -138,6 +140,7 @@ class LanFileServer(
     private val name: () -> String = { LanName.DEFAULT },
     private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
     val activity: LanActivity = LanActivity { TimeUnit.NANOSECONDS.toMillis(nanoTime()) },
+    private val taskCounts: () -> TaskCounts? = { null },
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -263,6 +266,7 @@ class LanFileServer(
             auth,
             LanPages(pageTitle, clock),
             random,
+            taskCounts,
         ) { host -> isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, announcedHost) }
         private val workers = ThreadPoolExecutor(
             0,
@@ -487,7 +491,7 @@ class LanFileServer(
     companion object {
         /** Port 80 first so the address needs no port; Android normally refuses it, so 8080 next. */
         val DEFAULT_PORTS = listOf(80, 8080)
-        const val DEFAULT_PAGE_TITLE = "HiBreak storage"
+        const val DEFAULT_PAGE_TITLE = "HiBreak"
         const val MAX_CONNECTIONS = 16
 
         /** As many as a browser opens to one site; a 7th connection from the same address is closed. */
@@ -501,9 +505,10 @@ class LanFileServer(
 
         /**
          * The server for this phone: all of shared storage, on the Wi-Fi address, announced as the `<name>.local`
-         * that [name] reads from settings at each start.
+         * that [name] reads from settings at each start. [taskCounts] reads the phone's open-task counts for the hub
+         * on a connection thread, each time the hub is opened.
          */
-        fun forDevice(context: Context, name: () -> String): LanFileServer {
+        fun forDevice(context: Context, taskCounts: () -> TaskCounts?, name: () -> String): LanFileServer {
             // The root of shared storage; reading it needs All files access, which MVP-79 asks for.
             @Suppress("DEPRECATION")
             val root = Environment.getExternalStorageDirectory()
@@ -515,6 +520,7 @@ class LanFileServer(
                 announcer = MdnsNameAnnouncer(appContext),
                 // Real time, deep sleep included, so 30 idle minutes are 30 minutes on the clock.
                 activity = LanActivity(SystemClock::elapsedRealtime),
+                taskCounts = taskCounts,
             )
         }
     }

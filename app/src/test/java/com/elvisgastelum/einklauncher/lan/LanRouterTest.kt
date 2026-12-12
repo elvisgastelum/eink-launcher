@@ -53,7 +53,7 @@ class LanRouterTest {
         }
         File(root, "Books/Calibre").setLastModified(millis("2026-12-02T10:00:00Z"))
         auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak storage", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
     }
 
     private fun get(target: String, cookie: String? = null, host: String? = HOST): HttpResponse =
@@ -96,21 +96,21 @@ class LanRouterTest {
         val response = get("/")
         assertEquals(200, response.status)
         val html = response.bodyText()
-        assertTrue(html.contains("<h1>HiBreak storage</h1>"))
+        assertTrue(html.contains("<h1>HiBreak</h1>"))
         assertTrue(html.contains("Enter the PIN shown on the phone."))
         assertTrue(html.contains("""<form id="pin-form" method="post" action="/signin">"""))
         assertTrue(html.contains("""<input type="hidden" name="next" value="/">"""))
         assertTrue(html.contains(">Open</button>"))
         assertTrue(html.contains("Opens on its own after the 6th digit."))
         assertTrue(html.contains("requestSubmit"))
-        assertTrue(html.contains("<title>HiBreak storage</title>"))
+        assertTrue(html.contains("<title>HiBreak</title>"))
     }
 
     @Test
     fun signedOutFolderShowsThePinPageThatReturnsThere() {
-        val html = get("/?path=Books/The%20Hobbit").bodyText()
-        assertTrue(html.contains("""name="next" value="/?path=Books/The%20Hobbit""""))
-        assertTrue(get("/?path=../outside").bodyText().contains("""name="next" value="/""""))
+        val html = get("/files?path=Books/The%20Hobbit").bodyText()
+        assertTrue(html.contains("""name="next" value="/files?path=Books/The%20Hobbit""""))
+        assertTrue(get("/files?path=../outside").bodyText().contains("""name="next" value="/files""""))
     }
 
     @Test
@@ -118,7 +118,7 @@ class LanRouterTest {
         val response = get("/download?path=Books/Dune.epub")
         assertEquals(403, response.status)
         assertTrue(response.body is HttpResponse.Body.Bytes)
-        assertTrue(response.bodyText().contains("""name="next" value="/?path=Books""""))
+        assertTrue(response.bodyText().contains("""name="next" value="/files?path=Books""""))
         assertNull(response.header("Content-Disposition"))
     }
 
@@ -131,14 +131,14 @@ class LanRouterTest {
         }
         val post = router.handle(rawRequest("POST", "/upload", HOST, listOf("Origin" to "http://$HOST")))
         assertEquals(303, post.status)
-        assertEquals("/", post.header("Location"))
+        assertEquals("/files", post.header("Location"))
     }
 
     @Test
     fun rightPinSignsInWithAStrictHttpOnlySessionCookie() {
-        val response = postPin("482913", next = "/?path=Books")
+        val response = postPin("482913", next = "/files?path=Books")
         assertEquals(303, response.status)
-        assertEquals("/?path=Books", response.header("Location"))
+        assertEquals("/files?path=Books", response.header("Location"))
         val cookie = cookieNamed(response, LanRouter.SESSION_COOKIE)!!
         val token = cookie.substringAfter('=').substringBefore(';')
         assertEquals(32, Base64.getUrlDecoder().decode(token).size)
@@ -146,14 +146,14 @@ class LanRouterTest {
         assertEquals(listOf("Path=/", "HttpOnly", "SameSite=Strict"), attributes)
         assertFalse("Ends with the browser session", cookie.contains("Max-Age") || cookie.contains("Expires"))
 
-        val files = get("/?path=Books", cookie = cookie.substringBefore(';'))
+        val files = get("/files?path=Books", cookie = cookie.substringBefore(';'))
         assertEquals(200, files.status)
         assertTrue(files.bodyText().contains("Dune.epub"))
     }
 
     @Test
     fun nextOutsideThePageIsIgnored() {
-        listOf("//evil.example/", "http://evil.example/", "/\\evil.example", "/?path=Books\r\nX-A: b", "/download?path=x")
+        listOf("//evil.example/", "http://evil.example/", "/\\evil.example", "/files?path=Books\r\nX-A: b", "/download?path=x")
             .forEach { next ->
                 now += LanAuth.MIN_CHECK_INTERVAL_NANOS
                 assertEquals(next, "/", postPin("482913", next = next).header("Location"))
@@ -191,9 +191,9 @@ class LanRouterTest {
 
     @Test
     fun wrongPinRedirectsBackAndShowsTheTriesLeftOnce() {
-        val response = postPin("111111", next = "/?path=Books")
+        val response = postPin("111111", next = "/files?path=Books")
         assertEquals(303, response.status)
-        assertEquals("/?path=Books", response.header("Location"))
+        assertEquals("/files?path=Books", response.header("Location"))
         assertNull(cookieNamed(response, LanRouter.SESSION_COOKIE))
 
         val page = follow(response)
@@ -203,7 +203,7 @@ class LanRouterTest {
         val cleared = cookieNamed(page, LanRouter.NOTICE_COOKIE)!!
         assertTrue(cleared, cleared.contains("Max-Age=0"))
 
-        assertFalse(get("/?path=Books").bodyText().contains("Wrong PIN"))
+        assertFalse(get("/files?path=Books").bodyText().contains("Wrong PIN"))
     }
 
     @Test
@@ -293,9 +293,9 @@ class LanRouterTest {
     @Test
     fun signInWhileSignedInSkipsTheCheck() {
         val cookie = signIn()
-        val response = postPin("000000", next = "/?path=Books", cookie = cookie)
+        val response = postPin("000000", next = "/files?path=Books", cookie = cookie)
         assertEquals(303, response.status)
-        assertEquals("/?path=Books", response.header("Location"))
+        assertEquals("/files?path=Books", response.header("Location"))
         assertEquals(LanAuth.MAX_WRONG_PINS, auth.triesLeft)
     }
 
@@ -309,7 +309,7 @@ class LanRouterTest {
 
     @Test
     fun filesPageListsFoldersFirstWithSizeDateAndTrail() {
-        val response = get("/?path=Books", cookie = signIn())
+        val response = get("/files?path=Books", cookie = signIn())
         assertEquals(200, response.status)
         val html = response.bodyText()
         val order = listOf("Calibre", "Dune.epub", "Notes on reading.pdf", "The Hobbit.epub").map { html.indexOf(">$it<") }
@@ -317,28 +317,28 @@ class LanRouterTest {
         listOf("1.2 MB", "340 KB", "880 KB", "Dec 9", "Dec 8", "Nov 30", "Dec 2", "—").forEach {
             assertTrue(it, html.contains(">$it<"))
         }
-        assertTrue(html.contains("""<a href="/">Storage</a>"""))
+        assertTrue(html.contains("""<a href="/files">Storage</a>"""))
         assertTrue(html.contains("""<span aria-current="page">Books</span>"""))
-        assertTrue(html.contains("""<a href="/?path=Books/Calibre">"""))
+        assertTrue(html.contains("""<a href="/files?path=Books/Calibre">"""))
         assertTrue(html.contains("""<a class="dl" href="/download?path=Books/Dune.epub" aria-label="Download Dune.epub" download>Download</a>"""))
         assertTrue(html.contains("""href="/download?path=Books/Notes%20on%20reading.pdf""""))
         // A folder has no Download link of its own: its .zip is in the ⋯ menu.
         assertFalse(html.contains("aria-label=\"Download Calibre\""))
-        assertTrue(html.contains("<title>Books · HiBreak storage</title>"))
+        assertTrue(html.contains("<title>Books · HiBreak</title>"))
     }
 
     @Test
     fun rootPageIsStorage() {
-        val html = get("/", cookie = signIn()).bodyText()
+        val html = get("/files", cookie = signIn()).bodyText()
         assertTrue(html.contains("""<span aria-current="page">Storage</span>"""))
-        assertTrue(html.contains("""<a href="/?path=Books">"""))
-        assertTrue(get("/?path=", cookie = signIn()).bodyText().contains("""<span aria-current="page">Storage</span>"""))
+        assertTrue(html.contains("""<a href="/files?path=Books">"""))
+        assertTrue(get("/files?path=", cookie = signIn()).bodyText().contains("""<span aria-current="page">Storage</span>"""))
     }
 
     @Test
     fun deeperTrailLinksEveryParent() {
-        val html = get("/?path=Books/Calibre", cookie = signIn()).bodyText()
-        assertTrue(html.contains("""<a href="/">Storage</a> / <a href="/?path=Books">Books</a> / <span aria-current="page">Calibre</span>"""))
+        val html = get("/files?path=Books/Calibre", cookie = signIn()).bodyText()
+        assertTrue(html.contains("""<a href="/files">Storage</a> / <a href="/files?path=Books">Books</a> / <span aria-current="page">Calibre</span>"""))
         assertTrue(html.contains("This folder is empty."))
     }
 
@@ -348,22 +348,22 @@ class LanRouterTest {
             writeText("x")
             setLastModified(millis("2025-03-04T10:00:00Z"))
         }
-        assertTrue(get("/", cookie = signIn()).bodyText().contains(">Mar 4, 2025<"))
+        assertTrue(get("/files", cookie = signIn()).bodyText().contains(">Mar 4, 2025<"))
     }
 
     @Test
     fun missingFolderIs404WithALinkToTheNearestFolder() {
-        val response = get("/?path=Books/Nope/Deeper", cookie = signIn())
+        val response = get("/files?path=Books/Nope/Deeper", cookie = signIn())
         assertEquals(404, response.status)
         assertTrue(response.bodyText().contains("Folder not found."))
-        assertTrue(response.bodyText().contains("""<a class="btn filled" href="/?path=Books">Open Books</a>"""))
+        assertTrue(response.bodyText().contains("""<a class="btn filled" href="/files?path=Books">Open Books</a>"""))
     }
 
     @Test
     fun aFilePathOpensItsFolder() {
-        val response = get("/?path=Books/Dune.epub", cookie = signIn())
+        val response = get("/files?path=Books/Dune.epub", cookie = signIn())
         assertEquals(303, response.status)
-        assertEquals("/?path=Books", response.header("Location"))
+        assertEquals("/files?path=Books", response.header("Location"))
     }
 
     @Test
@@ -409,8 +409,8 @@ class LanRouterTest {
             "/download?path=Books%5C..%5C..%5Coutside%5Csecret.txt" to 400,
             "/download?path=%252e%252e%252foutside%252fsecret.txt" to 404,
             "/download?path=..%252foutside%252fsecret.txt" to 404,
-            "/?path=..%2F..%2F" to 400,
-            "/?path=%2Fetc" to 400,
+            "/files?path=..%2F..%2F" to 400,
+            "/files?path=%2Fetc" to 400,
         )
         attempts.forEach { (target, status) ->
             val response = get(target, cookie = cookie)
@@ -418,7 +418,17 @@ class LanRouterTest {
             assertTrue(target, response.body is HttpResponse.Body.Bytes)
             assertFalse(target, response.bodyText().contains("TOP-SECRET"))
         }
-        assertTrue(get("/?path=..%2F..%2F", cookie = cookie).bodyText().contains("This address isn&#39;t a folder on the phone."))
+        assertTrue(get("/files?path=..%2F..%2F", cookie = cookie).bodyText().contains("This address isn&#39;t a folder on the phone."))
+    }
+
+    @Test
+    fun oldFolderLinkWithATraversalNeverServesOutside() {
+        val cookie = signIn()
+        val old = get("/?path=..%2F..%2F", cookie = cookie)
+        assertEquals(303, old.status)
+        val response = get(old.header("Location")!!, cookie = cookie)
+        assertEquals(400, response.status)
+        assertFalse(response.bodyText().contains("TOP-SECRET"))
     }
 
     @Test
@@ -426,10 +436,10 @@ class LanRouterTest {
         Files.createSymbolicLink(File(root, "Books/escape").toPath(), outside.toPath())
         Files.createSymbolicLink(File(root, "Books/secret.txt").toPath(), File(outside, "secret.txt").toPath())
         val cookie = signIn()
-        val listing = get("/?path=Books", cookie = cookie).bodyText()
+        val listing = get("/files?path=Books", cookie = cookie).bodyText()
         assertFalse(listing.contains("escape"))
         assertFalse(listing.contains("secret.txt"))
-        assertEquals(404, get("/?path=Books/escape", cookie = cookie).status)
+        assertEquals(404, get("/files?path=Books/escape", cookie = cookie).status)
         assertEquals(404, get("/download?path=Books/escape/secret.txt", cookie = cookie).status)
         assertEquals(404, get("/download?path=Books/secret.txt", cookie = cookie).status)
     }
@@ -438,7 +448,7 @@ class LanRouterTest {
     fun namesThePathCheckRefusesAreListedWithoutLinks() {
         File(root, "Books/odd\\name.txt").writeText("x")
         File(root, "Books/odd\\folder").mkdirs()
-        val html = get("/?path=Books", cookie = signIn()).bodyText()
+        val html = get("/files?path=Books", cookie = signIn()).bodyText()
         assertTrue(html.contains(">odd\\name.txt<"))
         assertTrue(html.contains("</span>odd\\folder<"))
         assertFalse(html.contains("odd%5C"))
@@ -447,7 +457,7 @@ class LanRouterTest {
     @Test
     fun fileNamesAreEscapedInThePage() {
         File(root, "<b onmouseover=\"x\">'&.txt").writeText("x")
-        val html = get("/", cookie = signIn()).bodyText()
+        val html = get("/files", cookie = signIn()).bodyText()
         assertTrue(html.contains("&lt;b onmouseover=&quot;x&quot;&gt;&#39;&amp;.txt"))
         assertFalse(html.contains("<b onmouseover"))
     }
@@ -477,7 +487,7 @@ class LanRouterTest {
             get("/"),
             get("/anything"),
             get("/", host = "evil.example"),
-            get("/?path=Books", cookie = cookie),
+            get("/files?path=Books", cookie = cookie),
             get("/download?path=Books/Dune.epub", cookie = cookie),
             get("/nope", cookie = cookie),
             router.rejected(400),
