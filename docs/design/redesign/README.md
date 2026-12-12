@@ -8,6 +8,8 @@ The owner approved screens 1–27c and A–G on 2026-12-10, after reviewing the 
 - **MVP-99**: Curated e-ink gestures, haptics, page indicators and spacing (see [Standards](#standards-measured-on-the-hibreak-s))
 - **MVP-106**: LAN sharing hub with live Files and Tasks (screens 28–33a, added and approved on 2026-12-11)
 
+Tasks with projects, types, effort, time and habits (epic **MVP-123**) has its own design, approved on 2026-12-12, in [docs/design/tasks](../tasks/README.md). It changes the Tasks screens A–G and the computer pages 31–33a.
+
 | File | What it is |
 | --- | --- |
 | `screens.html` | Every approved screen with its notes. Open it in a browser. It loads Inter from Google Fonts and falls back to the system font when offline. |
@@ -182,6 +184,8 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 | 20 · First run · step 2 | [png](png/20-first-run-step-2.png) | MVP-72 | Every row keeps a fixed space for the ✓, so names never shift when you tick or untick them. |
 
 ### Tasks (swipe left to right)
+
+Projects, types and habits change these screens; see [docs/design/tasks](../tasks/README.md).
 
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
