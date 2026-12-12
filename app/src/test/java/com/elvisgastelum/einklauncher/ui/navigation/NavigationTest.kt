@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -463,7 +464,7 @@ class NavigationTest {
         show()
         swipeLeftOn(HOME_SCREEN_TAG)
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        assertFalse(navigator.focusSearch.value)
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
     }
 
     @Test

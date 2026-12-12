@@ -50,11 +50,6 @@ class LauncherNavigator(
     /** The top of the back stack. */
     val destination: StateFlow<Destination> = _destination.asStateFlow()
 
-    private val _focusSearch = MutableStateFlow(false)
-
-    /** True when the list should focus its search field; cleared as soon as the list is left. */
-    val focusSearch: StateFlow<Boolean> = _focusSearch.asStateFlow()
-
     private val _actionTarget = MutableStateFlow(savedState.get<String>(KEY_ACTION_TARGET)?.let(AppKey::parse))
 
     /** The app whose action sheet is open, or null when it is closed. */
@@ -68,18 +63,6 @@ class LauncherNavigator(
 
     /** Opens the LAN sharing screen. */
     fun openLanSharing() = navigate(Destination.LAN_SHARING)
-
-    /** Opens the list with its search field focused. */
-    fun openSearch() {
-        _focusSearch.value = true
-        navigate(Destination.LIST)
-    }
-
-    /** Clears the focus request once the list has focused its search field, so it fires only once. */
-    fun consumeFocusSearch() {
-        _focusSearch.value = false
-    }
-
 
     /**
      * Back closes the action sheet first, then returns to the screen that opened the current one.
@@ -129,7 +112,6 @@ class LauncherNavigator(
         savedState[KEY_NEXT_ENTRY_ID] = nextId
         if (from == to) return
         _destination.value = to
-        if (from == Destination.LIST) _focusSearch.value = false
         if (setOf(from, to) == SWAP) onScreenSwap()
     }
 

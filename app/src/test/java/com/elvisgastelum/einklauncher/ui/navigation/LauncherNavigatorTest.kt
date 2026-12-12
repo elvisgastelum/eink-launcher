@@ -110,35 +110,6 @@ class LauncherNavigatorTest {
     }
 
     @Test
-    fun openSearchFocusesAndLeavingListClearsIt() {
-        navigator.openSearch()
-        assertEquals(Destination.LIST, navigator.destination.value)
-        assertTrue(navigator.focusSearch.value)
-        navigator.openList()
-        assertTrue(navigator.focusSearch.value)
-        navigator.back()
-        assertFalse(navigator.focusSearch.value)
-
-        navigator.openSearch()
-        navigator.openSettings()
-        assertFalse(navigator.focusSearch.value)
-
-        navigator.openSearch()
-        navigator.goHome()
-        assertFalse(navigator.focusSearch.value)
-    }
-
-    @Test
-    fun consumedFocusRequestFiresAgainOnNextSearch() {
-        navigator.openSearch()
-        navigator.consumeFocusSearch()
-        assertFalse(navigator.focusSearch.value)
-        navigator.openSearch()
-        assertEquals(Destination.LIST, navigator.destination.value)
-        assertTrue(navigator.focusSearch.value)
-    }
-
-    @Test
     fun stackRestores() {
         navigator.openList()
         navigator.openSettings()

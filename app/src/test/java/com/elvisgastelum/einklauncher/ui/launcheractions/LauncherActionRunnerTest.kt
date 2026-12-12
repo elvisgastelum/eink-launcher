@@ -7,7 +7,6 @@ import com.elvisgastelum.einklauncher.eink.RefreshController
 import com.elvisgastelum.einklauncher.ui.navigation.Destination
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LauncherActionRunnerTest {
@@ -38,7 +37,6 @@ class LauncherActionRunnerTest {
     fun appListOpensList() {
         runner().run(LauncherAction.AppList)
         assertEquals(Destination.LIST, navigator.destination.value)
-        assertFalse(navigator.focusSearch.value)
     }
 
     @Test
