@@ -122,7 +122,7 @@ $message
      */
     fun hubPage(freeBytes: Long?, tasks: TaskCounts?): String {
         val storage = freeBytes?.let { "$ROOT_NAME · ${formatSize(it)} free" } ?: ROOT_NAME
-        val tasksLine = tasks?.let(::hubTasksLine)
+        val tasksLine = tasks?.let(::hubLine)
         return layout(
             pageTitle = escape(title),
             body = """
@@ -255,6 +255,20 @@ $link
         counts.all <= 0 -> "Nothing to do."
         counts.today <= 0 -> "${counts.all} open"
         else -> "${counts.all} open · ${counts.today} today"
+    }
+
+    /**
+     * [hubTasksLine] with the habits left today after it: "6 open · 2 today · 2 habits left", "6 open · 1 habit left".
+     * With no habits left it is exactly [hubTasksLine]; with habits left and no open task only the habits, never
+     * "Nothing to do.".
+     */
+    private fun hubLine(counts: TaskCounts): String {
+        val habits = when {
+            counts.habitsLeft <= 0 -> return hubTasksLine(counts)
+            counts.habitsLeft == 1 -> "1 habit left"
+            else -> "${counts.habitsLeft} habits left"
+        }
+        return if (counts.all <= 0) habits else "${hubTasksLine(counts)} · $habits"
     }
 
     /** "Storage / Books / Calibre": every parent is a link made by [href], the last name is underlined text. */
