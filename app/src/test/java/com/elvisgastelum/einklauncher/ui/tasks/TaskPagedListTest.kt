@@ -4,18 +4,27 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDot
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,10 +69,34 @@ class TaskPagedListTest {
         compose.waitForIdle()
     }
 
-    private fun hasDots(): Boolean = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().isNotEmpty()
+    private fun hasDots(): Boolean = compose.hasPageDots()
+
+    @Test
+    fun `the empty note is centred on the screen though the task area ends where the page dots begin`() {
+        compose.setContent {
+            EInkTheme {
+                Box(Modifier.width(WIDE_DP.dp).height(AREA_HEIGHT_DP.dp).testTag("screen")) {
+                    TaskPagedList(
+                        tasks = emptyList(),
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = 0,
+                        onPageChange = {},
+                        // As TasksScreen places it: the start margin outside, the end margin inside.
+                        modifier = Modifier.fillMaxSize().padding(start = 16.dp),
+                        empty = { Text("Nothing to do.", Modifier.testTag("empty")) },
+                    ) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        val screen = compose.onNodeWithTag("screen").getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithTag("empty").getUnclippedBoundsInRoot()
+        assertEquals(((screen.left + screen.right) / 2).value, ((note.left + note.right) / 2).value, 0.5f)
+    }
 
     private fun hasDot(index: Int): Boolean =
-        compose.onAllNodesWithTag("pageDot:$index").fetchSemanticsNodes().isNotEmpty()
+        compose.hasPageDot(index)
 
     @Test
     fun `narrowing the area in the same composition adds pages`() {
@@ -87,6 +120,42 @@ class TaskPagedListTest {
 
         assertTrue("rows should overflow into more than one page at the largest text size", hasDots())
         assertTrue(hasDot(1))
+    }
+
+    @Test
+    fun `task text ends clear of the page dots on every page at every text size`() {
+        var page by mutableStateOf(0)
+        compose.setContent {
+            EInkTheme(textSize = textSize) {
+                Box(Modifier.width(NARROW_DP.dp).height(SHORT_DP.dp)) {
+                    TaskPagedList(
+                        tasks = tasks,
+                        title = ::taskTitle,
+                        subtitle = { null },
+                        page = page,
+                        onPageChange = { page = it },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { task ->
+                        TaskRow(taskTitle(task), null, checked = false, onToggle = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        for (size in TextSize.entries) {
+            compose.runOnIdle {
+                textSize = size
+                page = 0
+            }
+            compose.waitForIdle()
+            assertTrue("$size: the list shows page dots", hasDots())
+            val pages = compose.pageDotsPosition().second
+            assertTrue("$size: at least two pages, not $pages", pages >= 2)
+            repeat(pages) {
+                compose.assertTextClearsPageDots()
+                compose.tapPageDots(compose::waitForIdle)
+            }
+        }
     }
 
     private fun shows(text: String): Boolean = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()

@@ -12,7 +12,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -29,6 +28,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,10 +100,7 @@ class PermissionExplanationScreenTest {
 
     /** The page count N, read from the "Page 1 of N" description (the dots show only a window of them). */
     private fun dotCount(): Int {
-        // PageDots shows a window of dots around the current page, so read N from any visible "Page k of N".
-        val node = compose.onAllNodes(hasContentDescription("Page ", substring = true)).fetchSemanticsNodes()
-            .first { node -> node.config[SemanticsProperties.ContentDescription].any { it.matches(Regex("Page \\d+ of \\d+")) } }
-        return node.config[SemanticsProperties.ContentDescription].first().substringAfter(" of ").toInt()
+        return compose.pageDotsPosition().second
     }
 
     private fun click(text: String) {
@@ -241,6 +245,32 @@ class PermissionExplanationScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
+    fun sectionTextEndsClearOfThePageDotsOnEveryPageAtEveryTextSize() {
+        var size by mutableStateOf(TextSize.S)
+        var service by mutableStateOf(OptInService.NOTIFICATION_LISTENER)
+        compose.setContent {
+            EInkTheme(textSize = size) {
+                PermissionExplanationScreen(service = service, onBack = { }, openSettings = { true })
+            }
+        }
+        settle()
+        for (current in OptInService.entries) for (currentSize in TextSize.entries) {
+            service = current
+            size = currentSize
+            settle()
+            assertTrue("$current at $currentSize shows page dots", compose.hasPageDots())
+            compose.goToPageWithDots(0, ::settle)
+            val pages = dotCount()
+            assertTrue("$current at $currentSize has at least two pages, not $pages", pages >= 2)
+            repeat(pages) {
+                compose.assertTextClearsPageDots()
+                compose.tapPageDots(::settle)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
     fun notificationSectionsFitAtLargestTextSize() = assertEverySectionFits(
         OptInService.NOTIFICATION_LISTENER,
         "Notification access",
@@ -315,8 +345,7 @@ class PermissionExplanationScreenTest {
         assertFalse(exists("Next"))
         assertFalse(compose.onAllNodes(hasText(" / ", substring = true)).fetchSemanticsNodes().isNotEmpty())
         assertEquals(HEADINGS.size, dotCount())
-        compose.onNode(hasContentDescription("Page 3 of 5")).performClick()
-        settle()
+        compose.goToPageWithDots(2, ::settle)
         compose.onNode(hasText(HEADINGS[2]) and !hasClickAction()).assertIsDisplayed()
         swipeToNextSection()
         compose.onNode(hasText(HEADINGS[3]) and !hasClickAction()).assertIsDisplayed()

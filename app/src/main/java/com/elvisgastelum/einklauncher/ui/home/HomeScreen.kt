@@ -58,6 +58,8 @@ import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_ICON_DESCRIPTION
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingIcon
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Test tag of the home screen root. */
@@ -149,6 +151,13 @@ fun HomeScreen(
     val rowPadding = EInkTheme.spacing.XS
     // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
+    // The favorites end where the page dots begin. Centred ones, and the centred note when there are none, give up
+    // the same width at the start, so they stay centred on the screen.
+    val rowsStart = if (settings.appRowLayout == AppRowLayout.CENTERED || favorites.isEmpty()) {
+        Modifier.padding(start = PagedTextEndInset)
+    } else {
+        Modifier
+    }
 
     ProvideScreenGestures(HomeGestures) {
         PagedScreen(
@@ -251,7 +260,9 @@ fun HomeScreen(
                     val current = if (moving != null) movingIndex / rows else Paging.clampPage(page, count)
 
                     val rowsPlaceables = subcompose(ROWS_SLOT) {
-                        Column(Modifier.fillMaxWidth()) {
+                        // As tall as the rows' area on every page, so the page dots stay level with all of it even
+                        // when the last page holds only a few favorites.
+                        Column(Modifier.fillMaxSize().pagedText().then(rowsStart)) {
                             if (favorites.isEmpty()) NoFavorites(Modifier.fillMaxWidth().height(availableDp))
                             favoritesOnPage(favorites, current, rows).forEach { app ->
                                 if (moving != null && app.key == moving.key) {

@@ -1,52 +1,62 @@
 package com.elvisgastelum.einklauncher.ui.paging
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.click
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
@@ -55,6 +65,8 @@ class PagedScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var page by mutableIntStateOf(0)
+    private var pages by mutableIntStateOf(1)
+    private var textSize by mutableStateOf(TextSize.M)
     private val changes = mutableListOf<Int>()
     private var rowClicks = 0
 
@@ -71,225 +83,344 @@ class PagedScreenTest {
         }
     }
 
-    private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
-
-    private fun px(dp: Dp): Float = with(compose.density) { dp.toPx() }
+    private fun px(dp: Float): Float = with(compose.density) { dp.dp.toPx() }
 
     private fun show(
         pageCount: Int,
         startPage: Int = 0,
+        direction: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable BoxScope.(page: Int) -> Unit = { Box(Modifier.fillMaxSize().testTag(CONTENT)) },
     ) {
         page = startPage
+        pages = pageCount
         compose.setContent {
-            EInkTheme {
-                val onChange: (Int) -> Unit = {
-                    changes += it
-                    page = it
+            EInkTheme(textSize = textSize) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Box(Modifier.fillMaxSize().background(EInkTheme.colors.background)) {
+                        PagedScreen(
+                            pageCount = pages,
+                            currentPage = page,
+                            onPageChange = {
+                                changes += it
+                                page = it
+                            },
+                            content = content,
+                        )
+                    }
                 }
-                PagedScreen(
-                    pageCount = pageCount,
-                    currentPage = page,
-                    onPageChange = onChange,
-                    content = content,
-                )
             }
         }
         settle()
     }
 
-    private fun swipeContent(dyDp: Int) {
+    private fun bounds(tag: String): Rect = with(compose.density) {
+        val b = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        Rect(b.left.toPx(), b.top.toPx(), b.right.toPx(), b.bottom.toPx())
+    }
+
+    private fun screen(): Rect = bounds("pagedScreen")
+
+    private fun strip(): Rect = bounds(PAGE_DOTS_TAG)
+
+    private fun dot(page: Int): Rect = bounds(pageDotTag(page))
+
+    private fun swipeContent(dy: Float) {
         compose.onNodeWithTag(CONTENT).performTouchInput {
-            val start = Offset(px(100), px(300))
-            swipe(start, start + Offset(0f, px(dyDp)), durationMillis = 200)
+            val start = Offset(px(100f), px(300f))
+            swipe(start, start + Offset(0f, px(dy)), durationMillis = 200)
         }
         settle()
     }
 
-    private fun visibleDots(count: Int): List<Int> = (0 until count).filter {
-        compose.onAllNodesWithTag("pageDot:$it").fetchSemanticsNodes().isNotEmpty()
-    }
-
     @Test
-    fun `a single page shows no dots`() {
+    fun `a single page draws no dots`() {
         show(1)
-        assertTrue(compose.onAllNodesWithTag("pageDot:0").fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().isEmpty())
+        assertFalse(compose.hasPageDots())
+        assertEquals(emptyList<Int>(), compose.shownPageDots())
     }
 
     @Test
-    fun `three pages show three 48 dp tall dots as wide as the right margin with the first selected`() {
-        show(3)
-        compose.onNodeWithTag("pageDot:0").assertIsSelected()
-        compose.onNodeWithTag("pageDot:1").assertIsNotSelected()
-        compose.onNodeWithTag("pageDot:2").assertIsNotSelected()
-        compose.onNodeWithTag("pageDot:1").assertContentDescriptionEquals("Page 2 of 3")
-        (0..2).forEach {
-            compose.onNodeWithTag("pageDot:$it").assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(MARGIN)
+    fun `the dot measures follow the favorites text size as the design README sets them`() {
+        // Side 0.375 x, corner 1/3 of the side, outline 0.2 x the side, centre to centre 1.8 x the side in whole dp.
+        val expected = mapOf(
+            28f to listOf(10.5f, 3.5f, 2.1f, 19f),
+            32f to listOf(12f, 4f, 2.4f, 22f),
+            36f to listOf(13.5f, 4.5f, 2.7f, 24f),
+            44f to listOf(16.5f, 5.5f, 3.3f, 30f),
+        )
+        expected.forEach { (size, values) ->
+            val style = pageDotStyle(size)
+            val actual = listOf(style.side, style.corner, style.outline, style.pitch).map { it.value }
+            values.zip(actual).forEach { (want, got) -> assertEquals("text size $size sp", want, got, 0.01f) }
         }
-        assertEquals(3, visibleDots(3).size)
     }
 
     @Test
-    fun `one page keeps the content at the full width`() {
-        show(1)
-        val screen = compose.onNodeWithTag("pagedScreen").getUnclippedBoundsInRoot()
-        val content = compose.onNodeWithTag(CONTENT).getUnclippedBoundsInRoot()
-        assertEquals(screen.left.value, content.left.value, 0.5f)
-        assertEquals(screen.right.value, content.right.value, 0.5f)
-        assertEquals(360f, (content.right - content.left).value, 0.5f)
+    fun `at S M L and XL the dots are rounded squares of the README size and pitch 16 dp in from the right edge`() {
+        show(3)
+        DOTS.forEach { (size, side, pitch) ->
+            textSize = size
+            settle()
+            val screen = screen()
+            (0..2).forEach { index ->
+                val dot = dot(index)
+                assertEquals("$size dot $index width", px(side), dot.width, 1f)
+                assertEquals("$size dot $index height", px(side), dot.height, 1f)
+                assertEquals("$size dot $index right edge", screen.right - px(16f), dot.right, 1f)
+            }
+            assertEquals("$size centre to centre", px(pitch), dot(1).center.y - dot(0).center.y, 1f)
+            assertEquals("$size centre to centre", px(pitch), dot(2).center.y - dot(1).center.y, 1f)
+            assertEquals("$size group centred on the paged area", screen.center.y, dot(1).center.y, 1f)
+        }
     }
 
     @Test
-    fun `two pages keep the content at the full width and draw the dots in the right margin`() {
-        show(2) {
-            Box(Modifier.fillMaxSize().testTag(CONTENT)) {
-                Box(Modifier.fillMaxSize().padding(end = MARGIN).testTag(PADDED))
+    fun `the strip is one 48 dp wide target at the right edge as tall as the group and at least 48 dp`() {
+        show(2)
+        DOTS.forEach { (size, side, pitch) ->
+            textSize = size
+            settle()
+            val screen = screen()
+            val strip = strip()
+            assertEquals("$size strip right", screen.right, strip.right, 0.5f)
+            assertEquals("$size strip width", px(48f), strip.width, 0.5f)
+            // Two dots are shorter than the touch minimum at every size.
+            assertTrue("$size two dots ${pitch + side} dp", pitch + side < 48f)
+            assertEquals("$size strip height", px(48f), strip.height, 1f)
+            assertEquals("$size strip centred", screen.center.y, strip.center.y, 1f)
+        }
+    }
+
+    @Test
+    fun `with many dots the strip is as tall as the group`() {
+        show(6)
+        DOTS.forEach { (size, side, pitch) ->
+            textSize = size
+            settle()
+            val strip = strip()
+            val group = dot(5).bottom - dot(0).top
+            assertEquals("$size group", px(5 * pitch + side), group, 1.5f)
+            assertEquals("$size strip height", group, strip.height, 1.5f)
+            assertTrue("$size dots inside the strip", dot(0).top >= strip.top - 0.5f && dot(5).bottom <= strip.bottom + 0.5f)
+        }
+    }
+
+    @Test
+    fun `a tap on the strip opens the next page and the last wraps to the first and it says Page n of N`() {
+        show(3)
+        compose.onNodeWithTag(PAGE_DOTS_TAG)
+            .assertContentDescriptionEquals("Page 1 of 3")
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        compose.tapPageDots(::settle)
+        assertEquals(listOf(1), changes)
+        compose.onNodeWithTag(PAGE_DOTS_TAG).assertContentDescriptionEquals("Page 2 of 3")
+
+        // Anywhere on the strip is the same target: its top corner, away from every dot.
+        val strip = strip()
+        compose.onRoot().performTouchInput { click(Offset(strip.left + px(2f), strip.top + px(2f))) }
+        settle()
+        assertEquals(listOf(1, 2), changes)
+        compose.tapPageDots(::settle)
+        assertEquals(listOf(1, 2, 0), changes)
+        compose.assertPageDotsShow(0, 3)
+    }
+
+    @Test
+    @Config(qualifiers = "+xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the current page is filled and the others outlined as rounded squares of the same size at M`() {
+        // At 3 px per dp the M dot is 36 px, its corner 12 px and its outline 7.2 px.
+        show(3)
+        val strip = strip()
+        val image = compose.onNodeWithTag(PAGE_DOTS_TAG).captureToImage().toPixelMap()
+        fun dark(mark: Rect, x: Int, y: Int): Boolean {
+            val color = image[(mark.left - strip.left).toInt() + x, (mark.top - strip.top).toInt() + y]
+            return color.alpha > 0.5f && color.red < 0.5f
+        }
+        val filled = dot(0)
+        val outlined = dot(1)
+        assertEquals(36f, filled.width, 0.5f)
+        assertEquals(filled.width, outlined.width, 0.5f)
+
+        assertTrue("filled centre", dark(filled, 18, 18))
+        assertTrue("filled near the corner, inside a 12 px radius", dark(filled, 5, 3))
+        assertFalse("filled corner is rounded", dark(filled, 2, 2))
+
+        assertFalse("outlined centre is empty", dark(outlined, 18, 18))
+        assertFalse("outlined corner is rounded", dark(outlined, 2, 2))
+        assertTrue("outline near the corner, inside a 12 px radius", dark(outlined, 5, 3))
+        val outline = (0 until 18).takeWhile { dark(outlined, it, 18) }.size
+        assertTrue("outline is $outline px, 2.4 dp is 7.2 px", outline in 7..8)
+    }
+
+    @Test
+    fun `paged text ends where the strip begins and at least 15 dp before the dots at every text size`() {
+        show(4) {
+            Column(Modifier.fillMaxSize().padding(MARGIN.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().pagedText()) {
+                    Text(LONG_TEXT, Modifier.fillMaxSize().testTag(TEXT))
+                }
             }
         }
-        val screen = compose.onNodeWithTag("pagedScreen").getUnclippedBoundsInRoot()
-        val content = compose.onNodeWithTag(CONTENT).getUnclippedBoundsInRoot()
-        val padded = compose.onNodeWithTag(PADDED).getUnclippedBoundsInRoot()
-        assertEquals(screen.left.value, content.left.value, 0.5f)
-        assertEquals(screen.right.value, content.right.value, 0.5f)
-        assertEquals(360f, (content.right - content.left).value, 0.5f)
-        (0..1).forEach {
-            val dot = compose.onNodeWithTag("pageDot:$it").getUnclippedBoundsInRoot()
-            assertEquals(screen.right.value, dot.right.value, 0.5f)
-            assertEquals((screen.right - MARGIN).value, dot.left.value, 0.5f)
-            assertEquals(48f, (dot.bottom - dot.top).value, 0.5f)
-            assertTrue("padded ${padded.right} ends inside the margin at ${dot.left}", padded.right.value <= dot.left.value + 0.5f)
+        DOTS.forEach { (size, side, _) ->
+            textSize = size
+            settle()
+            val text = bounds(TEXT)
+            assertEquals("$size text end", screen().right - px(48f), text.right, 0.5f)
+            assertEquals("$size strip begins where the text ends", text.right, strip().left, 0.5f)
+            assertTrue("$size gap to the dots", dot(0).left - text.right >= px(15f) - 0.5f)
+            assertEquals("$size gap to the dots", px(48f - 16f - side), dot(0).left - text.right, 1f)
+            assertEquals("$size texts level with the dots", 1, compose.assertTextClearsPageDots())
         }
     }
 
     @Test
-    fun `each dot is drawn with its centre 14 dp from the right edge, as the design draws it`() {
-        // The design draws every page dot's centre 20.5 px from the edge of its 600 px wide sketch of the 720 px
-        // phone: 24.6 px there, 14 dp at 276 dpi. The tap target stays in the 16 dp margin.
-        show(3)
-        val screen = compose.onNodeWithTag("pagedScreen").getUnclippedBoundsInRoot()
-        (0..2).forEach {
-            val mark = compose.onNodeWithTag("pageDotMark:$it", useUnmergedTree = true).getUnclippedBoundsInRoot()
-            val target = compose.onNodeWithTag("pageDot:$it").getUnclippedBoundsInRoot()
-            assertEquals("dot $it centre", (screen.right - 14.dp).value, ((mark.left + mark.right) / 2).value, 0.5f)
-            assertEquals("dot $it size", 8f, (mark.right - mark.left).value, 0.5f)
-            assertEquals((target.top + target.bottom).value / 2, ((mark.top + mark.bottom) / 2).value, 0.5f)
-            assertEquals(screen.right.value, target.right.value, 0.5f)
-            assertEquals((screen.right - MARGIN).value, target.left.value, 0.5f)
+    fun `the dots stay level with the paged text so a window keeps them below a header`() {
+        show(60) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(200.dp).testTag(HEADER))
+                Box(Modifier.weight(1f).fillMaxWidth().pagedText())
+            }
+        }
+        DOTS.forEach { (size, side, pitch) ->
+            textSize = size
+            settle()
+            val screen = screen()
+            val strip = strip()
+            assertEquals("$size strip centred on the paged area", screen.center.y, strip.center.y, 1f)
+            assertTrue("$size strip top ${strip.top} under the header", strip.top >= bounds(HEADER).bottom - 0.5f)
+            // Centred at 320 dp and level with the text from 200 dp: 240 dp of height for the dots.
+            val fitting = ((240f - side) / pitch).toInt() + 1
+            assertEquals("$size dots shown", fitting, compose.shownPageDots().size)
         }
     }
 
     @Test
-    fun `tapping row text next to a dot opens the row and tapping the dot turns the page`() {
+    fun `paged text ends 48 dp from the edge with one page as with several so pages never reflow`() {
+        show(1) {
+            Column(Modifier.fillMaxSize().padding(MARGIN.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().pagedText().testTag(TEXT))
+            }
+        }
+        assertFalse(compose.hasPageDots())
+        assertEquals(screen().right - px(48f), bounds(TEXT).right, 0.5f)
+        pages = 2
+        settle()
+        assertTrue(compose.hasPageDots())
+        assertEquals(screen().right - px(48f), bounds(TEXT).right, 0.5f)
+    }
+
+    @Test
+    fun `in a right-to-left language the strip and the dots sit at the left edge and the text ends before them`() {
+        show(3, direction = LayoutDirection.Rtl) {
+            Column(Modifier.fillMaxSize().padding(MARGIN.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().pagedText()) {
+                    Text(LONG_TEXT, Modifier.fillMaxSize().testTag(TEXT))
+                }
+            }
+        }
+        val screen = screen()
+        val strip = strip()
+        assertEquals(screen.left, strip.left, 0.5f)
+        assertEquals(px(48f), strip.width, 0.5f)
+        (0..2).forEach { assertEquals("dot $it left edge", screen.left + px(16f), dot(it).left, 1f) }
+        assertEquals(strip.right, bounds(TEXT).left, 0.5f)
+        compose.tapPageDots(::settle)
+        assertEquals(listOf(1), changes)
+    }
+
+    @Test
+    fun `a short paged text area still gets a whole 48 dp strip that turns the page`() {
+        show(5) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(100.dp))
+                // Ends at 140 dp, above the 320 dp centre the dots are drawn on.
+                Box(Modifier.fillMaxWidth().height(40.dp).pagedText())
+            }
+        }
+        val strip = strip()
+        assertEquals(px(48f), strip.width, 0.5f)
+        assertTrue("strip ${strip.height} px tall", strip.height >= px(48f) - 0.5f)
+        compose.tapPageDots(::settle)
+        assertEquals(listOf(1), changes)
+    }
+
+    @Test
+    fun `tapping row text beside the dots opens the row and tapping the strip turns the page`() {
         show(2) {
-            Box(Modifier.fillMaxSize().padding(end = MARGIN)) {
+            Box(Modifier.fillMaxSize().padding(end = MARGIN.dp)) {
                 Box(
                     Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
+                        .pagedText()
                         .height(96.dp)
                         .testTag(ROW)
                         .noMotionClickable { rowClicks++ },
                 )
             }
         }
-        val row = compose.onNodeWithTag(ROW).getUnclippedBoundsInRoot()
-        val dot0 = compose.onNodeWithTag("pageDot:0").getUnclippedBoundsInRoot()
-        val dot1 = compose.onNodeWithTag("pageDot:1").getUnclippedBoundsInRoot()
+        val row = bounds(ROW)
+        val strip = strip()
+        assertEquals(strip.left, row.right, 0.5f)
 
-        compose.onRoot().performTouchInput {
-            click(Offset(px(row.right - 2.dp), px((dot0.top + dot0.bottom) / 2)))
-        }
+        compose.onRoot().performTouchInput { click(Offset(row.right - px(2f), strip.center.y)) }
         settle()
         assertEquals(1, rowClicks)
         assertEquals(emptyList<Int>(), changes)
 
-        compose.onRoot().performTouchInput {
-            click(Offset(px(dot1.left + 2.dp), px((dot1.top + dot1.bottom) / 2)))
-        }
+        compose.onRoot().performTouchInput { click(Offset(strip.left + px(2f), strip.center.y)) }
         settle()
         assertEquals(listOf(1), changes)
         assertEquals(1, rowClicks)
-
-        compose.onNodeWithTag("pageDot:0").performClick()
-        settle()
-        assertEquals(listOf(1, 0), changes)
-        assertEquals(1, rowClicks)
     }
 
     @Test
-    fun `tapping a dot jumps once and tapping the current dot does nothing`() {
-        show(3)
-        compose.onNodeWithTag("pageDot:2").performClick()
-        settle()
-        assertEquals(listOf(2), changes)
-        
-        compose.onNodeWithTag("pageDot:2").assertIsSelected()
-        compose.onNodeWithTag("pageDot:2").performClick()
-        settle()
-        assertEquals(listOf(2), changes)
-    }
-
-    @Test
-    fun `30 pages stay reachable through a window of dots`() {
+    fun `30 pages show a window of dots that fits the height and tapping reaches every page`() {
         show(30)
-        val initial = visibleDots(30)
-        assertTrue(initial.size < 30)
-        val reached = mutableSetOf(0)
-        val seenDots = mutableSetOf<Int>().apply { addAll(initial) }
-        var taps = 0
-        while (page != 29 && taps < 30) {
-            val target = visibleDots(30).max()
-            compose.onNodeWithTag("pageDot:$target").performClick()
-            settle()
-            reached += page
-            seenDots += visibleDots(30)
-            taps++
+        val initial = compose.shownPageDots()
+        // 640 dp holds (640 - 12) / 22 + 1 = 29 dots of the M size.
+        assertEquals(29, initial.size)
+        assertEquals(0, initial.first())
+        val seen = initial.toMutableSet()
+        repeat(29) {
+            compose.tapPageDots(::settle)
+            seen += compose.shownPageDots()
         }
         assertEquals(29, page)
-        assertTrue(taps <= 30)
-        // Every page is reachable: from the last page, tap each visible dot downwards too.
-        while (page != 0 && taps < 60) {
-            val target = visibleDots(30).min()
-            compose.onNodeWithTag("pageDot:$target").performClick()
-            settle()
-            reached += page
-            seenDots += visibleDots(30)
-            taps++
-        }
+        assertEquals((0..29).toSet(), seen)
+        assertEquals((1..29).toList(), changes)
+        compose.tapPageDots(::settle)
         assertEquals(0, page)
-        assertTrue(reached.contains(29) && reached.contains(0))
-        assertTrue(taps <= 60)
-        assertEquals((0..29).toSet(), seenDots)
-        val screen = compose.onNodeWithTag("pagedScreen").getBoundsInRoot()
-        assertTrue((visibleDots(30).size * 48).dp <= screen.bottom - screen.top)
+        assertTrue(strip().height <= screen().height)
     }
 
     @Test
     fun `swipes turn pages through the arbiter and stop at the ends`() {
         show(3)
-        swipeContent(-80)
+        swipeContent(-80f)
         assertEquals(listOf(1), changes)
-        swipeContent(80)
+        swipeContent(80f)
         assertEquals(listOf(1, 0), changes)
-        swipeContent(80)
+        swipeContent(80f)
         assertEquals(listOf(1, 0), changes)
         page = 2
         settle()
-        swipeContent(-80)
+        swipeContent(-80f)
         assertEquals(listOf(1, 0), changes)
     }
 
     @Test
     fun `swipe down on the first page does nothing`() {
         show(3)
-        swipeContent(80)
+        swipeContent(80f)
         assertEquals(0, page)
         assertEquals(emptyList<Int>(), changes)
     }
 
     @Test
-    fun `dots ignore system gesture insets and sit at the right edge`() {
+    fun `the strip ignores system gesture insets and sits at the right edge`() {
         show(30)
         compose.activityRule.scenario.onActivity { WindowCompat.setDecorFitsSystemWindows(it.window, false) }
         compose.runOnUiThread {
@@ -300,18 +431,29 @@ class PagedScreenTest {
         }
         settle()
         val root = compose.onRoot().getUnclippedBoundsInRoot()
-        val dot = compose.onNodeWithTag("pageDot:0").getUnclippedBoundsInRoot()
-        val density = compose.density
-        val gap = with(density) { (root.right - dot.right).roundToPx() }
-        assertTrue("dot right edge is $gap px inside the root", abs(gap) <= 1)
+        val gap = with(compose.density) { root.right.toPx() } - strip().right
+        assertTrue("strip right edge is $gap px inside the root", abs(gap) <= 1f)
     }
+
+    private data class Dots(val size: TextSize, val side: Float, val pitch: Float)
 
     private companion object {
         const val CONTENT = "content"
-        const val PADDED = "padded"
+        const val HEADER = "header"
         const val ROW = "row"
+        const val TEXT = "text"
 
-        /** The screen edge margin, EInkTheme.spacing.M, which the page dots occupy. */
-        val MARGIN = 16.dp
+        /** The screen's side margin, EInkTheme.spacing.M. */
+        const val MARGIN = 16
+
+        /** The README's dot side and centre-to-centre distance at each text size, in dp. */
+        val DOTS = listOf(
+            Dots(TextSize.S, 10.5f, 19f),
+            Dots(TextSize.M, 12f, 22f),
+            Dots(TextSize.L, 13.5f, 24f),
+            Dots(TextSize.XL, 16.5f, 30f),
+        )
+
+        val LONG_TEXT = "Paged text runs to the end of its area on every line, ".repeat(12)
     }
 }

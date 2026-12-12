@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
@@ -88,11 +90,13 @@ internal fun TaskPagedList(
                 .fillMaxSize()
                 .clipToBounds()
                 .padding(end = EInkTheme.spacing.M)
+                .pagedText()
                 .onSizeChanged { area = it },
         ) {
             if (tasks.isEmpty()) {
+                // Gives up the dots' width at the start too, so the note stays centred on the screen.
                 Column(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().padding(start = PagedTextEndInset),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { empty() }
