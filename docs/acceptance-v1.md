@@ -133,7 +133,7 @@ Also, at "Text size: XL":
 | 4.15 | Go home and tap "Stop" on the bar. | Sharing stops at once: the bar goes, the favorites take back its rows, and the computer can no longer reach the phone. "LAN sharing" shows the ready state with "Start sharing". | ☐ Pass ☐ Fail |
 | 4.16 | Start sharing, then on home long-press a favorite and tap "Move". Tap the bar outside "Stop", then tap "Stop". | The bar stays during the move. A tap on it outside "Stop" does nothing; "Stop" stops sharing and the bar goes. | ☐ Pass ☐ Fail |
 | 4.17 | Start sharing and stop it from the notification's "Stop sharing". Start it again and leave it 30 minutes with no computer connected. Then look at home each time. | The bar is gone from home after each stop. | ☐ Pass ☐ Fail |
-| 4.18 | Settings > "LAN sharing" > "Name": set a long name, for example "kitchen-tablet-on-the-shelf", start sharing and look at home. | The address shrinks so it stays on one line in the bar and never runs under "Stop". Stop sharing and put the default name back (on the Name page tap "Reset", then "Save") when done. | ☐ Pass ☐ Fail |
+| 4.18 | Settings > "LAN sharing" > "Name": set a long name, for example "kitchen-tablet-on-the-shelf", start sharing and look at home. | The address shrinks so it stays on one line in the bar and never runs under "Stop". Stop sharing and set the name back to what it was before this step when done. | ☐ Pass ☐ Fail |
 
 ## 5. Paging
 
@@ -335,7 +335,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 15.1 | With sharing off, open Settings > "LAN sharing". | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "<name>.local" (<name> is the phone's name from Android settings made into a .local name: lowercase, spaces become hyphens, other characters dropped, at most 63 characters; or "eink-launcher" when nothing is left); "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
+| 15.1 | With sharing off, open Settings > "LAN sharing". | Three rows: "LAN sharing" reads "Off" and opens its screen; "Name" reads "<name>.local" (<name> is the phone's name from Android settings made into a .local name: lowercase, spaces become hyphens, other characters dropped, at most 63 characters, no hyphen at either end; or "eink-launcher" when nothing is left); "All files access" reads "On" or "Off" and opens Android's own page. | ☐ Pass ☐ Fail |
 | 15.2 | With All files access off, tap the top-right icon on home. | The screen "LAN sharing" opens with "Back". It reads "To show your files to a computer, the launcher needs All files access." and "Android opens a page with one switch. Turn it on, then come back.", and the main button reads "Allow access". | ☐ Pass ☐ Fail |
 | 15.3 | Tap "Allow access", turn the switch on for E-Ink Launcher, and come back. | The screen shows the ready state. If Android's own location dialog also shows, choose "Precise" and "While using the app": the Wi-Fi network's name shows under "WI-FI" without leaving the screen (15.26 to 15.29 check the other answers). In Settings, the row reads "All files access: On". | ☐ Pass ☐ Fail |
 | 15.4 | Look at the ready state. | "Share this phone's storage with a computer on the same Wi-Fi." Under the header "WI-FI" the network name when location access is allowed and location is on, otherwise "Connected" (Android gives the name only with precise location access). Under the header "NAME", "<name>.local". "Nothing listens on the network until you tap Start sharing." The main button reads "Start sharing". | ☐ Pass ☐ Fail |
@@ -356,7 +356,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.19 | Settings > "Name: <name>.local". | The "Name" page opens with "Back" and the line "The address your computer opens.". A field has ".local" beside it, and the hint reads "Letters, numbers and hyphens.". | ☐ Pass ☐ Fail |
 | 15.20 | Clear the field. Then type "my_name", then a name of 64 characters, then "-name". | "Save" stays grey and the page says, in turn, "Type a name.", "Use only letters a to z, numbers and hyphens.", "Use 63 characters or fewer." and "A name can't start or end with a hyphen." | ☐ Pass ☐ Fail |
 | 15.21 | Type "Acceptance" and tap "Save". | The page goes back. The name is saved in lower case: the row reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
-| 15.22 | Open the "Name" page, type something else, and tap "Reset". Then press Back. | "Reset" puts "<name>" in the field without saving it. After Back the row still reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
+| 15.22 | Open the "Name" page, type something else, and tap "Reset". Then press Back. | "Reset" puts "<name>" (the default made from the phone's name) in the field without saving it. After Back the row still reads "Name: acceptance.local". | ☐ Pass ☐ Fail |
 | 15.23 | Start sharing. | The renamed address shows: "http://acceptance.local". A rename applies the next time sharing starts. | ☐ Pass ☐ Fail |
 | 15.24 | If another device on the Wi-Fi already uses the name, start sharing. Skip this step if you cannot set that up. | The screen reads "Another device on this Wi-Fi already uses <name>.local. You can change the name in Settings." The IP address still works. | ☐ Pass ☐ Fail ☐ Skipped |
 | 15.25 | With Wi-Fi and mobile data both on, tap "Start sharing". | The IP address under the address is the one Android shows for the connected Wi-Fi network (Settings > Wi-Fi, the network's details), not a mobile-data address. The computer on that Wi-Fi opens it. | ☐ Pass ☐ Fail |
@@ -375,7 +375,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.38 | On a phone with Android 16 or lower, open "LAN sharing" and tap "Start sharing". | The ready state has no line about nearby devices, Android shows no dialog for nearby devices, and sharing starts as in 15.6. | ☐ Pass ☐ Fail ☐ Skipped |
 | 15.39 | Start sharing, leave its screen and open Settings > "LAN sharing". Then stop sharing (on home, on its screen or in the notification) and open Settings > "LAN sharing" again. | The "LAN sharing" row reads "On" while sharing runs, and "Off" after it stops. | ☐ Pass ☐ Fail |
 
-Put the default name back when done: on the Name page tap "Reset", then "Save".
+Set the name back to what it was before section 15 when done.
 
 ## 16. LAN sharing from a computer
 
@@ -383,13 +383,13 @@ Start sharing on the phone first (section 15). Sharing keeps running while the p
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 16.1 | In the computer's browser, open the address from the phone. | The PIN page opens with the title "E-Ink Launcher" (tab "Sign in · E-Ink Launcher"), the line "Enter the PIN shown on the phone.", a PIN box, the button "Open" and the hint "Opens on its own after the 6th digit." | ☐ Pass ☐ Fail |
+| 16.1 | In the computer's browser, open the address from the phone. | The PIN page opens with the title "E-Ink Launcher" (tab "E-Ink Launcher"), the line "Enter the PIN shown on the phone.", a PIN box, the button "Open" and the hint "Opens on its own after the 6th digit." | ☐ Pass ☐ Fail |
 | 16.2 | Type the 6 digits of the PIN. | The 6th digit sends the PIN at once, and the hub opens at the address from the phone: "E-Ink Launcher" (tab "E-Ink Launcher"), "Choose what to work on.", then "Files" with "Storage · <free space> free" and "Tasks" with the open tasks, such as "6 open · 2 today". There is no "Live" sign yet. | ☐ Pass ☐ Fail |
 | 16.3 | In a private window, paste the PIN and click "Open". | The hub opens. | ☐ Pass ☐ Fail |
 | 16.4 | Enter a wrong PIN. | A message reads "Wrong PIN. 4 tries left." Further wrong PINs count down to "Wrong PIN. 1 try left." | ☐ Pass ☐ Fail |
 | 16.5 | Enter 5 wrong PINs in a row. | The message reads "Wrong PIN. The phone now shows a new PIN." and the phone shows a new PIN. | ☐ Pass ☐ Fail |
 | 16.6 | Keep entering wrong PINs until the 15th since sharing started. | The page reads "Too many wrong PINs. Sharing stopped on the phone after 15 wrong PINs, counted since sharing started. Start it again there to get a new PIN." The phone reads "Sharing stopped after too many wrong PINs. Start again for a new PIN." Start sharing again for the next steps. | ☐ Pass ☐ Fail |
-| 16.7 | On the hub, click "Files". | The address ends in "/files". The page starts with a top line "E-Ink Launcher" (tab "Files · E-Ink Launcher"), then shows all of the phone's shared storage, with a trail that starts at "Storage". | ☐ Pass ☐ Fail |
+| 16.7 | On the hub, click "Files". | The address ends in "/files". The page starts with a top line "E-Ink Launcher › Files", where "E-Ink Launcher" is a link (tab "Files · E-Ink Launcher"), then shows all of the phone's shared storage, with a trail that starts at "Storage". | ☐ Pass ☐ Fail |
 | 16.8 | Open the "Books" folder, then refresh the page. | The address ends in "/files?path=Books". The refresh, and opening that link in a new tab, land in the same folder. | ☐ Pass ☐ Fail |
 | 16.9 | Click "Download" on a file. | The browser downloads the file. | ☐ Pass ☐ Fail |
 | 16.10 | Open the "⋯" menu of a folder and click "Download .zip". | The browser downloads the folder as a .zip. | ☐ Pass ☐ Fail |
@@ -417,7 +417,7 @@ Start sharing on the phone first (section 15). Sharing keeps running while the p
 | 16.32 | On the files page, click "E-Ink Launcher" in the top line. Do the same on the Tasks page. | Both open the hub. | ☐ Pass ☐ Fail |
 | 16.33 | Add `/?path=Books` to the address the phone shows and open it, as an old link would. | The address changes to "/files?path=Books" and the "Books" folder opens. | ☐ Pass ☐ Fail |
 | 16.34 | Add `/download?path=Books/<a file in Books>` to the address the phone shows and open it. | The browser downloads the file: links to file actions keep their addresses. | ☐ Pass ☐ Fail |
-| 16.35 | On the hub, click "Tasks". | The address ends in "/tasks". The page starts with the top line "E-Ink Launcher" (tab "Tasks · E-Ink Launcher"), then the title "Tasks" and the line "Tasks from the computer are coming soon. Until then, edit them on the phone." | ☐ Pass ☐ Fail |
+| 16.35 | On the hub, click "Tasks". | The address ends in "/tasks". The page starts with the top line "E-Ink Launcher › Tasks" (tab "Tasks · E-Ink Launcher"), then the title "Tasks" and the line "Tasks from the computer are coming soon. Until then, edit them on the phone." | ☐ Pass ☐ Fail |
 | 16.36 | Open the address the phone shows with `/files?path=Books` added in a new private window. Do the same with `/tasks`, and with `/?path=Books`, each in its own new private window. | Each asks for the PIN first and shows nothing else. After the PIN, each opens what it asked for: the "Books" folder, the Tasks page, and the "Books" folder at "/files?path=Books". | ☐ Pass ☐ Fail |
 
 Notes:
