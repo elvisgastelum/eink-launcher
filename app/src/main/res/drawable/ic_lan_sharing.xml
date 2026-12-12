@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The LAN sharing mark for the notification's small icon: the home icon's folder outline with a small arc inside
-     (ui/lan/LanSharingIcon.kt), drawn in white as Android's status bar expects. -->
+<!-- The LAN sharing mark for the notification's small icon: a folder outline with a small arc inside, drawn in white
+     as Android's status bar expects. Home's sharing icon is icon A instead (ui/home/HomeSharingIcon.kt, MVP-136). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
