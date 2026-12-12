@@ -420,7 +420,7 @@ Notes:
 
 ## 17. Settings persistence
 
-Every setting must keep its value after an app restart and after a device reboot. Steps 10 and 12 set gesture and home-button choices that only a build before this one has: do them on that build, then install this one over it. On this build, the Gestures section is the read-only map and the fixed gestures decide what the swipes and the button do.
+Every setting must keep its value after an app restart and after a device reboot.
 
 ### Set the values
 
@@ -433,15 +433,13 @@ Every setting must keep its value after an app restart and after a device reboot
 7. "Refresh flash: On".
 8. Flash every: tap "−" twice, so it reads "3 page turns" with no " (default)".
 9. Layout: "Layout: Centered".
-10. Home button: "Home button: Search".
-11. Footer note: "Acceptance".
-12. Double tap: "Tasks". Swipe left to right: "Open app" with app A. Swipe right to left: "Search".
-13. "Count on home: Off" and "Badges on favorites: Off" (notification access stays on).
-14. Tasks on home: "Tasks on home: This month".
-15. Name (LAN sharing): open the "Name" page, type "acceptance" and tap "Save".
-16. Favorites: exactly A, B and C, ordered C, A, B in "Favorites order".
-17. Hidden apps: D hidden. Do not use A, B or C: hiding removes an app from favorites.
-18. Rename B to "Bee".
+10. Footer note: "Acceptance".
+11. "Count on home: Off" and "Badges on favorites: Off" (notification access stays on).
+12. Tasks on home: "Tasks on home: This month".
+13. Name (LAN sharing): open the "Name" page, type "acceptance" and tap "Save".
+14. Favorites: exactly A, B and C, ordered C, A, B in "Favorites order".
+15. Hidden apps: D hidden. Do not use A, B or C: hiding removes an app from favorites.
+16. Rename B to "Bee".
 
 ### Restart the app
 
@@ -468,11 +466,11 @@ Hold power > Restart, unlock the phone, and press Home. Fill in the "After reboo
 | Refresh flash | "Refresh flash: On"; flips in the list flash now and then | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Flash every | "Flash every: 3 page turns" with no " (default)"; after the first flash, every 3rd flip flashes | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Layout | "Layout: Centered"; rows have no circles | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Home button | Settings > "Home" shows the grey line "Home button · App list"; the button opens the list, with the "Search apps" field not focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home button | The home button opens the list, with the "Search apps" field not focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Footer note | "Footer note: Acceptance"; shown at the bottom of home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Double tap | Double tap on home flashes the screen, as the map says; the old choice is kept but ignored | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe left to right | The swipe on home opens Tasks, as the map says; the Gestures section shows the read-only map | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe right to left | The swipe on home opens the list with the "Search apps" field not focused, as the map says | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Double tap | Double tap on home flashes the screen | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe left to right | The swipe on home opens Tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe right to left | The swipe on home opens the list with the "Search apps" field not focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Notification access | "Notification access: On" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Count on home | "Count on home: Off"; no bell on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Badges on favorites | "Badges on favorites: Off"; no "*" on favorites | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
