@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -54,6 +53,7 @@ import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
 import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.tasks.ProjectPage
+import com.elvisgastelum.einklauncher.ui.tasks.SectionLabel
 import com.elvisgastelum.einklauncher.ui.tasks.TaskMenuItem
 import com.elvisgastelum.einklauncher.ui.tasks.TasksTitleRow
 import com.elvisgastelum.einklauncher.ui.tasks.showConfirmation
@@ -81,6 +81,7 @@ internal class ShoppingPagesState(
     private val nameState: MutableState<String>,
     private val renamingState: MutableState<String>,
     private val amountState: MutableState<String>,
+    private val aislesPageState: MutableIntState,
 ) {
     val page: ShoppingPage get() = ShoppingPage.entries[pageState.intValue]
     val isOpen: Boolean get() = page != ShoppingPage.NONE
@@ -105,7 +106,15 @@ internal class ShoppingPagesState(
         pageState.intValue = next.ordinal
     }
 
-    fun openAisles() = open(ShoppingPage.AISLES)
+    /** The page of the Aisles list shown, kept while New aisle or Rename aisle is open. */
+    var aislesPage: Int
+        get() = aislesPageState.intValue
+        set(value) { aislesPageState.intValue = value }
+
+    fun openAisles() {
+        aislesPage = 0
+        open(ShoppingPage.AISLES)
+    }
 
     fun openNewAisle() {
         name = ""
@@ -149,7 +158,8 @@ internal fun rememberShoppingPages(): ShoppingPagesState {
     val name = rememberSaveable { mutableStateOf("") }
     val renaming = rememberSaveable { mutableStateOf("") }
     val amount = rememberSaveable { mutableStateOf("") }
-    return remember { ShoppingPagesState(page, item, name, renaming, amount) }
+    val aislesPage = rememberSaveable { mutableIntStateOf(0) }
+    return remember { ShoppingPagesState(page, item, name, renaming, amount, aislesPage) }
 }
 
 /**
@@ -235,6 +245,8 @@ private fun AislesPage(
         TasksTitleRow("Aisles", "Back", onAction = state::back)
         PagedRows(
             count = aisles.size,
+            page = state.aislesPage,
+            onPageChange = { state.aislesPage = it },
             modifier = Modifier.weight(1f),
             empty = {
                 Text("No aisles.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
@@ -281,7 +293,8 @@ private fun ItemAislePage(
     PageColumn(modifier) {
         TasksTitleRow("Aisle", "Back", onAction = state::back)
         ItemLine(item)
-        PagedRows(count = choices.size, modifier = Modifier.weight(1f), empty = {}) { index ->
+        var page by rememberSaveable { mutableIntStateOf(0) }
+        PagedRows(choices.size, page, { page = it }, Modifier.weight(1f), empty = {}) { index ->
             val choice = choices[index]
             val picked = if (choice == null) item.aisle == null else choice.equals(item.aisle, ignoreCase = true)
             AisleRow(choice ?: "No aisle", role = Role.RadioButton, selected = picked) {
@@ -303,15 +316,7 @@ private fun ItemAmountPage(
     PageColumn(modifier) {
         TasksTitleRow("Amount", "Back", onAction = state::back)
         ItemLine(item)
-        Text(
-            text = "Amount".uppercase(),
-            style = EInkTheme.typography.sectionHeader,
-            color = EInkTheme.colors.content,
-            modifier = Modifier
-                .semantics { heading() }
-                .padding(horizontal = EInkTheme.sizes.Margin)
-                .padding(top = EInkTheme.spacing.S, bottom = EInkTheme.spacing.XS),
-        )
+        SectionLabel("Amount")
         NoMotionTextField(
             value = state.amount,
             onValueChange = { state.amount = it.filter(Char::isDigit).take(MAX_AMOUNT_DIGITS) },
@@ -360,20 +365,22 @@ private fun ItemLine(item: Task) {
 
 /**
  * [count] rows of one height ([EInkTheme.spacing]'s MenuRow) in pages, as many to a page as the area holds, with the
- * page dots; [row] draws the row at an index. With no rows [empty] is centred.
+ * page dots; [page] is the one shown (the caller keeps it, [onPageChange] turns it) and [row] draws the row at an
+ * index. With no rows [empty] is centred.
  */
 @Composable
 private fun PagedRows(
     count: Int,
+    page: Int,
+    onPageChange: (Int) -> Unit,
     modifier: Modifier,
     empty: @Composable () -> Unit,
     row: @Composable (Int) -> Unit,
 ) {
     val rowPx = with(LocalDensity.current) { EInkTheme.spacing.MenuRow.roundToPx() }
-    var page by rememberSaveable { mutableIntStateOf(0) }
     var area by remember { mutableStateOf(IntSize.Zero) }
     val pages = taskPages(List(count) { rowPx }, area.height)
-    PagedScreen(pages.size, page, { page = it }, modifier.padding(start = EInkTheme.sizes.Margin)) { shown ->
+    PagedScreen(pages.size, page, onPageChange, modifier.padding(start = EInkTheme.sizes.Margin)) { shown ->
         Box(
             Modifier
                 .fillMaxSize()
