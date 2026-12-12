@@ -1,11 +1,12 @@
 # Approved redesign (December 2026)
 
-The owner approved screens 1–27c and A–G on 2026-12-10, after reviewing the launcher on the HiBreak S and going through four rounds of changes. They are the reference for four Kaneo epics:
+The owner approved screens 1–27c and A–G on 2026-12-10, after reviewing the launcher on the HiBreak S and going through four rounds of changes. They are the reference for five Kaneo epics:
 
 - **MVP-63**: Redesign every screen after the HiBreak review
 - **MVP-75**: Share the phone's storage over LAN from the launcher
 - **MVP-81**: Tasks list on the left-to-right swipe
-- **MVP-106**: LAN sharing hub with live Files and Tasks (screens 28–33a, added on 2026-12-11; waiting for the owner's approval)
+- **MVP-99**: Curated e-ink gestures, haptics, page indicators and spacing (see [Standards](#standards-measured-on-the-hibreak-s))
+- **MVP-106**: LAN sharing hub with live Files and Tasks (screens 28–33a, added and approved on 2026-12-11)
 
 | File | What it is |
 | --- | --- |
@@ -50,13 +51,73 @@ The phone drawings show text size M on a 720 × 1440 screen. They are proportion
 ### Layout
 
 - Content is padded once, at the app shell, for the status bar, the display cutout and the bottom gesture strip. On the HiBreak, the navigation bar inset is 0 with gesture navigation, but the bottom 55 px is a gesture strip.
-- The left and right margins are equal. Page dots and the A–Z index sit inside the right margin.
+- The left and right margins are equal. The A–Z index sits inside the right margin. Page dots follow [Page indicators](#page-indicators-mvp-104).
 - Lists page with dots and never scroll. There is no animation.
 - Settings rows show the name with the value below. Section headers are uppercase.
 
 ### Known deviation
 
 Android stops apps from listening on ports below 1024, and the HiBreak S refuses port 80, so the LAN page is served on 8080. The owner chose to keep `http://hibreak.local:8080` (2026-12-11). Screens 23, 26 and 27 show the address without the port; screens 28 onward show it as the HiBreak does, with the port. When the address is too long for one line, the phone shrinks it to fit.
+
+## Standards (measured on the HiBreak S)
+
+The owner uses the inkOS launcher as a reference for its page indicators and the spacing between favorites. On 2026-12-11, MVP-100 measured inkOS 0.6 running on the owner's HiBreak S from screenshots, pixel by pixel (±1 px; 1 dp = 1.725 px). No inkOS code, resources or images are in this repository.
+
+The rules below turn those measurements into this launcher's sizes. "Text size" means the favorites text size: 28, 32, 36 and 44 sp at S, M, L and XL. Where a drawing in `screens.html` differs from these rules, the rules win.
+
+### Measured
+
+| | inkOS 0.6 | This launcher at M, before MVP-104 and MVP-105 |
+| --- | --- | --- |
+| Page dot | Rounded square, 21 px (12.2 dp), corner ≈ 7 px (3.9 dp) | Circle, 14 px (8.1 dp) |
+| Current page / other pages | Filled / 4 px (2.3 dp) outline, same outer size | Filled / 3 px (1.7 dp) outline |
+| Dot centre to centre | 38 px (22.0 dp), with 17 px (9.9 dp) empty between dots | 83 px (48.1 dp) |
+| Dots' right edge from the screen edge | 55 px (31.9 dp), the same as its left text margin | 17 px (9.9 dp) |
+| Centre of the dot group | 50.0 % of the screen height | 50.2 % |
+| Favorites text | About 32 sp, Regular | 32 sp, Bold |
+| Favorites row pitch (baseline to baseline) | 98 px (56.8 dp), 1.78 × the text size | 83 px (48.1 dp), 1.50 × the text size |
+| Empty gap (baseline to the next row's cap top) | 58 px (33.6 dp), 1.05 × the text size | 42 px (24.3 dp) |
+| Favorites per page | 5 | 10 |
+
+This launcher's favorites before MVP-105:
+
+| | S | M | L | XL |
+| --- | --- | --- | --- | --- |
+| Row pitch | 83 px (48.1 dp) | 83 px (48.1 dp) | 89 px (51.6 dp) | 106 px (61.4 dp) |
+| Empty gap | 47 px | 42 px | 44 px | 51 px |
+| Favorites per page | 11 | 10 | 9 | 8 |
+
+The 48 dp minimum row height holds the pitch still through S and M, so the gap shrinks as the text grows. The dots are the same at every text size.
+
+### Page indicators (MVP-104)
+
+| | Rule | S | M | L | XL |
+| --- | --- | --- | --- | --- | --- |
+| Side | 0.375 × the text size | 10.5 dp | 12 dp (21 px) | 13.5 dp | 16.5 dp |
+| Corner radius | ⅓ of the side | 3.5 dp | 4 dp | 4.5 dp | 5.5 dp |
+| Outline of the other pages | 0.2 × the side | 2.1 dp | 2.4 dp (4 px) | 2.7 dp | 3.3 dp |
+| Centre to centre | 1.8 × the side | 19 dp | 22 dp (38 px) | 24 dp | 30 dp |
+
+- **Shape.** A rounded square. The current page is filled; the other pages are outlined, with the same outer size.
+- **Position.** The dots' right edge is 16 dp (one side margin) in from the screen's right edge. The group is centred vertically on the paged area, which is 50 % of the screen height on the HiBreak.
+- **Touch.** The dots are too close together for a 48 dp target each, so the group is one target: the 48 dp wide strip at the screen's right edge, as tall as the group and at least 48 dp. A tap opens the next page, and the last page wraps to the first. It is spoken as "Page n of N".
+- **Text.** Text on a paged screen ends where that strip begins, 48 dp from the right edge. That leaves at least 15 dp between text and dots at every text size.
+- **Many pages.** When the dots do not fit the height, a window around the current page is shown, as today.
+
+### Spacing between items (MVP-105)
+
+- The empty gap between one item and the next is about the item's text size (inkOS: 1.05 ×). For one-line rows, that is a pitch of 1.75 × the row's text size.
+- Rows stay at least 48 dp tall for touch. Where 1.75 × the text size is under 48 dp, the row is 48 dp tall, so at small sizes the touch minimum, not the text, sets the gap.
+
+| Row pitch | S | M | L | XL |
+| --- | --- | --- | --- | --- |
+| Favorites (28, 32, 36, 44 sp) | 49 dp | 56 dp | 63 dp | 77 dp |
+| App list (24, 28, 32, 40 sp) | 48 dp | 49 dp | 56 dp | 70 dp |
+| Settings sections (20, 24, 28, 36 sp) | 48 dp | 48 dp | 49 dp | 63 dp |
+
+- Favorites per page follow from the pitch: about 8–9 at M instead of 10.
+- Only the spacing changes: the favorites block stays under the clock.
+- Other gaps (between sections, buttons and menu rows) scale with the text size by the type scale's factors: 6/7 at S, 1 at M, 8/7 at L and 10/7 at XL.
 
 ## Screens
 
