@@ -54,7 +54,6 @@ import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_ICON_DESCRIPTION
-import com.elvisgastelum.einklauncher.ui.lan.LanSharingIcon
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
@@ -216,7 +215,7 @@ fun HomeScreen(
                                             onClick = onOpenLanSharing,
                                             modifier = Modifier.testTag(HOME_LAN_SHARING_TAG),
                                         ) {
-                                            LanSharingIcon()
+                                            HomeSharingIcon()
                                         }
                                     }
                                 }
