@@ -48,8 +48,8 @@ internal const val LAN_NAME_HINT_TAG = "lan_name_hint"
 /**
  * The name a computer opens as `http://<name>.local` (screen 25): a focused field prefilled with the current name,
  * Reset to put the default name back in the field (made from the phone's own name, see
- * [SettingsRepository.defaultLanName]) and Save to store the name (saving the default stores nothing, so the name
- * keeps following the phone) and return. An invalid name keeps Save off and explains why. Back discards.
+ * [SettingsRepository.defaultLanName]) and Save to store the name as typed and return. An invalid name keeps Save
+ * off and explains why. Back discards.
  */
 @Composable
 internal fun LanNameEditor(
