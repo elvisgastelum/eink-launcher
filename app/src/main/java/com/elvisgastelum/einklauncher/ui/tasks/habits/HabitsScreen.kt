@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.tasks.habits
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,10 +85,29 @@ private fun habitItems(habits: List<Habit>): List<HabitItem> {
 }
 
 /**
+ * Splits the list's items into pages as [taskPages] does, as item indexes, but keeps each header ([headers]) on the page
+ * of the habit after it, so a group's header never ends a page.
+ */
+internal fun habitPages(headers: List<Boolean>, heightsPx: List<Int>, areaHeightPx: Int): List<List<Int>> {
+    val blocks = buildList {
+        var index = 0
+        while (index < heightsPx.size) {
+            val size = if (headers[index] && index + 1 < heightsPx.size) 2 else 1
+            add((index until index + size).toList())
+            index += size
+        }
+    }
+    return taskPages(blocks.map { block -> block.sumOf { heightsPx[it] } }, areaHeightPx)
+        .map { page -> page.flatMap { blocks[it] } }
+}
+
+/**
  * The list of a Habit tracker project: the [title] (a button when [onTitleClick] is set) with "⋯" ([onMenu]) and Close, the
  * add field with its Add action, the line of today ([todayLine]), and the [habits] (list order, [HabitRules.ofProject]) in
  * pages with a header before each group. Add, the keyboard's Done and a hardware Enter pass the typed [text], trimmed, to
- * [onAdd], which opens the New habit page; blank text only closes the keyboard. A tap on a habit's box calls [onTick].
+ * [onAdd], which opens the New habit page; blank text only closes the keyboard. While the field has a focus it got in
+ * touch mode, Close and "⋯" hide and Back only clears that focus, as on the Tasks screen. A tap on a habit's box calls
+ * [onTick].
  * The typed [text] is owned by the caller. Swipe down on the first page focuses the field and opens the keyboard, and right
  * to left goes home through [onGoHome], as on the Tasks screen.
  */
@@ -111,6 +133,10 @@ internal fun HabitsScreen(
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val inputModes = LocalInputModeManager.current
+    // While the field has a focus it got in touch mode, as on the Tasks screen: Close and "⋯" hide and Back only ends it.
+    var adding by remember { mutableStateOf(false) }
+    BackHandler(enabled = adding) { focusManager.clearFocus(force = true) }
     val submit: (String) -> Unit = {
         onAdd(it.trim())
         focusManager.clearFocus(force = true)
@@ -132,10 +158,10 @@ internal fun HabitsScreen(
     ) {
         TasksTitleRow(
             title = title,
-            actionLabel = "Close",
+            actionLabel = if (adding) null else "Close",
             onAction = onClose,
             onTitleClick = onTitleClick,
-            onMenu = onMenu,
+            onMenu = if (adding) null else onMenu,
         )
         AddTaskRow(
             text = text,
@@ -143,7 +169,7 @@ internal fun HabitsScreen(
             onSubmit = submit,
             onBlankDone = { focusManager.clearFocus(force = true) },
             onEnterKey = submit,
-            onFocusChange = {},
+            onFocusChange = { focused -> adding = focused && inputModes.inputMode == InputMode.Touch },
             actionLabel = "Add",
             hint = "Add a habit",
             focus = field,
@@ -207,7 +233,7 @@ private fun HabitPagedList(
         }
     }
     val heights = items.map { if (it is HabitItem.Header) headerHeight else rowHeight }
-    val pages = taskPages(heights, area.height)
+    val pages = habitPages(items.map { it is HabitItem.Header }, heights, area.height)
     val current = Paging.clampPage(page, pages.size)
     PagedScreen(pages.size, current, onPageChange, modifier) { shown ->
         Box(

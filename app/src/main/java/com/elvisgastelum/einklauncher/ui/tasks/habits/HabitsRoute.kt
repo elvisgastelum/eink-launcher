@@ -90,6 +90,7 @@ internal fun HabitsRoute(
             targetText = targetText,
             onTargetChange = { targetText = it.filter(Char::isDigit).take(TARGET_DIGITS) },
             schedule = schedule,
+            times = times,
             onHowOften = { howOften = it.ordinal },
             onTimes = { times = it },
             onToggleDay = { daysMask = daysMask xor (1 shl (it.value - 1)) },
