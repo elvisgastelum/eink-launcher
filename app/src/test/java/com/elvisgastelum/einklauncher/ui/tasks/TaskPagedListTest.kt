@@ -302,8 +302,11 @@ class TaskPagedListTest {
             .sortedBy { it.second.top }
     }
 
-    /** Every task shows once, in order; each page's rows stack from the top with no gap or overlap; each page is full. */
-    private fun assertPagedAsBefore(list: List<Task>, pages: List<List<Pair<Long, DpRect>>>) {
+    /**
+     * Every task shows once, in order, and each page holds every row that fits: the pages split as they always have.
+     * Each page's rows also stack from the top with no gap or overlap, after every page turn.
+     */
+    private fun assertPagesFilledInOrder(list: List<Task>, pages: List<List<Pair<Long, DpRect>>>) {
         assertTrue("the list should take several pages, not ${pages.size}", pages.size > 2)
         assertEquals(list.map { it.id }, pages.flatten().map { it.first })
         pages.forEachIndexed { index, rows ->
@@ -318,7 +321,9 @@ class TaskPagedListTest {
     }
 
     @Test
-    fun `a To-do list pages and stacks its rows as before`() {
+    fun `a To-do list fills each page in order and its rows stand under each other after every page turn`() {
+        // Before rows were keyed on their heights, a turn to a page whose rows differ in height (a due line, a long
+        // text) kept the previous page's row places, so rows overlapped; the pages themselves split the same.
         val list = (1..30).map { i ->
             Task(
                 id = i.toLong(),
@@ -331,11 +336,11 @@ class TaskPagedListTest {
         val pages = walkPages({ list }, due) { task, modifier ->
             TaskRow(taskTitle(task), due(task), checked = false, onToggle = {}, modifier = modifier, grey = task.priority == TaskPriority.LOW)
         }
-        assertPagedAsBefore(list, pages)
+        assertPagesFilledInOrder(list, pages)
     }
 
     @Test
-    fun `a Simple list pages and stacks its items as before, and ticking one moves nothing`() {
+    fun `a Simple list fills each page in order and ticking an item moves nothing`() {
         var list by mutableStateOf(
             (1..30).map { i ->
                 Task(
@@ -349,7 +354,7 @@ class TaskPagedListTest {
         val pages = walkPages({ list }, { null }) { task, modifier ->
             TaskRow(taskTitle(task), null, checked = task.isDone, onToggle = {}, modifier = modifier, grey = task.isDone, struck = task.isDone)
         }
-        assertPagedAsBefore(list, pages)
+        assertPagesFilledInOrder(list, pages)
 
         // On the last page shown, ticking an open item strikes it through in place.
         val before = shownRows()
