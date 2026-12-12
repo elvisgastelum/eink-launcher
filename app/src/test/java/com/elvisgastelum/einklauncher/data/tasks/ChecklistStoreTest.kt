@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
@@ -105,7 +106,8 @@ class ChecklistStoreTest {
 
     @Test
     fun aFileStoredBeforeChecklistsReadsUnchangedAndEditsWriteItsOtherEntriesBackAsTheyWere() = test {
-        // Exactly what main stored before this change: projects of every type, tasks in each, and the old keys.
+        // Exactly what main stored before this change: projects of every type, tasks in each (a Development task with its
+        // state), and the old keys.
         val storedProjects = listOf(
             """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-10T10:00:00Z"}""",
             """{"id":2,"name":"Ideas","type":"simple_list","order":2,"createdAt":"2026-12-10T10:01:00Z"}""",
@@ -120,7 +122,7 @@ class ChecklistStoreTest {
             """{"id":3,"project":3,"text":"Milk","priority":"medium","order":3}""",
             """{"id":4,"project":4,"text":"Passport","priority":"medium","order":4,"doneAt":"2026-12-11T09:00:00Z"}""",
             """{"id":5,"project":5,"text":"Stretch","priority":"low","order":5}""",
-            """{"id":6,"project":6,"text":"Ship it","priority":"medium","order":6,"due":"2026-12-14"}""",
+            """{"id":6,"project":6,"text":"Ship it","priority":"medium","order":6,"due":"2026-12-14","state":"in_progress"}""",
         )
         val legacyTasks = """[{"id":1,"text":"Pay the rent","priority":"high","order":1}]"""
         val handle = open()
@@ -150,6 +152,7 @@ class ChecklistStoreTest {
         assertEquals(TaskPriority.HIGH, tasks[0].priority)
         assertEquals(today, tasks[0].dueDate)
         assertEquals(Instant.parse("2026-12-11T09:00:00Z"), tasks[3].doneAt)
+        assertEquals(DevelopmentState.IN_PROGRESS, tasks[5].state)
         tasks.forEach { assertNull(it.group) }
 
         repo.renameProject(2, "Reading")
@@ -171,6 +174,44 @@ class ChecklistStoreTest {
         assertEquals(2, stored[storeVersionKey])
         assertEquals(1, stored[legacyVersionKey])
         assertEquals(legacyTasks, stored[legacyTasksKey])
+    }
+
+    @Test
+    fun aStepWithBothAStateAndAGroupIsWrittenBackByteForByte() = test {
+        // A Development project changed to a Checklist keeps each task's state, and its steps then get groups: both are
+        // stored, state first. One state is from a newer build ("blocked"), which this build cannot read but keeps.
+        val storedTasks = listOf(
+            """{"id":1,"project":1,"text":"Pay the rent","priority":"medium","order":1}""",
+            """{"id":2,"project":2,"text":"Ship it","priority":"medium","order":2,"state":"in_review","group":"Release"}""",
+            """{"id":3,"project":2,"text":"Write notes","priority":"low","order":3,"doneAt":"2026-12-11T08:00:00Z","state":"done","group":"Release"}""",
+            """{"id":4,"project":2,"text":"Fix the build","priority":"high","order":4,"state":"blocked","group":"Before"}""",
+        )
+        val handle = open()
+        handle.repo.projects.first()
+        handle.store.edit {
+            it[storeVersionKey] = 2
+            it[projectsKey] = """[{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-10T10:00:00Z"},""" +
+                """{"id":2,"name":"Release","type":"checklist","order":2,"createdAt":"2026-12-10T10:01:00Z",""" +
+                """"groups":["Before","Release"]}]"""
+            it[projectTasksKey] = storedTasks.joinToString(",", "[", "]")
+            it[nextIdKey] = 5L
+            it[nextProjectIdKey] = 3L
+        }
+        val tasks = handle.repo.tasks.first()
+        assertEquals(listOf(DevelopmentState.IN_REVIEW, DevelopmentState.DONE, null), tasks.drop(1).map { it.state })
+        assertEquals(listOf("Release", "Release", "Before"), tasks.drop(1).map { it.group })
+
+        // An edit of another task rewrites every entry through encodeOver.
+        handle.repo.setDone(1, true)
+
+        val written = handle.store.data.first()[projectTasksKey]
+        val expected = listOf(storedTasks[0].dropLast(1) + ""","doneAt":"2026-12-12T10:00:00Z"}""") + storedTasks.drop(1)
+        assertEquals(expected.joinToString(",", "[", "]"), written)
+
+        // And both read back the same after a restart.
+        jobs.forEach { it.cancelAndJoin() }
+        val again = open().repo.tasks.first()
+        assertEquals(tasks.drop(1), again.drop(1))
     }
 
     @Test
