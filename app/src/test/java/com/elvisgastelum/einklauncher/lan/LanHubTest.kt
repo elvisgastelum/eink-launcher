@@ -31,7 +31,10 @@ class LanHubTest {
     private lateinit var router: LanRouter
     private val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
 
-    private val hubline = """<nav class="hubline" aria-label="Site"><a href="/">E-Ink Launcher</a></nav>"""
+    private val filesLine =
+        """<nav class="hubline" aria-label="Site"><span><a href="/">E-Ink Launcher</a> › Files</span></nav>"""
+    private val tasksLine =
+        """<nav class="hubline" aria-label="Site"><span><a href="/">E-Ink Launcher</a> › Tasks</span></nav>"""
     private val filesChoice =
         Regex("""<a class="choice" href="/files"><b>Files</b><span>Storage · [^<]+ free</span></a>""")
 
@@ -113,7 +116,7 @@ class LanHubTest {
         assertTrue(html.contains("""<a class="choice" href="/tasks"><b>Tasks</b><span>6 open · 2 today</span></a>"""))
         assertFalse(html.contains("Live"))
         assertFalse(html.contains("""<nav class="trail""""))
-        assertFalse(html.contains(hubline))
+        assertFalse(html.contains("""<nav class="hubline""""))
     }
 
     @Test
@@ -180,13 +183,16 @@ class LanHubTest {
     @Test
     fun filesAndTasksPagesStartWithTheTopLine() {
         val cookie = signIn()
+        val root = get("/files", cookie).bodyText()
         val files = get("/files?path=Books", cookie).bodyText()
         val tasks = get("/tasks", cookie).bodyText()
-        assertTrue(files.contains(hubline))
-        assertTrue(tasks.contains(hubline))
+        assertTrue(root.contains(filesLine))
+        assertTrue(files.contains(filesLine))
+        assertTrue(tasks.contains(tasksLine))
+        assertFalse(files.contains("› Tasks"))
         val trail = files.indexOf("""<nav class="trail"""")
         assertTrue(trail >= 0)
-        assertTrue(files.indexOf(hubline) in 0 until trail)
+        assertTrue(files.indexOf(filesLine) in 0 until trail)
         assertFalse(files.contains("Live"))
         assertFalse(tasks.contains("Live"))
     }
@@ -253,7 +259,7 @@ class LanHubTest {
         assertEquals(200, root.status)
         val rootHtml = root.bodyText()
         assertTrue(rootHtml.contains("<h1>E-Ink Launcher</h1>"))
-        assertTrue(rootHtml.contains("<title>Sign in · E-Ink Launcher</title>"))
+        assertTrue(rootHtml.contains("<title>E-Ink Launcher</title>"))
         assertTrue(rootHtml.contains("""name="next" value="/""""))
         assertFalse(rootHtml.contains("Choose what to work on."))
 

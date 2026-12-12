@@ -103,7 +103,7 @@ class LanRouterTest {
         assertTrue(html.contains(">Open</button>"))
         assertTrue(html.contains("Opens on its own after the 6th digit."))
         assertTrue(html.contains("requestSubmit"))
-        assertTrue(html.contains("<title>Sign in · E-Ink Launcher</title>"))
+        assertTrue(html.contains("<title>E-Ink Launcher</title>"))
     }
 
     @Test

@@ -369,7 +369,8 @@ class LanFileServerTest {
         val html = get(port, "/")
 
         assertTrue(html.contains("<h1>E-Ink Launcher</h1>"))
-        assertTrue(html.contains("<title>Sign in · E-Ink Launcher</title>"))
+        assertTrue(html.contains("<title>E-Ink Launcher</title>"))
+        assertFalse(html.contains("Sign in"))
         assertFalse(html.contains("hibreak", ignoreCase = true))
     }
 
