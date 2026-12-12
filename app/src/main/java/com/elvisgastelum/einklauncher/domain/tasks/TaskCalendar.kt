@@ -8,7 +8,7 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 /** Evaluates the date filters for one day. [weekFields] comes from the phone's locale. */
-class TaskCalendar(val today: LocalDate, weekFields: WeekFields) {
+class TaskCalendar(val today: LocalDate, val weekFields: WeekFields) {
     /** Last day of the current week: the day before the locale's first day of week, on or after today. */
     val endOfWeek: LocalDate =
         today.with(TemporalAdjusters.nextOrSame(weekFields.firstDayOfWeek.minus(1)))
