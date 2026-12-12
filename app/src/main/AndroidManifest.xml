@@ -28,6 +28,18 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- LAN sharing keeps running with the phone locked or on another screen, until the owner stops it or 30 minutes
+         pass with no computer connected: a foreground service of the specialUse type (no other type fits a local web
+         page the owner opens on their computer) with its "LAN sharing is on" notification, and a partial wake lock
+         (WAKE_LOCK) so the server answers with the screen off. All three are normal permissions. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- LAN sharing: show the "LAN sharing is on" notification. Start sharing asks for it with Android's own dialog;
+         sharing runs without it too, only the notification stays hidden. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- LauncherApps results are filtered by package visibility; this makes every launchable
          app visible without QUERY_ALL_PACKAGES. -->
     <queries>
@@ -58,6 +70,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps LAN sharing running after the owner leaves its screen; started only from Start sharing, never
+             restarted by Android, and stopped by Stop sharing or 30 minutes with no computer connected. -->
+        <service
+            android:name=".lan.LanSharingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local file and task sharing: while the owner shares, the phone serves a PIN-protected web page on its Wi-Fi network to the owner's computer, until the owner stops it or 30 minutes pass with no computer connected." />
+        </service>
 
         <service
             android:name=".notifications.LauncherNotificationListener"

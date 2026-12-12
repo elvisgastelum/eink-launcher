@@ -44,8 +44,8 @@ class LanScreenStateTest {
     @Test
     fun otherwiseTheScreenIsReadyCarryingNameReasonAndBusy() {
         assertEquals(
-            LanScreenState.Ready("Home-5G", LanStopReason.LeftScreen, busy = true),
-            lanScreenState(true, wifi, stopped, LanStopReason.LeftScreen, true),
+            LanScreenState.Ready("Home-5G", LanStopReason.Idle, busy = true),
+            lanScreenState(true, wifi, stopped, LanStopReason.Idle, true),
         )
         assertEquals(
             LanScreenState.Ready(null, null, busy = false),
@@ -113,5 +113,10 @@ class LanScreenStateTest {
     @Test
     fun everyStopReasonHasAMessage() {
         LanStopReason.entries.forEach { assertTrue("$it", it.message().isNotBlank()) }
+    }
+
+    @Test
+    fun anIdleStopSaysItWasThirtyMinutesWithNoComputer() {
+        assertEquals("Sharing stopped after 30 minutes with no computer connected.", LanStopReason.Idle.message())
     }
 }

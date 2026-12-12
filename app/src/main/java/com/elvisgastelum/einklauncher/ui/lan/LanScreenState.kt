@@ -5,7 +5,7 @@ import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanStopReason
 import com.elvisgastelum.einklauncher.lan.WifiState
 
-/** What the LAN sharing screen shows (screens 21 to 24). */
+/** What the LAN sharing screen shows (screens 21, 22, 24 and 28). */
 sealed interface LanScreenState {
     /** 21: All files access is off. */
     data object NeedsAccess : LanScreenState
@@ -22,7 +22,7 @@ sealed interface LanScreenState {
     ) : LanScreenState
 
     /**
-     * 23: sharing on [address] (with the port unless it is 80) with [pin]. [address] is `http://<name>.local` while
+     * 28: sharing on [address] (with the port unless it is 80) with [pin]. [address] is `http://<name>.local` while
      * the name is announced, with the IP address as [otherAddress]; otherwise it is the IP address, and [nameNote]
      * says why the name does not work.
      */
@@ -80,7 +80,7 @@ private fun LanServerState.Running.nameNote(): String? {
 fun LanStopReason.message(): String = when (this) {
     LanStopReason.WifiLost -> "Sharing stopped because the phone left Wi-Fi."
     LanStopReason.WifiChanged -> "Sharing stopped because the phone moved to another Wi-Fi network."
-    LanStopReason.LeftScreen -> "Sharing stopped when the launcher left this screen."
+    LanStopReason.Idle -> "Sharing stopped after 30 minutes with no computer connected."
     LanStopReason.PortUnavailable -> "Sharing could not start because no port was free. Try again."
     LanStopReason.ServerError -> "Sharing stopped after an error. Try again."
     LanStopReason.TooManyWrongPins -> "Sharing stopped after too many wrong PINs. Start again for a new PIN."

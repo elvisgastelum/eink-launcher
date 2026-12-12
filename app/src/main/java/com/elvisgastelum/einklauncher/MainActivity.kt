@@ -31,6 +31,7 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.eink.RefreshFlashOverlay
+import com.elvisgastelum.einklauncher.lan.ACTION_OPEN_LAN_SHARING
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavHost
 import com.elvisgastelum.einklauncher.ui.navigation.LauncherNavigator
 import com.elvisgastelum.einklauncher.ui.navigation.isHomeIntent
@@ -142,11 +143,21 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         })
+        // Opened from the LAN sharing notification; not again when Android recreates the activity with the same intent.
+        if (savedInstanceState == null && intent.opensLanSharing()) navigator.openLanSharing()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Home pressed while the launcher is already on top (singleTask): back to home.
-        if (intent.isHomeIntent()) navigator.goHome()
+        if (intent.isHomeIntent()) {
+            navigator.goHome()
+        } else if (intent.opensLanSharing()) {
+            // The LAN sharing notification was tapped.
+            navigator.openLanSharing()
+        }
     }
 }
+
+/** Whether this intent is the LAN sharing notification's tap, which opens the LAN sharing screen. */
+internal fun Intent.opensLanSharing(): Boolean = action == ACTION_OPEN_LAN_SHARING

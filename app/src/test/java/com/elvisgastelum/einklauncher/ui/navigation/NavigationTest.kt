@@ -817,7 +817,7 @@ class NavigationTest {
     }
 
     @Test
-    fun homePressWhileSharingLeavesTheLanScreenAndStopsTheServer() = withLanSharing { lan ->
+    fun homePressWhileSharingLeavesTheLanScreenAndKeepsSharing() = withLanSharing { lan ->
         openLanSharingFromHome(lan)
         compose.onNodeWithText("Start sharing").performClick()
         settle()
@@ -827,11 +827,12 @@ class NavigationTest {
         settle()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(LAN_SHARING_TAG))
-        assertFalse(lan.server.isRunning)
+        assertTrue(lan.server.isRunning)
+        assertEquals(0, lan.server.stops)
     }
 
     @Test
-    fun backWhileSharingLeavesTheLanScreenAndStopsTheServer() = withLanSharing { lan ->
+    fun backWhileSharingLeavesTheLanScreenAndKeepsSharing() = withLanSharing { lan ->
         openLanSharingFromHome(lan)
         compose.onNodeWithText("Start sharing").performClick()
         settle()
@@ -840,6 +841,7 @@ class NavigationTest {
         pressBack()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(LAN_SHARING_TAG))
-        assertFalse(lan.server.isRunning)
+        assertTrue(lan.server.isRunning)
+        assertEquals(0, lan.server.stops)
     }
 }

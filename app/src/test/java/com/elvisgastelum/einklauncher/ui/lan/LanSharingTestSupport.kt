@@ -6,6 +6,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.app.ActivityOptionsCompat
 import com.elvisgastelum.einklauncher.data.settings.LanName
+import com.elvisgastelum.einklauncher.lan.LanActivity
 import com.elvisgastelum.einklauncher.lan.LanServerControl
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanSharingController
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.map
 /** A server that opens no socket: [start] answers with [nextStart] and both calls are counted. */
 internal class FakeLanServer : LanServerControl {
     override val state = MutableStateFlow<LanServerState>(LanServerState.Stopped())
+    override val activity = LanActivity { 0L }
     var nextStart: () -> LanServerState = { running() }
     var starts = 0
         private set
@@ -89,6 +91,21 @@ internal class FakeWifiNameAccess : WifiNameAccess {
     }
 }
 
+/** The notification access the test sets: [allowed] is the permission, [asks] is whether Android still lets the screen ask. */
+internal class FakeNotificationAccess : NotificationAccess {
+    var allowed = false
+    var asks = false
+    val answers = mutableListOf<Boolean>()
+
+    override fun granted() = allowed
+
+    override fun shouldAsk() = asks && !allowed
+
+    override fun answered(askAgain: Boolean) {
+        answers += askAgain
+    }
+}
+
 /**
  * Stands in for Android's permission dialog: a launch is recorded in [requests] and stays unanswered until the test
  * calls [answer]. Provide it through LocalActivityResultRegistryOwner. Main thread only. It does not pause the
@@ -125,6 +142,7 @@ internal class FakePermissionDialog : ActivityResultRegistry(), ActivityResultRe
  * Everything the LAN sharing screen uses, faked: a real [LanSharingController] whose work runs at once on the calling
  * thread, over [server] and [wifi]. Provide [deps] through [LocalLanSharing]. [clock] is the screen's clock in
  * milliseconds; advance it by [LAN_BUTTON_SETTLE_MILLIS] after a main-button tap, or the next tap is a double tap.
+ * [keeps] counts the times the screen asked for the keep-sharing service; [keepSucceeds] false is Android refusing it.
  * Call [close] after the test.
  */
 internal class FakeLanSharing(
@@ -134,6 +152,10 @@ internal class FakeLanSharing(
     val server = FakeLanServer()
     val wifi = FakeWifiWatcher(wifi)
     val wifiNameAccess = FakeWifiNameAccess()
+    val notificationAccess = FakeNotificationAccess()
+    var keepSucceeds = true
+    var keeps = 0
+        private set
     var clock = 0L
     var accessPageAvailable = true
     var accessPagesOpened = 0
@@ -162,6 +184,11 @@ internal class FakeLanSharing(
         now = { clock },
         lanName = lanName,
         wifiNameAccess = wifiNameAccess,
+        notificationAccess = notificationAccess,
+        keepSharing = {
+            keeps++
+            keepSucceeds
+        },
     )
 
     /** Moves [clock] past the main button's double-tap window. */

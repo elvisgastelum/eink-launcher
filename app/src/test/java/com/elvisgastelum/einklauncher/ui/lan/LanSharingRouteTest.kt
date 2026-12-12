@@ -32,6 +32,7 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -214,13 +215,15 @@ class LanSharingRouteTest {
     }
 
     @Test
-    fun startSharingShowsTheAddressAndPinAndKeepsTheScreenOn() {
+    fun startSharingShowsTheAddressAndPinAndLetsTheScreenSleep() {
         startSharing()
         assertShown(
             "ON YOUR COMPUTER, OPEN",
-            "The screen stays on while sharing. Leaving this screen stops sharing.",
+            "Sharing keeps running when the phone locks or you leave this screen.",
+            "It stops when you tap Stop sharing, or after 30 minutes with no computer connected.",
             "Stop sharing",
         )
+        assertNotShown("The screen stays on while sharing. Leaving this screen stops sharing.")
         compose.onNodeWithTag(LAN_ADDRESS_TAG).assertIsDisplayed()
         assertEquals(
             listOf("http://192.168.1.5:8080"),
@@ -232,7 +235,8 @@ class LanSharingRouteTest {
         assertNotShown("Start sharing")
         assertEquals(1, fake.server.starts)
         assertTrue(fake.server.isRunning)
-        assertTrue(keepScreenOn)
+        assertFalse(keepScreenOn)
+        assertEquals(1, fake.keeps)
     }
 
     @Test
@@ -274,7 +278,7 @@ class LanSharingRouteTest {
     }
 
     @Test
-    fun stopSharingReturnsToReadyAndReleasesTheScreen() {
+    fun stopSharingReturnsToReady() {
         startSharing()
         fake.settle()
         tap("Stop sharing")
@@ -282,7 +286,8 @@ class LanSharingRouteTest {
         assertFalse(fake.server.isRunning)
         assertEquals(1, fake.server.starts)
         assertFalse(keepScreenOn)
-        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertNull(fake.controller.stopReason.value)
+        assertNotShown("Sharing stopped after 30 minutes with no computer connected.")
     }
 
     @Test
@@ -293,7 +298,6 @@ class LanSharingRouteTest {
         assertTrue(fake.server.isRunning)
         assertEquals(1, fake.server.starts)
         assertEquals(0, fake.server.stops)
-        assertTrue(keepScreenOn)
     }
 
     /** The Sharing screen appears 400 ms after Start; a Stop tap 500 ms after Start is deliberate, not a double tap. */
@@ -359,68 +363,96 @@ class LanSharingRouteTest {
     }
 
     @Test
-    fun leavingTheScreenStopsSharing() {
+    fun leavingTheScreenKeepsSharing() {
+        startSharing()
+        val stops = fake.server.stops
+        shown = false
+        compose.waitForIdle()
+        assertTrue(fake.server.isRunning)
+        assertEquals(stops, fake.server.stops)
+    }
+
+    @Test
+    fun comingBackShowsTheSameAddressAndPin() {
         startSharing()
         shown = false
         compose.waitForIdle()
-        assertFalse(fake.server.isRunning)
-        assertFalse(keepScreenOn)
-    }
-
-    @Test
-    fun theLauncherGoingToTheBackgroundStopsSharingAndDoesNotRestartIt() {
-        startSharing()
-        moveTo(Lifecycle.State.CREATED)
-        assertFalse(fake.server.isRunning)
-        moveTo(Lifecycle.State.RESUMED)
-        assertShown("Start sharing", "Sharing stopped when the launcher left this screen.")
-        assertFalse(fake.server.isRunning)
+        shown = true
+        compose.waitForIdle()
+        assertEquals(listOf("http://192.168.1.5:8080"), textUnder(LAN_ADDRESS_TAG))
+        assertEquals(listOf("482 913"), textUnder(LAN_PIN_TAG))
         assertEquals(1, fake.server.starts)
-        assertFalse(keepScreenOn)
     }
 
-    /** A second stop right behind the first would replace it on the worker before the first could keep its reason. */
     @Test
-    fun goingToTheBackgroundAsksTheServerToStopOnce() {
+    fun theLauncherGoingToTheBackgroundKeepsSharing() {
+        startSharing()
+        moveTo(Lifecycle.State.CREATED)
+        assertTrue(fake.server.isRunning)
+        moveTo(Lifecycle.State.RESUMED)
+        assertTrue(fake.server.isRunning)
+        assertNull(fake.controller.stopReason.value)
+        assertEquals(listOf("http://192.168.1.5:8080"), textUnder(LAN_ADDRESS_TAG))
+        assertEquals(listOf("482 913"), textUnder(LAN_PIN_TAG))
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun goingToTheBackgroundNeverAsksTheServerToStop() {
         startSharing()
         moveTo(Lifecycle.State.CREATED)
 
-        assertEquals(1, fake.server.stops)
-        assertEquals(LanStopReason.LeftScreen, fake.controller.stopReason.value)
+        assertEquals(0, fake.server.stops)
+        assertNull(fake.controller.stopReason.value)
     }
 
-    /** A see-through app or an assistant over the launcher only pauses it; the owner no longer has this screen. */
+    /** A see-through app or an assistant over the launcher only pauses it; sharing goes on. */
     @Test
-    fun anotherAppOverTheLauncherStopsSharingAndDoesNotRestartIt() {
+    fun anotherAppOverTheLauncherKeepsSharing() {
         startSharing()
         moveTo(Lifecycle.State.STARTED)
-        assertFalse(fake.server.isRunning)
-        assertFalse(keepScreenOn)
+        assertTrue(fake.server.isRunning)
 
         moveTo(Lifecycle.State.RESUMED)
-        assertShown("Start sharing", "Sharing stopped when the launcher left this screen.")
-        assertFalse(fake.server.isRunning)
+        assertTrue(fake.server.isRunning)
         assertEquals(1, fake.server.starts)
+        assertEquals(0, fake.server.stops)
     }
 
     @Test
-    fun aSidewaysSwipeLeftToRightStopsSharingAndRunsItsSavedAction() {
+    fun aSidewaysSwipeLeftToRightKeepsSharingAndRunsItsSavedAction() {
         startSharing()
         swipeSideways(leftToRight = true)
-        assertFalse(fake.server.isRunning)
+        assertTrue(fake.server.isRunning)
         assertEquals(1, leftToRight)
         assertEquals(0, rightToLeft)
-        assertFalse(keepScreenOn)
     }
 
     @Test
-    fun aSidewaysSwipeRightToLeftStopsSharingAndRunsItsSavedAction() {
+    fun aSidewaysSwipeRightToLeftKeepsSharingAndRunsItsSavedAction() {
         startSharing()
         swipeSideways(leftToRight = false)
-        assertFalse(fake.server.isRunning)
+        assertTrue(fake.server.isRunning)
         assertEquals(0, leftToRight)
         assertEquals(1, rightToLeft)
-        assertFalse(keepScreenOn)
+    }
+
+    @Test
+    fun aServiceAndroidRefusesStopsSharingAndSaysSo() {
+        fake.keepSucceeds = false
+        show()
+        tap("Start sharing")
+        assertFalse(fake.server.isRunning)
+        assertShown("Start sharing", "Sharing stopped after an error. Try again.")
+    }
+
+    @Test
+    fun anIdleStopShowsWhy() {
+        startSharing()
+        fake.controller.stopBecause(LanStopReason.Idle)
+        compose.waitForIdle()
+        assertFalse(fake.server.isRunning)
+        assertShown("Start sharing", "Sharing stopped after 30 minutes with no computer connected.")
     }
 
     @Test
@@ -567,7 +599,6 @@ class LanSharingRouteTest {
 
         dialogCoversTheScreen()
         dialogAnswers()
-        assertNotShown("Sharing stopped when the launcher left this screen.")
         assertShown("Start sharing")
 
         fake.settle()
@@ -656,7 +687,7 @@ class LanSharingRouteTest {
         dialogCoversTheScreen()
         assertEquals(0, fake.server.starts)
         dialogAnswers()
-        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertNull(fake.controller.stopReason.value)
         assertShown("Connected")
         tap("Start sharing")
         compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
@@ -672,7 +703,7 @@ class LanSharingRouteTest {
         dialogAnswers(FINE, COARSE)
         assertShown("Home-5G")
         assertNotShown("Connected")
-        assertNotShown("Sharing stopped when the launcher left this screen.")
+        assertNull(fake.controller.stopReason.value)
         assertEquals(1, dialog.requests.size)
     }
 
@@ -733,7 +764,63 @@ class LanSharingRouteTest {
         assertTrue(dialog.requests.isEmpty())
     }
 
+    @Test
+    fun startAsksForNotificationsOnceThenStartsWhenRefused() {
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(listOf(listOf(NOTIFICATIONS)), dialog.requests)
+        assertEquals(0, fake.server.starts)
+
+        answer()
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertTrue(fake.server.isRunning)
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, fake.keeps)
+        assertEquals(1, fake.notificationAccess.answers.size)
+        assertEquals(1, dialog.requests.size)
+    }
+
+    @Test
+    fun startStartsWhenNotificationsAreAllowedInTheDialog() {
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(0, fake.server.starts)
+
+        fake.notificationAccess.allowed = true
+        answer(NOTIFICATIONS)
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertTrue(fake.server.isRunning)
+        assertEquals(1, fake.keeps)
+    }
+
+    @Test
+    fun noNotificationDialogWhenNotificationsAreAllowed() {
+        fake.notificationAccess.asks = false
+        show()
+        tap("Start sharing")
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertTrue(dialog.requests.isEmpty())
+        assertEquals(1, fake.server.starts)
+    }
+
+    @Test
+    fun startIsIgnoredWhileTheNotificationDialogIsOpen() {
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(1, dialog.requests.size)
+
+        fake.settle()
+        tap("Start sharing")
+        assertEquals(1, dialog.requests.size)
+        assertEquals(0, fake.server.starts)
+        assertFalse(fake.server.isRunning)
+    }
+
     private companion object {
+        const val NOTIFICATIONS = android.Manifest.permission.POST_NOTIFICATIONS
         const val FINE = android.Manifest.permission.ACCESS_FINE_LOCATION
         const val COARSE = android.Manifest.permission.ACCESS_COARSE_LOCATION
     }
