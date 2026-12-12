@@ -31,7 +31,7 @@ class LanHubTest {
     private lateinit var router: LanRouter
     private val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
 
-    private val hubline = """<nav class="hubline" aria-label="Site"><a href="/">HiBreak</a></nav>"""
+    private val hubline = """<nav class="hubline" aria-label="Site"><a href="/">E-Ink Launcher</a></nav>"""
     private val filesChoice =
         Regex("""<a class="choice" href="/files"><b>Files</b><span>Storage · [^<]+ free</span></a>""")
 
@@ -58,7 +58,7 @@ class LanHubTest {
         router = LanRouter(
             SharedStorage(root),
             auth,
-            LanPages("HiBreak", clock),
+            LanPages("E-Ink Launcher", clock),
             taskCounts = { counts },
         ) { it == HOST }
     }
@@ -106,8 +106,8 @@ class LanHubTest {
         val response = get("/", signIn())
         assertEquals(200, response.status)
         val html = response.bodyText()
-        assertTrue(html.contains("<title>HiBreak</title>"))
-        assertTrue(html.contains("<h1>HiBreak</h1>"))
+        assertTrue(html.contains("<title>E-Ink Launcher</title>"))
+        assertTrue(html.contains("<h1>E-Ink Launcher</h1>"))
         assertTrue(html.contains("""<p class="sub">Choose what to work on.</p>"""))
         assertTrue(html, filesChoice.containsMatchIn(html))
         assertTrue(html.contains("""<a class="choice" href="/tasks"><b>Tasks</b><span>6 open · 2 today</span></a>"""))
@@ -165,14 +165,14 @@ class LanHubTest {
         val root = get("/files", cookie)
         assertEquals(200, root.status)
         val rootHtml = root.bodyText()
-        assertTrue(rootHtml.contains("<title>Storage · HiBreak</title>"))
+        assertTrue(rootHtml.contains("<title>Files · E-Ink Launcher</title>"))
         assertTrue(rootHtml.contains("""<span aria-current="page">Storage</span>"""))
         assertTrue(rootHtml.contains("""href="/files?path=Books""""))
 
         val books = get("/files?path=Books", cookie)
         assertEquals(200, books.status)
         val html = books.bodyText()
-        assertTrue(html.contains("<title>Books · HiBreak</title>"))
+        assertTrue(html.contains("<title>Books · E-Ink Launcher</title>"))
         assertTrue(html.contains("""<a href="/files">Storage</a>"""))
         assertTrue(html.contains("""href="/files?path=Books/Calibre""""))
     }
@@ -196,7 +196,7 @@ class LanHubTest {
         val response = get("/tasks", signIn())
         assertEquals(200, response.status)
         val html = response.bodyText()
-        assertTrue(html.contains("<title>Tasks · HiBreak</title>"))
+        assertTrue(html.contains("<title>Tasks · E-Ink Launcher</title>"))
         assertTrue(html.contains("""<h1 class="trail">Tasks</h1>"""))
         assertTrue(
             html.contains(
@@ -252,8 +252,8 @@ class LanHubTest {
         val root = get("/")
         assertEquals(200, root.status)
         val rootHtml = root.bodyText()
-        assertTrue(rootHtml.contains("<h1>HiBreak</h1>"))
-        assertTrue(rootHtml.contains("<title>HiBreak</title>"))
+        assertTrue(rootHtml.contains("<h1>E-Ink Launcher</h1>"))
+        assertTrue(rootHtml.contains("<title>Sign in · E-Ink Launcher</title>"))
         assertTrue(rootHtml.contains("""name="next" value="/""""))
         assertFalse(rootHtml.contains("Choose what to work on."))
 
@@ -275,6 +275,23 @@ class LanHubTest {
         val old = get("/?path=Books/The%20Hobbit")
         assertEquals(200, old.status)
         assertTrue(old.bodyText().contains("""name="next" value="/files?path=Books/The%20Hobbit""""))
+    }
+
+    @Test
+    fun noPageNamesTheDevice() {
+        val cookie = signIn()
+        listOf(
+            get("/").bodyText(),
+            get("/", cookie).bodyText(),
+            get("/files", cookie).bodyText(),
+            get("/files?path=Books", cookie).bodyText(),
+            get("/tasks", cookie).bodyText(),
+        ).forEach { assertFalse(it, it.contains("hibreak", ignoreCase = true)) }
+        val missing = get("/files?path=Missing", cookie)
+        val missingHtml = missing.bodyText()
+        assertFalse(missingHtml, missingHtml.contains("hibreak", ignoreCase = true))
+        assertTrue(missingHtml.contains("<title>E-Ink Launcher</title>"))
+        assertTrue(missingHtml.contains("<h1>E-Ink Launcher</h1>"))
     }
 
     @Test

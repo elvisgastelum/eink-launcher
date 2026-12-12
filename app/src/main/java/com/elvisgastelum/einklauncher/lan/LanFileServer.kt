@@ -491,7 +491,7 @@ class LanFileServer(
     companion object {
         /** Port 80 first so the address needs no port; Android normally refuses it, so 8080 next. */
         val DEFAULT_PORTS = listOf(80, 8080)
-        const val DEFAULT_PAGE_TITLE = "HiBreak"
+        const val DEFAULT_PAGE_TITLE = "E-Ink Launcher"
         const val MAX_CONNECTIONS = 16
 
         /** As many as a browser opens to one site; a 7th connection from the same address is closed. */

@@ -53,7 +53,7 @@ class LanRouterTest {
         }
         File(root, "Books/Calibre").setLastModified(millis("2026-12-02T10:00:00Z"))
         auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("E-Ink Launcher", clock)) { it == HOST }
     }
 
     private fun get(target: String, cookie: String? = null, host: String? = HOST): HttpResponse =
@@ -96,14 +96,14 @@ class LanRouterTest {
         val response = get("/")
         assertEquals(200, response.status)
         val html = response.bodyText()
-        assertTrue(html.contains("<h1>HiBreak</h1>"))
+        assertTrue(html.contains("<h1>E-Ink Launcher</h1>"))
         assertTrue(html.contains("Enter the PIN shown on the phone."))
         assertTrue(html.contains("""<form id="pin-form" method="post" action="/signin">"""))
         assertTrue(html.contains("""<input type="hidden" name="next" value="/">"""))
         assertTrue(html.contains(">Open</button>"))
         assertTrue(html.contains("Opens on its own after the 6th digit."))
         assertTrue(html.contains("requestSubmit"))
-        assertTrue(html.contains("<title>HiBreak</title>"))
+        assertTrue(html.contains("<title>Sign in · E-Ink Launcher</title>"))
     }
 
     @Test
@@ -324,7 +324,7 @@ class LanRouterTest {
         assertTrue(html.contains("""href="/download?path=Books/Notes%20on%20reading.pdf""""))
         // A folder has no Download link of its own: its .zip is in the ⋯ menu.
         assertFalse(html.contains("aria-label=\"Download Calibre\""))
-        assertTrue(html.contains("<title>Books · HiBreak</title>"))
+        assertTrue(html.contains("<title>Books · E-Ink Launcher</title>"))
     }
 
     @Test

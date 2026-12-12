@@ -50,7 +50,7 @@ class LanRouterWriteTest {
         File(root, "Documents/Papers").mkdirs()
         val auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
         val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("E-Ink Launcher", clock)) { it == HOST }
         session = signIn()
     }
 

@@ -45,7 +45,7 @@ class LanHiddenFoldersTest {
         File(root, "Books/Dune.epub").writeText("dune")
         val auth = LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })
         val clock = Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC)
-        router = LanRouter(SharedStorage(root), auth, LanPages("HiBreak", clock)) { it == HOST }
+        router = LanRouter(SharedStorage(root), auth, LanPages("E-Ink Launcher", clock)) { it == HOST }
         session = router.handle(
             rawRequest("POST", "/signin", HOST, listOf("Content-Type" to FORM, "Origin" to ORIGIN), "pin=482913&next=%2F"),
         ).headerValues("Set-Cookie").first { it.startsWith(LanRouter.SESSION_COOKIE) }.substringBefore(';')

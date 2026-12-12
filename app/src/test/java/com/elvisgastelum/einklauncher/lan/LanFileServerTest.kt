@@ -362,14 +362,15 @@ class LanFileServerTest {
     }
 
     @Test
-    fun thePinPageReadsHiBreak() {
+    fun thePinPageReadsEInkLauncher() {
         val port = freePort()
         server(listOf(port)).start()
 
         val html = get(port, "/")
 
-        assertTrue(html.contains("<h1>HiBreak</h1>"))
-        assertFalse(html.contains("HiBreak storage"))
+        assertTrue(html.contains("<h1>E-Ink Launcher</h1>"))
+        assertTrue(html.contains("<title>Sign in · E-Ink Launcher</title>"))
+        assertFalse(html.contains("hibreak", ignoreCase = true))
     }
 
     @Test
