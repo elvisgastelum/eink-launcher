@@ -1,6 +1,8 @@
 package com.elvisgastelum.einklauncher.ui.theme
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
@@ -21,15 +23,71 @@ class DesignTokensTest {
                 "${owner.javaClass.simpleName}.${field.name}" to field.getFloat(null)
             }
 
+    /** Reads every Dp gap of the spacing for [size]; the gaps are instance fields, one set per text size. */
+    private fun gaps(size: TextSize): Map<String, Float> {
+        val spacing = EInkSpacing.forTextSize(size)
+        return EInkSpacing::class.java.declaredFields
+            .filter { it.type == Float::class.javaPrimitiveType && !Modifier.isStatic(it.modifiers) && it.name != "factor" }
+            .associate { field ->
+                field.isAccessible = true
+                "EInkSpacing.${field.name}" to field.getFloat(spacing)
+            }
+    }
+
     private fun assertOnGrid(name: String, value: Float) {
         assertTrue("$name = $value is not a multiple of 4", value % 4f == 0f)
     }
 
     @Test
-    fun everySpacingSizeAndRadiusTokenIsOnTheFourPxGrid() {
-        val tokens = dpTokens(EInkSpacing) + dpTokens(EInkSizes) + dpTokens(EInkRadii)
+    fun everySizeAndRadiusTokenAndEveryGapAtMIsOnTheFourPxGrid() {
+        val tokens = gaps(TextSize.M) + dpTokens(EInkSizes) + dpTokens(EInkRadii)
         assertEquals(EXPECTED_TOKENS, tokens.keys)
         tokens.filterKeys { it != "EInkSizes.Hairline" }.forEach { (name, value) -> assertOnGrid(name, value) }
+    }
+
+    @Test
+    fun gapsScaleWithTheTextSizeByTheTypeScaleFactors() {
+        // 6/7 at S, 1 at M, 8/7 at L and 10/7 at XL, rounded to whole dp (docs/design/redesign/README.md).
+        val expected = mapOf(
+            "EInkSpacing.None" to listOf(0f, 0f, 0f, 0f),
+            "EInkSpacing.XS" to listOf(3f, 4f, 5f, 6f),
+            "EInkSpacing.S" to listOf(7f, 8f, 9f, 11f),
+            "EInkSpacing.M" to listOf(14f, 16f, 18f, 23f),
+            "EInkSpacing.L" to listOf(21f, 24f, 27f, 34f),
+            "EInkSpacing.XL" to listOf(27f, 32f, 37f, 46f),
+            "EInkSpacing.XXL" to listOf(41f, 48f, 55f, 69f),
+            // Menu and pop-up rows never go under the 48 dp touch target.
+            "EInkSpacing.MenuRow" to listOf(48f, 48f, 55f, 69f),
+        )
+        val actual = expected.keys.associateWith { name -> TextSize.entries.map { gaps(it).getValue(name) } }
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun theMarginsStayTheSameAtEveryTextSize() {
+        assertEquals(16.dp, EInkSizes.Margin)
+        assertEquals(24.dp, EInkSizes.PopUpMargin)
+    }
+
+    @Test
+    fun oneLineRowsAre175TimesTheirTextSizeAndAtLeast48dp() {
+        val density = Density(1f)
+        fun pitch(role: (EInkTypography) -> TextStyle) = TextSize.entries.map { size ->
+            EInkSpacing.forTextSize(size).rowPitch(role(einkTypography(LauncherTypeface.INTER, size)), density).value
+        }
+        assertEquals("favorites", listOf(49f, 56f, 63f, 77f), pitch { it.favorites })
+        assertEquals("app list", listOf(48f, 49f, 56f, 70f), pitch { it.appRow })
+        assertEquals("settings sections", listOf(48f, 48f, 49f, 63f), pitch { it.settingName })
+    }
+
+    @Test
+    fun rowPaddingIsWhatThePitchAddsToOneLine() {
+        val density = Density(1f)
+        TextSize.entries.forEach { size ->
+            val role = einkTypography(LauncherTypeface.INTER, size).settingName
+            val padding = EInkSpacing.forTextSize(size).rowPadding(role, density).value
+            assertEquals("$size", role.fontSize.value * 1.75f, role.lineHeight.value + 2 * padding, 0.01f)
+        }
     }
 
     @Test
@@ -108,7 +166,7 @@ class DesignTokensTest {
         /** Update when adding a token, so the grid check provably covers it. */
         val EXPECTED_TOKENS = setOf(
             "EInkSpacing.None", "EInkSpacing.XS", "EInkSpacing.S", "EInkSpacing.M",
-            "EInkSpacing.L", "EInkSpacing.XL", "EInkSpacing.XXL",
+            "EInkSpacing.L", "EInkSpacing.XL", "EInkSpacing.XXL", "EInkSpacing.MenuRow",
             "EInkSizes.MinTouchTarget", "EInkSizes.Icon", "EInkSizes.FocusBorder", "EInkSizes.Margin",
             "EInkSizes.PopUpMargin", "EInkSizes.Hairline",
             "EInkRadii.None", "EInkRadii.S", "EInkRadii.M",

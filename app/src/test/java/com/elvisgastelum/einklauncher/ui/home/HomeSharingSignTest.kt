@@ -214,13 +214,14 @@ class HomeSharingSignTest {
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `the sign takes a row from each page on the HiBreak in Left and gives it back when sharing stops`() {
-        show(favorites(20), layout = AppRowLayout.LEFT)
-        assertEquals(10, rowNodes().size)
+    fun `the sign takes rows from each page on the HiBreak in Left and gives them back when sharing stops`() {
+        show(favorites(18), layout = AppRowLayout.LEFT)
+        assertEquals(9, rowNodes().size)
         assertEquals(0 to 2, compose.pageDotsPosition())
 
         startSharing()
-        assertEquals("design 29 draws 9 rows", 9, rowNodes().size)
+        // The 68 dp sign and the gap above it take two of the 56 dp favorite rows at text size M.
+        assertEquals(7, rowNodes().size)
         assertEquals(0 to 3, compose.pageDotsPosition())
         assertRowsClearTheSign()
         // The title and the address lines (24 dp each) with 8 dp above and below, moved 4 dp down so the title sits
@@ -233,17 +234,17 @@ class HomeSharingSignTest {
 
         lan.controller.stop()
         settle()
-        assertEquals(10, rowNodes().size)
+        assertEquals(9, rowNodes().size)
         assertEquals(0 to 2, compose.pageDotsPosition())
     }
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `the sign takes a row from each page on the HiBreak in Centered`() {
-        show(favorites(20), layout = AppRowLayout.CENTERED)
+    fun `the sign takes rows from each page on the HiBreak in Centered`() {
+        show(favorites(18), layout = AppRowLayout.CENTERED)
         startSharing()
-        assertEquals(9, rowNodes().size)
+        assertEquals(7, rowNodes().size)
         assertEquals(0 to 3, compose.pageDotsPosition())
         assertRowsClearTheSign()
     }

@@ -197,7 +197,10 @@ fun PermissionExplanationScreen(
                 SettingsStatus(stringResource(R.string.permission_settings_unavailable))
             }
         }
-        Box(Modifier.fillMaxWidth().padding(EInkTheme.sizes.Margin), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().padding(start = EInkTheme.sizes.Margin, top = EInkTheme.spacing.M, end = EInkTheme.sizes.Margin, bottom = EInkTheme.sizes.Margin),
+            contentAlignment = Alignment.Center,
+        ) {
             TextAction(
                 text = stringResource(R.string.permission_open_settings),
                 onClick = { unavailable = !openSettings(service) },

@@ -270,7 +270,7 @@ private fun FavoritesStep(
                 }
             }
         }
-        BottomControls(Modifier.padding(EInkTheme.sizes.Margin)) {
+        BottomControls(Modifier.padding(start = EInkTheme.sizes.Margin, top = EInkTheme.spacing.M, end = EInkTheme.sizes.Margin, bottom = EInkTheme.sizes.Margin)) {
             TextAction("Back", onClick = onBack)
             TextAction("Done", onClick = onDone, style = TextActionStyle.Main)
         }

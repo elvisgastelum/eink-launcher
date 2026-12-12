@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
@@ -76,6 +77,7 @@ class HomeScreenTest {
     private var doubleTaps = 0
     private var settings by mutableStateOf(LauncherSettings())
     private var favoritesRole: TextStyle? = null
+    private var footerGap: Dp? = null
 
     @Before
     fun setUp() {
@@ -85,32 +87,53 @@ class HomeScreenTest {
     /*
      * The HiBreak S is 720 x 1440 px at 276 dpi; the shell leaves 720 x 1325 px (417 x 768 dp) between the 60 px status
      * bar and the 55 px gesture strip. There the device check found the first favorite at y 370 and the home button at
-     * y 1274, which left 890 px for favorites: 9 rows 90 px apart (48 dp rows with 4 dp gaps). The clock measures 10 px
-     * shorter here than on the phone, so these tests take 10 px off the safe area (762 dp) to leave favorites the same
-     * 890 px. Design 01 draws 10 rows 68 px apart on its 600 px sketch of the phone: 82 px, the 48 dp row with no gap.
+     * y 1274, which left 890 px for favorites. The clock measures 10 px shorter here than on the phone, so these tests
+     * take 10 px off the safe area (762 dp) to leave favorites the same 890 px.
+     *
+     * Favorites follow the measured standard (docs/design/redesign/README.md, "Spacing between items"): a row every
+     * 1.75 x the favorites text size (28, 32, 36 and 44 sp at S, M, L and XL), at least 48 dp, and as many rows per
+     * page as that pitch fits.
      */
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size M shows 10 favorites per page on the HiBreak in Left, as design 01 does`() {
-        show(favorites(24), layout = AppRowLayout.LEFT)
-        assertTenRowsAtTheDesignPitch()
-    }
+    fun `text size S shows 10 favorites 49 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.S, 49f, 10)
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size M shows 10 favorites per page on the HiBreak in Centered, as design 01 does`() {
-        show(favorites(24), layout = AppRowLayout.CENTERED)
-        assertTenRowsAtTheDesignPitch()
-    }
+    fun `text size M shows 9 favorites 56 dp apart on the HiBreak in Left`() =
+        assertRowsAtThePitch(TextSize.M, 56f, 9, AppRowLayout.LEFT)
 
-    private fun assertTenRowsAtTheDesignPitch() {
-        assertEquals(10, visibleLabels().size)
-        val tops = rowNodes().map { it.getUnclippedBoundsInRoot().top.value }
-        tops.zipWithNext().forEach { (a, b) -> assertEquals("rows are 48 dp apart", 48f, b - a, 0.5f / compose.density.density) }
-        checkPageLayout(TextSize.M)
+    @Test
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size M shows 9 favorites 56 dp apart on the HiBreak in Centered`() =
+        assertRowsAtThePitch(TextSize.M, 56f, 9, AppRowLayout.CENTERED)
+
+    @Test
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size L shows 8 favorites 63 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.L, 63f, 8)
+
+    @Test
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size XL shows 6 favorites 77 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.XL, 77f, 6)
+
+    private fun assertRowsAtThePitch(size: TextSize, pitch: Float, perPage: Int, layout: AppRowLayout = AppRowLayout.LEFT) {
+        show(favorites(24), size, layout = layout)
+        assertEquals("$size: favorites per page", perPage, visibleLabels().size)
+        val onePx = 1f / compose.density.density
+        val rows = rowNodes().map { it.getUnclippedBoundsInRoot() }
+        rows.forEach { assertEquals("$size: row height", pitch, it.height.value, onePx) }
+        rows.zipWithNext().forEach { (a, b) -> assertEquals("$size: rows are $pitch dp apart", pitch, (b.top - a.top).value, onePx) }
+        // The rows fill their area: one more would cross the gap above the bottom row.
+        val bottomRow = compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).getUnclippedBoundsInRoot().top - footerGap!!
+        assertTrue("$size: the last row ends above the bottom row", rows.last().bottom <= bottomRow + onePx.dp)
+        assertTrue("$size: one more row would not fit", rows.last().bottom + pitch.dp > bottomRow)
+        checkPageLayout(size)
     }
 
     @Test
@@ -199,6 +222,7 @@ class HomeScreenTest {
         compose.setContent {
             EInkTheme(theme = ThemeMode.LIGHT, typeface = LauncherTypeface.INTER, textSize = settings.textSize) {
                 favoritesRole = EInkTheme.typography.favorites
+                footerGap = EInkTheme.spacing.S
                 ProvideLauncherGestures(actions) {
                     HomeScreen(
                         favorites = favorites,
@@ -355,12 +379,12 @@ class HomeScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w417dp-h768dp")
-    fun `text size M shows about 10 rows on the HiBreak's safe area with a footer note`() {
-        // 720 x 1440 px at 276 dpi is 417 x 835 dp; the shell takes the 60 px status bar and the 55 px gesture strip.
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `text size M shows 9 rows on the HiBreak with a footer note`() {
+        // The note shares the bottom row with the home button, so it takes no favorite row.
         show(favorites(24), footerNote = LONG_NOTE)
-        val rows = visibleLabels().size
-        assertTrue("rows=$rows", rows in 10..11)
+        assertEquals(9, visibleLabels().size)
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("App 01", useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)

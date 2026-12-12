@@ -119,6 +119,24 @@ The 48 dp minimum row height holds the pitch still through S and M, so the gap s
 - Only the spacing changes: the favorites block stays under the clock.
 - Other gaps (between sections, buttons and menu rows) scale with the text size by the type scale's factors: 6/7 at S, 1 at M, 8/7 at L and 10/7 at XL.
 
+#### As built
+
+The gaps live in one place, the spacing tokens in `ui/theme/Tokens.kt` (`EInkSpacing`), and every screen reads them; the paging measures the same rows it draws.
+
+| | S | M | L | XL |
+| --- | --- | --- | --- | --- |
+| Favorites row pitch | 49 dp | 56 dp | 63 dp | 77 dp |
+| Favorites per page on the HiBreak S | 10 | 9 | 8 | 6 |
+| App list row pitch | 48 dp | 49 dp | 56 dp | 70 dp |
+| Settings rows with only a name (the Settings sections) | 48 dp | 48 dp | 49 dp | 63 dp |
+| Menu and pop-up rows (app menu, task menu, choice pop-ups) | 48 dp | 48 dp | 55 dp | 69 dp |
+| Gap tokens XS, S, M, L, XL | 3, 7, 14, 21, 27 dp | 4, 8, 16, 24, 32 dp | 5, 9, 18, 27, 37 dp | 6, 11, 23, 34, 46 dp |
+
+- The row pitch is the row's least height: a one-line row is exactly the pitch tall, with its label centred. A Settings name that wraps keeps, above and below, what the pitch adds to one line, so wrapped rows keep a gap.
+- Menu and pop-up rows were 48 dp at every size, so at L and XL the labels touched; now each row is 48 dp scaled by the factor, never under 48 dp.
+- Everything else scales through the gap tokens: settings rows with a value (S above and below), section headers (M above, XS below), task rows, buttons in a row (S between), pop-up and sheet padding (M), the gap under the clock (L) and above the footer (S).
+- Margins do not scale. Content stays 16 dp from the screen's edges at every size and a pop-up's box 24 dp from its sides, so the page dots and the A–Z index keep the places MVP-104 and MVP-119 gave them.
+
 ## Screens
 
 Each row links its PNG, the Kaneo story that builds it and the design notes. Screens with letters (A–G) are Tasks. 5a and 5b are the favorite's menu and moving a favorite on home. 27a–27c are the selection and confirmation states of the file page.
@@ -127,7 +145,7 @@ Each row links its PNG, the Kaneo story that builds it and the design notes. Scr
 
 | Screen | Image | Story | Notes |
 | --- | --- | --- | --- |
-| 1 · Home | [png](png/01-home.png) | MVP-68, MVP-79 | The rows have no monograms and less space between them, so 10 fit instead of 6. **Top right** opens LAN sharing. **Bottom right** always opens the app list. The footer note sits bottom left. Dots show only when there is a second page. |
+| 1 · Home | [png](png/01-home.png) | MVP-68, MVP-79 | The rows have no monograms and follow the measured spacing, so 9 fit at text size M instead of 6 (see [Spacing between items](#spacing-between-items-mvp-105)). **Top right** opens LAN sharing. **Bottom right** always opens the app list. The footer note sits bottom left. Dots show only when there is a second page. |
 | 2 · Home · centred, no favorites | [png](png/02-home-centred-no-favorites.png) | MVP-68 | This is the empty home with a 12-hour clock. The Layout setting becomes **Left** (default) or **Centered**; a saved "Left with circles" loads as Left. |
 | 3 · App list | [png](png/03-app-list.png) | MVP-72 | Rows are bold and left aligned, and the A–Z index hugs the right margin. Swipe down on page 1 to focus the search field and bring up the keyboard; swipe left to right to return home (MVP-97). The last row of the last page is **E-Ink Launcher Settings**, named apart from Android's Settings app; search results show it only when the query matches it. |
 | 4 · Search | [png](png/04-search.png) | MVP-72 | The results sit above the keyboard, with page dots when needed. With no match it shows **No apps match**. The keyboard's Go key opens the only match. |

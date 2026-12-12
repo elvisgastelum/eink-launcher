@@ -202,7 +202,7 @@ private class SheetItem(val label: String, val onClick: () -> Unit)
 private fun ActionRow(text: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .heightIn(min = EInkTheme.spacing.MenuRow)
             .widthIn(min = EInkTheme.sizes.MinTouchTarget)
             .noMotionClickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.textActionSizePx
@@ -96,9 +98,12 @@ private fun wrappedTextHeightPx(measurer: TextMeasurer, text: String, style: Tex
         density = LocalDensity.current,
     ).size.height
 
-/** A section header: [header] in uppercase over the rows of its group. Its height is [settingsHeaderHeightPx]. */
+/**
+ * A section header: [header] in uppercase over the rows of its group. Its height is [settingsHeaderHeightPx], which
+ * includes the M gap above it; without [gapAbove] it drops that gap and is shorter by it.
+ */
 @Composable
-internal fun SettingsHeader(header: String, modifier: Modifier = Modifier) {
+internal fun SettingsHeader(header: String, modifier: Modifier = Modifier, gapAbove: Boolean = true) {
     Text(
         text = header.uppercase(),
         style = EInkTheme.typography.sectionHeader,
@@ -106,7 +111,7 @@ internal fun SettingsHeader(header: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .semantics { heading() }
-            .padding(top = EInkTheme.spacing.M, bottom = EInkTheme.spacing.XS),
+            .padding(top = if (gapAbove) EInkTheme.spacing.M else EInkTheme.spacing.None, bottom = EInkTheme.spacing.XS),
     )
 }
 
@@ -126,9 +131,9 @@ internal fun SettingsNameValueRow(name: String, value: String?, onClick: (() -> 
     Column(
         modifier
             .fillMaxWidth()
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .heightIn(min = nameValueRowMinHeight(value))
             .then(if (onClick != null) Modifier.noMotionClickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(vertical = EInkTheme.spacing.S),
+            .padding(vertical = nameValueRowPadding(value)),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(text = name, style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
@@ -136,15 +141,34 @@ internal fun SettingsNameValueRow(name: String, value: String?, onClick: (() -> 
     }
 }
 
+/**
+ * The least height of a [SettingsNameValueRow]. A row with only its name, such as a section on the Settings screen,
+ * follows the measured row pitch (1.75 x the name's size, at least 48 dp); a row with a [value] below is at least the
+ * touch target.
+ */
+@Composable
+@ReadOnlyComposable
+private fun nameValueRowMinHeight(value: String?): Dp =
+    if (value == null) EInkTheme.rowPitch(EInkTheme.typography.settingName) else EInkTheme.sizes.MinTouchTarget
+
+/**
+ * The padding above and below a [SettingsNameValueRow]: for a row with only its name, what the pitch adds to one line,
+ * so a name that wraps keeps a gap to its neighbours; for a row with a [value], the S gap. Both scale with the text size.
+ */
+@Composable
+@ReadOnlyComposable
+private fun nameValueRowPadding(value: String?): Dp =
+    if (value == null) EInkTheme.rowPadding(EInkTheme.typography.settingName) else EInkTheme.spacing.S
+
 /** Pixel height [SettingsNameValueRow] lays out in a row [widthPx] wide: both texts plus padding, at least the touch target. */
 @Composable
 internal fun settingsNameValueRowHeightPx(measurer: TextMeasurer, name: String, value: String?, widthPx: Int): Int {
     val typography = EInkTheme.typography
     val textHeight = wrappedTextHeightPx(measurer, name, typography.settingName, widthPx) +
         (if (value != null) wrappedTextHeightPx(measurer, value, typography.value, widthPx) else 0)
-    return with(LocalDensity.current) {
-        maxOf(EInkTheme.sizes.MinTouchTarget.roundToPx(), textHeight + 2 * EInkTheme.spacing.S.roundToPx())
-    }
+    val minHeight = nameValueRowMinHeight(value)
+    val padding = nameValueRowPadding(value)
+    return with(LocalDensity.current) { maxOf(minHeight.roundToPx(), textHeight + 2 * padding.roundToPx()) }
 }
 
 /** A grey line of [text] that cannot be tapped. Its height is [settingsNoteRowHeightPx]. */

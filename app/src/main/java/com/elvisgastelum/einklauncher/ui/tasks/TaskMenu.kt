@@ -163,7 +163,7 @@ internal fun PopUpState.showPriorityChoice(task: Task, onPriority: (TaskPriority
 private fun MenuRow(label: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+            .heightIn(min = EInkTheme.spacing.MenuRow)
             .widthIn(min = EInkTheme.sizes.MinTouchTarget)
             .noMotionClickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,

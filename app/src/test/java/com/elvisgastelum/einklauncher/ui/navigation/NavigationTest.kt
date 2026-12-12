@@ -269,7 +269,10 @@ class NavigationTest {
     @Test
     fun defaultDoubleTapOnHomeFlashesOnce() {
         show()
-        doubleTapOn(HOME_SCREEN_TAG)
+        // In the middle of the screen, clear of the favorites: with home's 56 dp rows at text size M, the second
+        // favorite reaches mid-height, and its touch target, widened to 48 dp, covers the left edge there.
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { doubleClick(center) }
+        settle()
         assertEquals(1, flashes)
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
     }

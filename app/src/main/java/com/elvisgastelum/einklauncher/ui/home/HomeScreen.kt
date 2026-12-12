@@ -37,7 +37,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -152,10 +151,9 @@ fun HomeScreen(
     val badgeFor = rememberFavoriteBadges(favorites, settings)
     val headerGap = EInkTheme.spacing.L
     val footerGap = EInkTheme.spacing.S
-    // Favorites in their 32 Bold role, in 48 dp rows with no gap between them as design 01 draws them: 10 per page at
-    // text size M on the HiBreak S (720 x 1440 px at 276 dpi). Each one taps and long-presses only on its name.
+    // Favorites in their 32 Bold role, one row every 1.75 x the text size and at least 48 dp, the measured standard
+    // (56 dp at text size M: 9 per page on the HiBreak S). Each one taps and long-presses only on its name.
     val rowStyle = EInkTheme.typography.favorites
-    val rowPadding = EInkTheme.spacing.XS
     // The top-right corner holds the LAN sharing icon: its gap and a 48 dp touch target.
     val topRightIconSlot = EInkTheme.spacing.S + EInkTheme.sizes.MinTouchTarget
     // The favorites end where the page dots begin. Centred ones, and the centred note when there are none, give up
@@ -197,7 +195,6 @@ fun HomeScreen(
                                 layout = settings.appRowLayout,
                                 onClick = {},
                                 textStyle = rowStyle,
-                                verticalPadding = rowPadding,
                             )
                         }
                     }.maxOfOrNull { it.measure(loose).height } ?: 0
@@ -291,7 +288,6 @@ fun HomeScreen(
                                         onClick = moving.onDone,
                                         badgeDescription = badgeFor(app),
                                         textStyle = rowStyle,
-                                        verticalPadding = rowPadding,
                                     )
                                 } else {
                                     LauncherAppRow(
@@ -302,7 +298,6 @@ fun HomeScreen(
                                         onLongClick = { if (moving == null) onLongPress(app) },
                                         badgeDescription = badgeFor(app),
                                         textStyle = rowStyle,
-                                        verticalPadding = rowPadding,
                                         fillWidth = false,
                                     )
                                 }
@@ -338,7 +333,7 @@ private fun MoveControls(move: FavoriteMove, canUp: Boolean, canDown: Boolean) {
 
 /**
  * The favorite being moved: laid out as [LauncherAppRow] lays out a home favorite (same height, so the rows per page
- * hold, and a target only as wide as the label), with a heavy bar under its label in the row's bottom padding and
+ * hold, and a target only as wide as the label), with a heavy bar under its label in the space the pitch leaves and
  * `selected` for accessibility. A tap calls [onClick].
  */
 @Composable
@@ -348,7 +343,6 @@ private fun MovingFavoriteRow(
     onClick: () -> Unit,
     badgeDescription: String?,
     textStyle: TextStyle,
-    verticalPadding: Dp,
 ) {
     val color = EInkTheme.colors.content
     val bar = EInkTheme.sizes.FocusBorder
@@ -356,13 +350,12 @@ private fun MovingFavoriteRow(
     Box(Modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
         Row(
             Modifier
-                .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+                .heightIn(min = EInkTheme.rowPitch(textStyle))
                 .noMotionClickable(role = Role.Button, onClick = onClick)
                 .semantics(mergeDescendants = true) {
                     selected = true
                     if (badgeDescription != null) stateDescription = badgeDescription
-                }
-                .padding(vertical = verticalPadding),
+                },
             horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {

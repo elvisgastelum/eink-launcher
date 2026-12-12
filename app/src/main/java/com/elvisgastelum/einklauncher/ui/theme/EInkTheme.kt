@@ -13,6 +13,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.settings.ThemeMode
@@ -20,13 +23,13 @@ import com.elvisgastelum.einklauncher.ui.nomotion.ProvideNoMotion
 
 val LocalEInkColors = staticCompositionLocalOf { einkColors(ThemeMode.DEFAULT) }
 val LocalEInkTypography = staticCompositionLocalOf { einkTypography(LauncherTypeface.DEFAULT, TextSize.DEFAULT) }
-val LocalEInkSpacing = staticCompositionLocalOf { EInkSpacing }
+val LocalEInkSpacing = staticCompositionLocalOf { EInkSpacing.forTextSize(TextSize.DEFAULT) }
 val LocalEInkSizes = staticCompositionLocalOf { EInkSizes }
 val LocalEInkRadii = staticCompositionLocalOf { EInkRadii }
 
 /**
  * Root theme: provides colours, type, spacing, sizes and radii through CompositionLocals,
- * and maps them onto a static Material scheme (no dynamic colour).
+ * and maps them onto a static Material scheme (no dynamic colour). Type and spacing follow [textSize].
  */
 @Composable
 fun EInkTheme(
@@ -42,7 +45,7 @@ fun EInkTheme(
     CompositionLocalProvider(
         LocalEInkColors provides colors,
         LocalEInkTypography provides typography,
-        LocalEInkSpacing provides EInkSpacing,
+        LocalEInkSpacing provides EInkSpacing.forTextSize(textSize),
         LocalEInkSizes provides EInkSizes,
         LocalEInkRadii provides EInkRadii,
     ) {
@@ -69,6 +72,16 @@ object EInkTheme {
         @Composable @ReadOnlyComposable get() = LocalEInkSizes.current
     val radii: EInkRadii
         @Composable @ReadOnlyComposable get() = LocalEInkRadii.current
+
+    /** [EInkSpacing.rowPitch] for [style] at the current density. */
+    @Composable
+    @ReadOnlyComposable
+    fun rowPitch(style: TextStyle): Dp = spacing.rowPitch(style, LocalDensity.current)
+
+    /** [EInkSpacing.rowPadding] for [style] at the current density. */
+    @Composable
+    @ReadOnlyComposable
+    fun rowPadding(style: TextStyle): Dp = spacing.rowPadding(style, LocalDensity.current)
 }
 
 internal fun EInkColors.toMaterial(mode: ThemeMode): ColorScheme {
