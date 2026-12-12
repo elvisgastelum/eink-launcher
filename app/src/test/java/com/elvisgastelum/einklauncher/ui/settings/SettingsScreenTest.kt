@@ -555,6 +555,19 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun aReadOnlyLineIsGreyAndANormalRowIsInTheContentColour() {
+        show()
+        openSection("Gestures")
+        assertEquals(divider, colorOf("Home \u00b7 Bottom-right button \u00b7 App list"))
+        pressBack()
+        assertOnMain()
+
+        openSection("Home")
+        reveal("Layout")
+        assertEquals(content, colorOf("Layout"))
+    }
+
+    @Test
     fun oneSettingPerSectionStillSavesThroughItsSubScreen() {
         showSection("Display")
         tap("Date") { !it.showDate }
