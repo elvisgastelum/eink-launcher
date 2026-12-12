@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,10 +23,10 @@ import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
-import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
-import com.elvisgastelum.einklauncher.ui.settings.settingsHeaderHeightPx
 import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
 import com.elvisgastelum.einklauncher.ui.paging.pagedText
+import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
+import com.elvisgastelum.einklauncher.ui.settings.settingsHeaderHeightPx
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /**
@@ -107,10 +108,17 @@ internal fun TaskPagedList(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { empty() }
             } else {
-                Column {
-                    pages.getOrNull(shown).orEmpty().forEach { index ->
-                        headers[index]?.let { SettingsHeader(it) }
-                        row(tasks[index])
+                val shownIndices = pages.getOrNull(shown).orEmpty()
+                // PagedScreen reads this content's alignment lines (pagedText), and under a parent that does, a Column
+                // whose child changes height or gains a header in place is not placed again: the rows under it keep
+                // their old places and overlap. A new Column for each change of the shown rows' measured heights is
+                // placed afresh, so every row stands under the one before it.
+                key(shownIndices.map { headerHeights[it] to heights[it] }) {
+                    Column {
+                        shownIndices.forEach { index ->
+                            headers[index]?.let { SettingsHeader(it) }
+                            row(tasks[index])
+                        }
                     }
                 }
             }
