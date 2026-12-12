@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.lan
 
+import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.lan.http.HttpRequest
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
@@ -23,8 +24,9 @@ import java.security.SecureRandom
  * - A dialog opened while signed out shows the PIN page in place and returns to the dialog; a change sent
  *   while signed out changes nothing and goes back to its folder, saying so.
  *
- * Routes that change files (new folder, rename, move, delete and upload, in [LanFileActions]) go through
- * [writeAction], which requires POST and the same origin. Their dialogs are GET pages that change nothing.
+ * Routes that change files (new folder, rename, move, delete and upload, in [LanFileActions]) and tasks (in
+ * [LanTasks], through the app's one [TasksRepository]) go through [writeAction], which requires POST and the same
+ * origin. Their dialogs are GET pages that change nothing.
  * So does `/selection`, the selection bar's POST, which sends a .zip or opens the Move or Delete dialog for
  * the ticked items.
  */
@@ -34,10 +36,12 @@ class LanRouter(
     private val pages: LanPages,
     random: SecureRandom = SecureRandom(),
     private val taskCounts: () -> TaskCounts? = { null },
+    tasks: TasksRepository? = null,
     private val isAllowedHost: (String) -> Boolean,
 ) {
     private val notices = LanNotices(random)
     private val actions = LanFileActions(storage, pages, notices, LanSelections(random))
+    private val taskRoutes = tasks?.let { LanTasks(it, pages) }
 
     /**
      * Answers [request]. [keepAlive] tells the server the request is still being worked on, so a long job
@@ -97,7 +101,7 @@ class LanRouter(
         return when (request.path) {
             LanPages.HUB_PATH -> if (isGet) hub(request) else getOnly()
             LanPages.FILES_PATH -> if (isGet) folder(request) else getOnly()
-            LanPages.TASKS_PATH -> if (isGet) HttpResponse.html(200, pages.tasksPage()) else getOnly()
+            LanPages.TASKS_PATH -> if (isGet) withTasks { it.listPage(request) } else getOnly()
             "/download" -> if (isGet) download(request, keepAlive) else getOnly()
             "/new-folder" -> if (isGet) actions.newFolderPage(request) else writeAction(request) { actions.createFolder(request) }
             "/rename" -> if (isGet) actions.renamePage(request) else writeAction(request) { actions.rename(request) }
@@ -105,13 +109,23 @@ class LanRouter(
             "/delete" -> if (isGet) actions.deletePage(request, keepAlive) else writeAction(request) { actions.delete(request, keepAlive) }
             "/upload" -> writeAction(request) { actions.upload(request, keepAlive) }
             "/selection" -> writeAction(request) { actions.selection(request, keepAlive) }
+            // The Tasks dialogs are GET pages that change nothing; their POSTs, Add and the tick box change tasks.
+            in LanTasks.DIALOG_ROUTES -> if (isGet) withTasks { it.dialogPage(request) } else writeAction(request) { withTasks { it.write(request) } }
+            in LanTasks.WRITE_ROUTES -> writeAction(request) { withTasks { it.write(request) } }
             else -> message(404, "Page not found.", emptyList())
         }
     }
 
+    /** Runs a Tasks route; without the tasks repository (a server made only for files), says Tasks can't be read. */
+    private inline fun withTasks(route: (LanTasks) -> HttpResponse): HttpResponse =
+        taskRoutes?.let(route) ?: HttpResponse.html(
+            503,
+            pages.messagePage("Tasks can't be read on the phone right now. Try again in a moment.", "Try again", LanPages.TASKS_PATH),
+        )
+
     /**
      * Runs [action] only for a same-origin POST. Every route that changes something goes through here:
-     * sign-in, upload, new folder, rename, move and delete, and the selection bar's POST.
+     * sign-in, upload, new folder, rename, move and delete, the selection bar's POST, and every Tasks change.
      */
     private inline fun writeAction(request: HttpRequest, action: () -> HttpResponse): HttpResponse = when {
         request.method != "POST" -> HttpResponse.text(405, "Method not allowed.", "Allow" to "POST")

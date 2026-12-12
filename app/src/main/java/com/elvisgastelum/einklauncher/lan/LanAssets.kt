@@ -70,6 +70,48 @@ input.cb[hidden]{display:none}
 @media (max-width:640px){.tools{flex-wrap:wrap}.selbar{gap:0 24px;padding:0 16px}.dialog{top:24px;padding:24px 16px}.dialog h2{font-size:32px;line-height:40px}}
 """
 
+    /** The Tasks pages (screens 31 to 31e): tabs, the add field, tick boxes, group headings and the date dialog. */
+    const val TASKS_STYLE = """
+.tasks-page .hubline{justify-content:flex-start}
+.switcher .menu-list{left:0;right:auto}
+.switcher summary{min-width:0;padding:10px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:0 36px;margin-top:16px;font-weight:700}
+.tabs a{display:inline-block;min-height:48px;padding:10px 0;text-decoration:none}
+.tabs [aria-current]{text-decoration:underline;text-decoration-thickness:3px}
+.add{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;margin:16px 0 0}
+.add .field{flex:1 1 320px;width:auto}
+.add .amount{flex:0 0 140px}
+.add select.field{flex:0 1 260px}
+.add .btn{margin-top:0}
+.tick-form{margin:0}
+.tick{display:block;width:28px;height:28px;padding:0;border:3px solid #000;border-radius:0;background:#fff;cursor:pointer}
+.tick[aria-checked=true]{background:#000}
+.tasks tr.done td.n{color:#555;text-decoration:line-through}
+.tasks tr.low td.n{color:#8a8a8a}
+.bang{margin-right:6px;font-weight:900}
+.tasks th{padding:28px 0 8px;border-bottom:2px solid #000;font-size:16px;line-height:20px;font-weight:800;letter-spacing:.08em;text-align:left;text-transform:uppercase}
+.section{margin:40px 0 0;font-size:16px;line-height:20px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.edit{margin:0}
+.edit .actions{justify-content:flex-start;margin-top:16px}
+.choice-list{margin-top:16px}
+.choice-btn{display:block;width:100%;min-height:48px;padding:10px 0;border:0;background:none;color:#000;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.choice-btn.u{text-decoration:underline;text-decoration-thickness:3px}
+.choice-btn.low{color:#8a8a8a}
+.date-pick{display:flex;flex-wrap:wrap;gap:24px 48px;margin-top:16px}
+.quick{flex:0 0 200px;margin:0}
+.month{flex:1 1 320px}
+.cal-head{display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.cal-head a{display:inline-block;min-width:48px;min-height:48px;padding:10px 0;text-align:center;text-decoration:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;text-align:center}
+.cal span,.cal a{display:block;min-height:44px;padding:8px 0;text-decoration:none}
+.cal .wd{color:#666}
+.cal .today{text-decoration:underline}
+.cal .sel{background:#000;color:#fff}
+.dim .tick{border-color:#b3b3b3}
+.dim .tick[aria-checked=true],.dim .cal .sel{background:#b3b3b3}
+@media (max-width:640px){.tabs{gap:0 24px}.quick{flex-basis:100%}}
+"""
+
     /**
      * Sends picked or dropped files at once and only once, shows the free-space and folder messages
      * before anything is sent, keeps the row menus and dialogs usable from the keyboard, counts the ticked

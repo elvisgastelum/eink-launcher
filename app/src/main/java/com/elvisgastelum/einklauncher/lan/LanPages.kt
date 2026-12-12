@@ -65,8 +65,8 @@ sealed interface Dialog {
 /**
  * Every page of the LAN site, as plain HTML and CSS in the black-and-white style of the approved design
  * (screens 26, 27, 27b, 27c and 30 in `docs/design/redesign/`): the PIN page, the hub at `/` that opens
- * Files or Tasks, the file pages at `/files`, and the Tasks page at `/tasks`, a placeholder until Tasks
- * come to the computer. The file and Tasks pages start with a top line whose [title] links back to the hub.
+ * Files or Tasks, the file pages at `/files`, and the Tasks pages at `/tasks` ([LanTaskPages]). The file and
+ * Tasks pages start with a top line whose [title] links back to the hub.
  * There are two scripts, both inline and
  * named by hash in the Content-Security-Policy: the PIN page's auto-submit, and the files page's upload,
  * drop and menu helpers ([LanAssets.FILES_SCRIPT]). Every action also works without the files script.
@@ -83,10 +83,11 @@ sealed interface Dialog {
  * [clock] gives the phone's time zone and the current year for file dates.
  */
 class LanPages(private val title: String, private val clock: Clock) {
+    private val taskPages = LanTaskPages(title)
 
     /** Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(STYLE + LanAssets.FILES_STYLE)}; " +
+        "default-src 'none'; style-src ${sha256(STYLE + LanAssets.FILES_STYLE + LanAssets.TASKS_STYLE)}; " +
             "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
@@ -138,18 +139,11 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
     }
 
     /**
-     * The Tasks page: for now a placeholder that says Tasks are coming to the computer and can be edited on the
-     * phone meanwhile.
+     * Screens 31 to 31e: one project's tasks as a list that matches the phone ([LanTaskPages]), with [dialog] drawn
+     * over it when one is open.
      */
-    fun tasksPage(): String = layout(
-        pageTitle = "Tasks · ${escape(title)}",
-        body = """
-<main class="files-page" id="tasks">
-${topLine("Tasks")}
-<header class="bar"><h1 class="trail">Tasks</h1></header>
-<p class="sub">Tasks from the computer are coming soon. Until then, edit them on the phone.</p>
-</main>""",
-    )
+    internal fun tasksPage(view: TasksView, dialog: TasksDialog? = null): String =
+        layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.body(view, dialog))
 
     /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
@@ -455,7 +449,7 @@ $link
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>$pageTitle</title>
-<style>$STYLE${LanAssets.FILES_STYLE}</style>
+<style>$STYLE${LanAssets.FILES_STYLE}${LanAssets.TASKS_STYLE}</style>
 </head>
 <body>$body
 </body>
