@@ -41,6 +41,7 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_ROW_TAG
 import kotlinx.coroutines.flow.first
@@ -451,6 +452,26 @@ class NavigationTest {
         pressBack()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
         assertFalse(tagExists(TASKS_SCREEN_TAG))
+    }
+
+    @Test
+    fun reopeningTasksShowsTheFirstToDoProjectAgainNotTheLastOneOpen() {
+        runBlocking { tasksRepository.createProject("Ideas", ProjectType.SIMPLE_LIST) }
+        openTasksFromHome()
+        compose.onNodeWithText("Inbox ▾").performClick()
+        settle()
+        compose.onNodeWithText("Ideas").performClick()
+        settle()
+        waitForText("Ideas ▾")
+        compose.onNodeWithText("Close").performClick()
+        settle()
+        // Tasks is really gone (its saved state with it) before it opens again.
+        assertEquals(Destination.HOME, navigator.destination.value)
+        assertFalse(tagExists(TASKS_SCREEN_TAG))
+        swipeRightOn(HOME_SCREEN_TAG)
+        waitForTasksLoaded()
+        waitForText("Inbox ▾")
+        assertFalse(tagText("Ideas ▾"))
     }
 
     @Test
