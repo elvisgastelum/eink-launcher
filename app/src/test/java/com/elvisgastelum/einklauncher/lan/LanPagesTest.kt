@@ -66,5 +66,6 @@ class LanPagesTest {
         assertTrue(html, html.contains("""id="drop""""))
     }
 
-    private fun pagesAt() = LanPages("E-Ink Launcher", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
+    private fun pagesAt() =
+        LanPages("E-Ink Launcher", Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
 }

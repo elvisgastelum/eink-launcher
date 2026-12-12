@@ -44,8 +44,8 @@ sealed interface LanServerState {
      * Listening on [host]:[port]. [address] is the IP address to type in the browser, with the port unless it is
      * 80 (for example `http://192.168.1.5:8080`). [pin] is the current PIN; it changes after 5 wrong tries.
      * [network] is the Wi-Fi network [host] belongs to ([WifiBinding.network]), or null when it is not known.
-     * [localHost] is the `<name>.local` the phone tried to announce when sharing started (null when the stored
-     * name could not be used) and [nameStatus] how that went, or that the name was lost since.
+     * [localHost] is the `<name>.local` the phone tried to announce when sharing started (null when the name
+     * could not be used) and [nameStatus] how that went, or that the name was lost since.
      */
     data class Running(
         val address: String,
@@ -117,10 +117,10 @@ data class LanTimeouts(
  * wrong PINs sharing stops with [LanFailure.TooManyWrongPins].
  *
  * While it runs, [announcer] makes `<name>.local` lead to it, with the name [name] gives when it starts (the one
- * stored in settings), and the Host check lets in only that name and the IP address, each with the bound port.
- * A rename takes effect on the next start; stopping, however it happens, stops the announcement. A name lost while
- * sharing runs (another device takes it, or the Wi-Fi socket fails) is refused from then on, and the state shows
- * only the IP address.
+ * settings show: stored, or made from the phone's name), and the Host check lets in only that name and the IP
+ * address, each with the bound port. A rename takes effect on the next start; stopping, however it happens, stops
+ * the announcement. A name lost while sharing runs (another device takes it, or the Wi-Fi socket fails) is refused
+ * from then on, and the state shows only the IP address.
  *
  * [start] binds a socket and announces the name, which takes about a second, so call it off the main thread.
  * [state] can be collected from anywhere. Every signed-in request, and every PIN the lockout counts, holds [activity]
@@ -191,7 +191,7 @@ class LanFileServer(
         return mutableState.value
     }
 
-    /** The stored name, lowercase, or null when it cannot be read or is not a valid name. */
+    /** The name settings show, lowercase, or null when it cannot be read or is not a valid name. */
     private fun storedName(): String? = try {
         LanName.validOrNull(name())
     } catch (e: RuntimeException) {
