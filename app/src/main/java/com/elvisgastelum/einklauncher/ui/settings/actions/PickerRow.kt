@@ -30,17 +30,16 @@ private val UnderlineBar = 4.dp
 /** Space between a label and its underline. */
 private val UnderlineGap = EInkSpacing.XS
 
-/** Space between a label and its note: room for the underline's gap and bar, the same as the row's bottom padding. */
+/** Space above a note line that [pickerRowHeightPx] measures: room for the underline's gap and bar. */
 private val NoteGap = UnderlineGap + UnderlineBar
 
 /**
- * One row of a settings sub-page list (screens 14 and 16): [label] in the app-row role, wrapping onto as many
- * lines as it needs so it is never cut off, and an optional grey [note] below it. The [selected] row is the current
- * choice: its label is underlined with a heavy bar and it reports `selected` to accessibility. Rows of a list that is
- * not a choice (About) leave [selected] null, so accessibility announces no selection state. The
- * underline sits in the space every row already keeps below its label (the row padding, or the gap above the note), so
- * marking a row never moves the others. Tappable when [onClick] is set. Its height is [pickerRowHeightPx], which the
- * paging uses.
+ * One row of a settings sub-page list (screens 14 and 16): [label] in the app-row role, wrapping onto as many lines as
+ * it needs so it is never cut off. The [selected] row is the current choice: its label is underlined with a heavy bar
+ * and it reports `selected` to accessibility. Rows of a list that is not a choice (About) leave [selected] null, so
+ * accessibility announces no selection state. The underline sits in the space every row already keeps below its label
+ * (the row padding), so marking a row never moves the others. Tappable when [onClick] is set. Its height is
+ * [pickerRowHeightPx], which the paging uses.
  */
 @Composable
 internal fun PickerRow(
@@ -48,7 +47,6 @@ internal fun PickerRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
-    note: String? = null,
 ) {
     val colors = EInkTheme.colors
     Column(
@@ -66,18 +64,13 @@ internal fun PickerRow(
             color = colors.content,
             modifier = Modifier.underline(if (selected == true) colors.content else null),
         )
-        if (note != null) {
-            Text(
-                text = note,
-                style = EInkTheme.typography.value,
-                color = colors.divider,
-                modifier = Modifier.padding(top = NoteGap),
-            )
-        }
     }
 }
 
-/** Pixel height [PickerRow] lays out for [label] and [note] in a row [widthPx] wide: the wrapped texts plus padding, at least the touch target. */
+/**
+ * Pixel height [PickerRow] lays out for [label] in a row [widthPx] wide: the wrapped label plus padding, at least the
+ * touch target. [PickerRow] draws no note, so its callers pass a null [note]; a non-null one would add a value line.
+ */
 @Composable
 internal fun pickerRowHeightPx(measurer: TextMeasurer, label: String, note: String?, widthPx: Int): Int {
     val density = LocalDensity.current

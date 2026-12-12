@@ -79,9 +79,6 @@ private const val PAGE_SLOT = "page"
  * Nothing scrolls or animates. Typing in the search field filters [apps] (fuzzy, instantly) and returns to page 0;
  * Enter launches or opens Settings only when the result is unambiguous; launching an app (Enter or a row tap) clears
  * the query and returns to the unfiltered first page. Back and Home are handled by navigation.
- *
- * [focusSearch] focuses the search field when the list opens from the Search action; [onSearchFocused] runs
- * right after, so the request is consumed and fires once.
  */
 @Composable
 fun AppListScreen(
@@ -92,8 +89,6 @@ fun AppListScreen(
     onOpenSettings: () -> Unit,
     onPageFlip: () -> Unit,
     modifier: Modifier = Modifier,
-    focusSearch: Boolean = false,
-    onSearchFocused: () -> Unit = {},
     onClose: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -109,12 +104,6 @@ fun AppListScreen(
     val latest = remember { intArrayOf(0, 1) }
 
     val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(focusSearch) {
-        if (focusSearch) {
-            searchFocus.requestFocus()
-            onSearchFocused()
-        }
-    }
 
     LaunchedEffect(measuredRows, shown.size, search.showsSettings) {
         if (measuredRows > 0 && shown.isNotEmpty()) {
