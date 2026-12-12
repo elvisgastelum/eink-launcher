@@ -318,7 +318,8 @@ class TasksRepository(
         if (tasks.isEmpty()) {
             prefs.remove(TasksKeys.PROJECT_TASKS)
         } else {
-            prefs[TasksKeys.PROJECT_TASKS] = TaskCodec.encode(tasks)
+            // Keeps a state this build cannot read (MVP-127).
+            prefs[TasksKeys.PROJECT_TASKS] = TaskCodec.encodeOver(prefs[TasksKeys.PROJECT_TASKS], tasks)
         }
         prefs[TasksKeys.STORE_VERSION] = TaskCodec.FORMAT_VERSION
     }
