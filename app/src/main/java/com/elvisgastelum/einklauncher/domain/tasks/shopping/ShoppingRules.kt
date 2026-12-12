@@ -40,6 +40,12 @@ object ShoppingRules {
         return (listed + ShoppingSection(null, false, other) + cart).filter { it.items.isNotEmpty() }
     }
 
+    /** Whether [name] (trimmed) is already listed, case ignored, other than [except] (the aisle being renamed). */
+    fun aisleTaken(aisles: List<String>, name: String, except: String? = null): Boolean {
+        val normalized = normalizeAisle(name) ?: return false
+        return aisles.any { it.equals(normalized, ignoreCase = true) && !it.equals(except, ignoreCase = true) }
+    }
+
     /** Appends [name] at the end; blank or already listed leaves the list unchanged. */
     fun addAisle(aisles: List<String>, name: String): List<String> {
         val normalized = normalizeAisle(name) ?: return aisles

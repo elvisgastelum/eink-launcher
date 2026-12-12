@@ -5,6 +5,8 @@ import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -119,6 +121,15 @@ class ShoppingRulesTest {
         assertEquals(aisles + "Frozen", ShoppingRules.addAisle(aisles, " Frozen "))
         assertSame(aisles, ShoppingRules.addAisle(aisles, "  "))
         assertSame(aisles, ShoppingRules.addAisle(aisles, "dairy"))
+    }
+
+    @Test
+    fun aisleTakenMatchesAListedNameIgnoringCaseExceptTheOneBeingRenamed() {
+        assertTrue(ShoppingRules.aisleTaken(aisles, " dairy "))
+        assertFalse(ShoppingRules.aisleTaken(aisles, "Frozen"))
+        assertFalse(ShoppingRules.aisleTaken(aisles, "  "))
+        assertFalse(ShoppingRules.aisleTaken(aisles, "DAIRY", except = "Dairy"))
+        assertTrue(ShoppingRules.aisleTaken(aisles, "bakery", except = "Dairy"))
     }
 
     @Test
