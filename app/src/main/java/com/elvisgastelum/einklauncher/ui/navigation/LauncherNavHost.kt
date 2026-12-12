@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.elvisgastelum.einklauncher.data.settings.HapticFeedback
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
@@ -40,6 +41,7 @@ import com.elvisgastelum.einklauncher.ui.home.FavoriteMove
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.haptics.LocalHapticFeedbackSetting
 import com.elvisgastelum.einklauncher.ui.home.moveShownFavorite
 import com.elvisgastelum.einklauncher.ui.home.rememberHomeSharing
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
@@ -150,7 +152,11 @@ fun LauncherNavHost(
             // page and its pages. Every other screen moves its content above the keyboard.
             val keyboardPadsScreen = settings?.firstRunDone != true || destination != Destination.HOME
             Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding(keyboard = keyboardPadsScreen)) {
-                CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
+                // Every paged screen ticks at the stored "Haptic feedback" strength.
+                CompositionLocalProvider(
+                    LocalLauncherActionRunner provides runner,
+                    LocalHapticFeedbackSetting provides (settings?.hapticFeedback ?: HapticFeedback.DEFAULT),
+                ) {
                     ProvideLauncherGestures(gestureActions) {
                         when {
                             settings == null -> Unit

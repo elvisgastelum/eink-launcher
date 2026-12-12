@@ -22,9 +22,9 @@ v1 includes:
   - Tasks and its Completed page: swipe up and down turn pages, right to left goes home, left to right goes back; swipe down on the first page of Tasks puts the cursor in the "Add a task" field with the keyboard up
   - Settings, LAN sharing, About and the other pages: swipe up and down turn pages, left to right is Back, as Android's Back
   - everywhere: double tap refreshes the screen, long-press opens Settings (on a Settings page, the list of sections)
-  - Settings > "Gestures" lists this map, and nothing in it can be changed (choices saved by older versions are kept but ignored)
-- paging by swipe and by page dots on the right edge instead of scrolling
-- settings in six sections, each on its own page (Display, Home, Gestures, Notifications, LAN sharing and More), with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash
+  - Settings > "Gestures" lists this map under its one setting, "Haptic feedback"; the map itself cannot be changed (choices saved by older versions are kept but ignored)
+- paging by swipe and by page dots on the right edge instead of scrolling, with one short haptic tick for each page you turn: Off, Light (the default) or Strong in Settings > Gestures > "Haptic feedback". It uses Android's touch feedback, so it needs no permission and is silent while Android's "Touch feedback" setting is off
+- settings in six sections, each on its own page (Display, Home, Gestures, Notifications, LAN sharing and More), with choice pop-ups: light and dark themes, four text sizes, three bundled typefaces (Inter by default) or the system font, and an optional e-ink refresh flash, and the page-turn haptic tick (Off, Light or Strong)
 
 ## Out of scope for v1
 

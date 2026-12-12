@@ -18,7 +18,7 @@ Manual checks run on the device (ticket MVP-27, updated for the redesign, LAN sh
 - Settings opens a list of six sections. Each one opens its own page with its rows, titled with the section's name and with "Back" at its right. Settings > "Row" in this checklist means: open Settings, tap the section that holds the row, then tap the row.
   - "Display": Text size, Theme, Typeface, Clock, Date, Refresh flash, Flash every.
   - "Home": Layout, the grey read-only line "Home button · App list", Footer note, Tasks on home.
-  - "Gestures": the fixed gesture map as grey read-only lines.
+  - "Gestures": Haptic feedback, then the fixed gesture map as grey read-only lines.
   - "Notifications": Notification access, Count on home, Badges on favorites.
   - "LAN sharing": LAN sharing, Name, All files access.
   - "More": Favorites order, Hidden apps, About & licences.
@@ -148,12 +148,17 @@ Also, at "Text size: XL":
 | 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways by swipe, and each tap on its dots opens the next page. | ☐ Pass ☐ Fail |
 | 5.9 | After 5.7, press Back. Then go to page 2 of home, open the all-apps list and press Back. Open the list again and swipe left to right on it. | The list shows its last page again. Home shows page 2 both times. | ☐ Pass ☐ Fail |
 | 5.10 | At text sizes S, M, L and XL, look at the page dots on home, app list search, Settings, About, the permission page, first run, Favorites order and Tasks. Then, with TalkBack on, tap the dots on the last page of each. On Privacy page 3 at size M, read the text. | Each dot is a rounded square: the current page filled, the others outlined. The dots sit one margin in from the right edge and are centred vertically. One tap on the dots opens the next page, and the last page wraps to the first. TalkBack says "Page n of N". Every text ends clearly before the dots. | ☐ Pass ☐ Fail |
+| 5.11 | With "Haptic feedback: Light" (the default) and Android's "Touch feedback" on (Android Settings > Sound & vibration), turn pages both ways by swipe and by tapping the dots on home, the app list, app list search, Tasks, the Completed page, a Settings page, About, a licence, Favorites order, Hidden apps, the notification access permission page and first run (on a fresh install). On the app list, also tap a letter whose apps are on another page. | Each page change gives exactly one short, light tick. | ☐ Pass ☐ Fail |
+| 5.12 | On home and on a Settings page, swipe down on the first page and up on the last page. Then open each screen of 5.11. | No tick: the page does not change, and opening a screen never ticks. | ☐ Pass ☐ Fail |
+| 5.13 | On a screen with several pages, change the text size from M to XL and back; on Tasks, swipe down on page 1 so the keyboard opens; add apps or favorites so a page count changes. | The pages re-flow, and none of these gives a tick. | ☐ Pass ☐ Fail |
+| 5.14 | On home, long-press a favorite, tap "Move", then swipe up and tap the dots. Tap the favorite to end the move. | The page does not change and there is no tick. | ☐ Pass ☐ Fail |
+| 5.15 | Set "Haptic feedback: Strong" and turn a few pages; then set "Haptic feedback: Off" and turn a few pages. | Strong gives a clearly stronger click than Light. Off gives no tick at all, and the pages still turn. Set it back to "Light". | ☐ Pass ☐ Fail |
 
 Known limit: app names in non-Latin scripts are all grouped under "#".
 
 ## 6. Gestures and actions
 
-Every screen has one fixed set of gestures. They work on empty space. Settings > "Gestures" lists this map and nothing in it can be changed. Choices saved by older versions are kept but ignored. Long-press on a favorite, an app or a task keeps its own menu. "—" means nothing happens.
+Every screen has one fixed set of gestures. They work on empty space. Settings > "Gestures" lists this map under its one setting, "Haptic feedback", and nothing in the map can be changed. Choices saved by older versions are kept but ignored. Long-press on a favorite, an app or a task keeps its own menu. "—" means nothing happens.
 
 | Screen | Swipe up / down | Right to left | Left to right | Double tap | Long-press |
 |---|---|---|---|---|---|
@@ -288,6 +293,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 13.13 | On the list of sections, press Back. | Settings closes and the screen it was opened from shows. | ☐ Pass ☐ Fail |
 | 13.14 | Open "More" > "About & licences". Open a licence and swipe left to right. Then swipe left to right on "About & licences" and long-press empty space. | The first swipe returns to "About & licences". The second returns to "More", and the long-press shows the list of sections. | ☐ Pass ☐ Fail |
 | 13.15 | Press Back until Settings closes and open Settings again. Then open "More", long-press empty space (the list of sections shows), swipe left to right (home shows) and open Settings again with a long-press on home. | Settings opens on the list of sections both times. | ☐ Pass ☐ Fail |
+| 13.16 | Press Back until the list of sections shows, tap "Gestures", then "Haptic feedback". | The first row of the Gestures page is "Haptic feedback: Light", above the grey map lines. Its pop-up lists "Off", "Light" and "Strong", with "Light" underlined. Tapping "Strong" saves it, closes the pop-up and the row reads "Haptic feedback: Strong". The grey map lines below do nothing when tapped. Set it back to "Light". | ☐ Pass ☐ Fail |
 
 ## 14. Tasks
 
@@ -440,6 +446,7 @@ Every setting must keep its value after an app restart and after a device reboot
 14. Favorites: exactly A, B and C, ordered C, A, B in "Favorites order".
 15. Hidden apps: D hidden. Do not use A, B or C: hiding removes an app from favorites.
 16. Rename B to "Bee".
+17. Haptic feedback (Gestures): "Haptic feedback: Strong".
 
 ### Restart the app
 
@@ -475,6 +482,7 @@ Hold power > Restart, unlock the phone, and press Home. Fill in the "After reboo
 | Count on home | "Count on home: Off"; no bell on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Badges on favorites | "Badges on favorites: Off"; no "*" on favorites | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Tasks on home | "Tasks on home: This month" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Haptic feedback | "Haptic feedback: Strong"; turning a page on home gives the strong click | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Name | "Name: acceptance.local"; the "Name" page field shows "acceptance" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Favorites order | C, A, "Bee" in that order on home and in "Favorites order" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Hidden apps | D is not in the list or search; it is under "Hidden apps" with "Unhide" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
