@@ -5,8 +5,8 @@ import com.elvisgastelum.einklauncher.ui.components.PopUpState
 import com.elvisgastelum.einklauncher.ui.tasks.TaskMenuItem
 
 /**
- * Shopping's entries of the project's ⋯ menu, before Rename: Clear checked (only while [checkedCount] items are
- * ticked; it asks first, then calls [onClear]) and Aisles (opens the Aisles page of [pages]).
+ * Shopping's entries of the project's ⋯ menu, between Change type and Delete: Clear checked (only while
+ * [checkedCount] items are ticked; it asks first, then calls [onClear]) and Aisles (opens the Aisles page of [pages]).
  */
 internal fun PopUpState.shoppingProjectMenuItems(
     pages: ShoppingPagesState,

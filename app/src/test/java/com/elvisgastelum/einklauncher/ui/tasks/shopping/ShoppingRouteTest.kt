@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks.shopping
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -255,6 +256,53 @@ class ShoppingRouteTest {
         row("Eggs").assert(hasText("×12"))
         row("Apples").assert(hasText("×3"))
         assertTrue(!exists("OTHER"))
+    }
+
+    /** The headers ("#DAIRY") and rows (their text) in layout order, each with its bounds. */
+    private fun stack(): List<Pair<String, Rect>> =
+        compose.onAllNodes(hasTestTag(HEADING_TAG) or hasTestTag(TASK_ROW_TAG)).fetchSemanticsNodes().map {
+            val texts = it.config[SemanticsProperties.Text].map { text -> text.text }
+            val heading = it.config.getOrNull(SemanticsProperties.Heading) != null
+            (if (heading) "#" + texts.joinToString("") else texts.first()) to it.boundsInRoot
+        }
+
+    /** Waits for [expected], then checks that nothing overlaps and that every row kept its height in [rowHeights]. */
+    private fun assertStacked(expected: List<String>, rowHeights: Map<String, Float>) {
+        compose.waitUntil(timeoutMillis = 5_000) { stack().map { it.first } == expected }
+        compose.waitForIdle()
+        val shown = stack()
+        assertEquals(expected, shown.map { it.first })
+        shown.zipWithNext().forEach { (upper, lower) ->
+            assertTrue(
+                "${upper.first} (${upper.second}) should end above ${lower.first} (${lower.second})",
+                upper.second.bottom <= lower.second.top + 0.5f,
+            )
+        }
+        shown.filter { !it.first.startsWith("#") }.forEach { (text, bounds) ->
+            assertEquals("$text should keep its height", rowHeights.getValue(text), bounds.height, 0.5f)
+        }
+    }
+
+    @Test
+    fun aHeaderThatAppearsOrVanishesOverAShownRowNeverOverlapsOrSqueezesIt() {
+        val id = makeProject("Groceries", ProjectType.SHOPPING)
+        item("Milk", id, 2, "Dairy")
+        item("Cheese", id, aisle = "Dairy")
+        show()
+        switchTo("Groceries")
+        waitForText("Cheese")
+        compose.waitUntil(timeoutMillis = 5_000) { stack().map { it.first } == listOf("#DAIRY", "Milk", "Cheese") }
+        val heights = stack().filter { !it.first.startsWith("#") }.associate { it.first to it.second.height }
+        assertStacked(listOf("#DAIRY", "Milk", "Cheese"), heights)
+        // Ticking Cheese: IN THE CART appears over it, in its place.
+        row("Cheese").performClick()
+        assertStacked(listOf("#DAIRY", "Milk", "#IN THE CART", "Cheese"), heights)
+        // Ticking Milk, the last of Dairy: DAIRY vanishes, and so does the header over Cheese.
+        row("Milk").performClick()
+        assertStacked(listOf("#IN THE CART", "Milk", "Cheese"), heights)
+        // Unticking Milk brings both back.
+        row("Milk").performClick()
+        assertStacked(listOf("#DAIRY", "Milk", "#IN THE CART", "Cheese"), heights)
     }
 
     @Test
