@@ -329,8 +329,6 @@ class LanFileServer(
                 var body: ProgressInputStream? = null
                 var bodyLength = 0L
                 val parsed = HttpParser.parse(input) { connection.isPastDeadline() }
-                // Any request, from its head until its answer has gone out, keeps sharing from going idle.
-                if (parsed != ParseResult.Closed) request = activity.hold()
                 val response = when (parsed) {
                     ParseResult.Closed -> return
                     is ParseResult.Rejected -> router.rejected(parsed.status)
@@ -340,7 +338,13 @@ class LanFileServer(
                         bodyLength = parsed.request.contentLength
                         val progress = ProgressInputStream(parsed.request.body) { keepAlive(connection) }
                         body = progress
-                        router.handle(parsed.request.withBody(progress)) { keepAlive(connection) }
+                        // A signed-in request or a PIN form, from when the router knows until its answer has gone
+                        // out, keeps sharing from going idle; signed-out probes do not.
+                        router.handle(
+                            parsed.request.withBody(progress),
+                            keepAlive = { keepAlive(connection) },
+                            onActive = { if (request == null) request = activity.hold() },
+                        )
                     } catch (e: RuntimeException) {
                         router.rejected(500)
                     }

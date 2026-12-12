@@ -129,7 +129,7 @@ class LanSharingController(
         worker.execute { runStart(mine) }
     }
 
-    /** Stops sharing because the owner asked (Stop sharing on the screen, in the notification or on home); forgets the last reason. */
+    /** Stops sharing because the owner asked (Stop sharing on the screen or in the notification); forgets the last reason. */
     fun stop() = requestStop(reason = null)
 
     /** Stops sharing for [reason]; the reason is kept only when sharing was on or this stop cut a start short. */

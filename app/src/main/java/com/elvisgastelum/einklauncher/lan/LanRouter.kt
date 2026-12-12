@@ -38,8 +38,15 @@ class LanRouter(
      * Answers [request]. [keepAlive] tells the server the request is still being worked on, so a long job
      * (deleting a big folder, sending a folder's .zip) is not taken for a stalled connection.
      */
-    fun handle(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse {
-        val response = route(request, keepAlive)
+    fun handle(request: HttpRequest, keepAlive: () -> Unit = {}): HttpResponse = handle(request, keepAlive, onActive = {})
+
+    /**
+     * [handle], also calling [onActive] once the request turns out to be a computer using sharing: a signed-in
+     * request, or a PIN form being sent. Nothing else (signed-out pages, unknown hosts, refused methods) counts, so
+     * a device on the Wi-Fi that only probes the port cannot keep sharing from going idle.
+     */
+    fun handle(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse {
+        val response = route(request, keepAlive, onActive)
         // A notice is shown once: whatever page the browser gets next clears it.
         val clearNotice = request.cookieValues(NOTICE_COOKIE).isNotEmpty() &&
             response.headerValues("Set-Cookie").none { it.startsWith("$NOTICE_COOKIE=") }
@@ -66,7 +73,7 @@ class LanRouter(
         }
     }
 
-    private fun route(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
+    private fun route(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse {
         val host = request.header("host")
         if (host == null || !isAllowedHost(host)) return HttpResponse.text(400, "Unknown host.")
         if (request.method != "GET" && request.method != "POST") {
@@ -76,9 +83,10 @@ class LanRouter(
 
         val signedIn = auth.isSignedIn(request.cookieValues(SESSION_COOKIE))
         if (request.path == "/signin") {
-            return if (request.method == "POST") writeAction(request) { signIn(request, signedIn) } else HttpResponse.redirect("/")
+            return if (request.method == "POST") writeAction(request) { signIn(request, signedIn, onActive) } else HttpResponse.redirect("/")
         }
         if (!signedIn) return signedOut(request)
+        onActive()
         val isGet = request.method == "GET"
         return when (request.path) {
             "/" -> if (isGet) folder(request) else getOnly()
@@ -119,10 +127,12 @@ class LanRouter(
         }
     }
 
-    private fun signIn(request: HttpRequest, signedIn: Boolean): HttpResponse {
+    private fun signIn(request: HttpRequest, signedIn: Boolean, onActive: () -> Unit): HttpResponse {
         val contentType = request.header("content-type")?.substringBefore(';')?.trim()
         if (!contentType.equals(FORM_TYPE, ignoreCase = true)) return HttpResponse.text(415, "Send the PIN form.")
         if (request.contentLength > MAX_FORM_BYTES) return HttpResponse.text(413, "The form is too large.")
+        // A PIN form on its way counts, even while its body is still arriving. Wrong PINs are capped by the lockout.
+        onActive()
         val bytes = request.body.readNBytes(request.contentLength.toInt())
         if (bytes.size.toLong() != request.contentLength) return HttpResponse.text(400, "The form was cut off.")
         val form = UrlCoding.parseForm(String(bytes, Charsets.ISO_8859_1))
