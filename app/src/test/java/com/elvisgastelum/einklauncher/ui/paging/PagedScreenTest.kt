@@ -178,7 +178,7 @@ class PagedScreenTest {
     }
 
     @Test
-    fun `the strip is one 48 dp wide target at the right edge as tall as the group and at least 48 dp`() {
+    fun `the strip is 48 dp wide at the right edge as tall as the group and at least 48 dp`() {
         show(2)
         DOTS.forEach { (size, side, pitch) ->
             textSize = size
@@ -211,11 +211,11 @@ class PagedScreenTest {
     @Test
     fun `tapping a dot opens that dot's page`() {
         show(5)
-        listOf(3, 1, 4, 0).forEach { target ->
+        listOf(3, 1, 4, 2, 0).forEach { target ->
             compose.tapPageDot(target, ::settle)
             assertEquals(target, page)
         }
-        assertEquals(listOf(3, 1, 4, 0), changes)
+        assertEquals(listOf(3, 1, 4, 2, 0), changes)
         compose.assertPageDotsShow(0, 5)
     }
 
