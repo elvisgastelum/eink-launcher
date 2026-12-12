@@ -457,8 +457,15 @@ fun TasksRoute(
                 onRenameAisle = { old, new -> scope.launchWrite { repository.renameAisle(project.id, old, new) } },
                 onMoveAisle = { name, offset -> scope.launchWrite { repository.moveAisle(project.id, name, offset) } },
                 onDeleteAisle = { name -> scope.launchWrite { repository.deleteAisle(project.id, name) } },
-                onSetAisle = { id, aisle -> scope.launchWrite { repository.setAisle(id, aisle) } },
-                onSetAmount = { id, amount -> scope.launchWrite { repository.setAmount(id, amount) } },
+                // The list comes back on the page that now holds the item, as after an add.
+                onSetAisle = { id, aisle ->
+                    addedId = id
+                    scope.launchWrite { repository.setAisle(id, aisle) }
+                },
+                onSetAmount = { id, amount ->
+                    addedId = id
+                    scope.launchWrite { repository.setAmount(id, amount) }
+                },
                 modifier = modifier,
             )
         } else if (showingCompleted && isToDo && project != null) {

@@ -1,7 +1,9 @@
 package com.elvisgastelum.einklauncher.ui.tasks.shopping
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -352,6 +354,9 @@ class ShoppingRouteTest {
         compose.waitUntil(timeoutMillis = 5_000) { exists("DAIRY") }
         compose.onAllNodesWithTag(SUGGESTION_TAG).assertCountEquals(0)
         assertEquals("", fieldText(TASK_FIELD_TAG))
+        // Picking ended adding, as Add does: Close and ⋯ are back.
+        waitForText("Close")
+        assertTrue(exists("⋯"))
         row("Milk").assert(hasText("×2"))
         assertAbove("#DAIRY", "Milk")
     }
@@ -511,5 +516,57 @@ class ShoppingRouteTest {
         assertTrue(headings().isEmpty() && !exists("×5"))
         openMenuSheet()
         assertTrue(!exists("Clear checked") && !exists("Aisles"))
+    }
+
+    private fun waitForAmountField() = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.onAllNodesWithTag(AMOUNT_FIELD_TAG).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun systemBackStepsBackThroughTheShoppingPages() {
+        groceries()
+        show()
+        switchTo("Groceries")
+        openMenuSheet()
+        popUpAction("Aisles").performClick()
+        waitForText("Add aisle")
+        action("Add aisle").performClick()
+        waitForText("New aisle")
+        pressBack()
+        waitForText("Add aisle")
+        assertTrue(!exists("New aisle"))
+        pressBack()
+        waitForText("Groceries ▾")
+        longPress("Milk")
+        popUpAction("Amount").performClick()
+        waitForAmountField()
+        pressBack()
+        waitForText("Groceries ▾")
+        assertEquals(2, stored("Milk")!!.amount)
+    }
+
+    @Test
+    fun settingAnAmountOnALaterPageComesBackToThatPage() {
+        val id = makeProject("Groceries", ProjectType.SHOPPING)
+        for (n in 1..30) item("Item %02d".format(n), id)
+        show()
+        switchTo("Groceries")
+        waitForText("Item 01")
+        compose.onNodeWithTag("pagedScreen").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.7f), Offset(width / 2f, height * 0.3f), durationMillis = 200)
+        }
+        waitForGone("Item 01")
+        val later = layout().first()
+        longPress(later)
+        popUpAction("Amount").performClick()
+        waitForAmountField()
+        compose.onNodeWithTag(AMOUNT_FIELD_TAG).performTextInput("3")
+        action("Save").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { stored(later)?.amount == 3 }
+        waitForText("Groceries ▾")
+        compose.waitUntil(timeoutMillis = 5_000) { exists(later) }
+        assertTrue(!exists("Item 01"))
     }
 }

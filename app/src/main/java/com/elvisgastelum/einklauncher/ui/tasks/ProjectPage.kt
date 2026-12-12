@@ -95,9 +95,9 @@ internal fun ProjectPage(
     }
 }
 
-/** An uppercase section label, as the pop-ups' headers are. */
+/** An uppercase section label, as the pop-ups' headers are; Shopping's Amount page uses it too. */
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text = text.uppercase(),
         style = EInkTheme.typography.sectionHeader,
