@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
@@ -26,12 +27,14 @@ import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
+import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -56,9 +59,11 @@ import java.util.Locale
  * for every screen).
  *
  * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
- * deletes only its done tasks). Every other type shows the Simple list screen for now (Shopping, Checklist, Habit
- * tracker and Development get their own screens later): its items only, in their manual order, checked ones below,
- * added with no date to that project, a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * deletes only its done tasks). A Development project shows its own list and Backlog page ([DevelopmentScreen]); its task
+ * menu adds Set date and Priority to Edit and Delete, and its Backlog page closes with Back or the system Back.
+ * Every other type shows the Simple list screen for now (Shopping, Checklist and Habit tracker get their own screens
+ * later): its items only, in their manual order, checked ones below, added with no date to that project, a tap checking
+ * or unchecking one, and a long-press menu of Edit and Delete.
  * All projects lists every open item with its project's name, a tap marks one done, and it has no add field.
  *
  * The title opens the project pop-up (All projects, each project with its open count, + New project). New project and
@@ -120,6 +125,8 @@ fun TasksRoute(
     var datePageFor by rememberSaveable { mutableStateOf<Long?>(null) }
     // True while the edit was started from the Completed page, which Save or Back then returns to.
     var editReturnsToCompleted by rememberSaveable { mutableStateOf(false) }
+    // A Development project's Backlog page (MVP-127): here so it outlives the due date page opened from it.
+    var backlogOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -151,8 +158,10 @@ fun TasksRoute(
         datePageFor = null
         completedPage = 0
         leaveCompleted()
+        backlogOpen = false
     }
-    // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit.
+    // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit, then leaves the Backlog.
+    BackHandler(enabled = backlogOpen) { backlogOpen = false }
     BackHandler(enabled = editingId != null) { endEdit() }
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
@@ -175,6 +184,7 @@ fun TasksRoute(
         projects.firstOrNull { it.id == chosenProject } ?: ProjectRules.firstToOpen(projects)
     }
     val isToDo = project?.type == ProjectType.TO_DO
+    val isDevelopment = project?.type == ProjectType.DEVELOPMENT
     val tab = (chosenTab?.let(TaskFilter::fromStorageId) ?: stored).takeIf { it in TASK_TABS } ?: TaskFilter.ALL
     val projectTasks = remember(all, project?.id) {
         if (project == null) emptyList() else all.filter { it.projectId == project.id }
@@ -256,35 +266,45 @@ fun TasksRoute(
             )
         }
     }
+    // A Development project puts "Move to…" (its states) first and has no Move: its order is the priority order.
+    fun taskMenuItems(task: Task): List<TaskMenuItem> = buildList {
+        add(TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) })
+        if (isToDo) add(TaskMenuItem("Move") { movingId = task.id })
+        if (isToDo || isDevelopment) {
+            add(
+                TaskMenuItem("Set date") {
+                    popUps.showDueDateChoice(
+                        task = task,
+                        today = calendar.today,
+                        onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
+                        onPick = { datePageFor = task.id },
+                    )
+                },
+            )
+            add(
+                TaskMenuItem("Priority") {
+                    popUps.showPriorityChoice(task) { priority ->
+                        scope.launchWrite { repository.setPriority(task.id, priority) }
+                    }
+                },
+            )
+        }
+        add(TaskMenuItem("Delete") { popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } } })
+    }
     val openMenu: (Task) -> Unit = { task ->
         addedId = null
-        popUps.showTaskMenu(
-            title = task.text,
-            items = buildList {
-                add(TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) })
-                if (isToDo) {
-                    add(TaskMenuItem("Move") { movingId = task.id })
-                    add(
-                        TaskMenuItem("Set date") {
-                            popUps.showDueDateChoice(
-                                task = task,
-                                today = calendar.today,
-                                onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
-                                onPick = { datePageFor = task.id },
-                            )
-                        },
-                    )
-                    add(
-                        TaskMenuItem("Priority") {
-                            popUps.showPriorityChoice(task) { priority ->
-                                scope.launchWrite { repository.setPriority(task.id, priority) }
-                            }
-                        },
-                    )
-                }
-                add(TaskMenuItem("Delete") { popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } } })
-            },
-        )
+        popUps.showTaskMenu(title = task.text, items = taskMenuItems(task))
+    }
+    // Add, or Save during an edit: a new task goes to [projectId] with [dueDate] and, in a Development project, [state].
+    fun submitField(text: String, projectId: Long, dueDate: LocalDate?, state: DevelopmentState? = null) {
+        val id = editingId
+        if (id != null) {
+            scope.launchWrite { repository.setText(id, text) }
+            endEdit()
+        } else {
+            scope.launchWrite { repository.add(text, dueDate, projectId, state)?.let { addedId = it } }
+            fieldText = ""
+        }
     }
     val openCompletedMenu: (Task) -> Unit = { task ->
         addedId = null
@@ -374,6 +394,36 @@ fun TasksRoute(
                 modifier = modifier,
                 onGoHome = onGoHome,
             )
+        } else if (isDevelopment) {
+            // A Development project's own list and Backlog page (MVP-127, ui/tasks/development).
+            key(project.id) {
+                DevelopmentScreen(
+                    repository = repository,
+                    projectName = project.name,
+                    tasks = projectTasks,
+                    backlogOpen = backlogOpen,
+                    onBacklogOpenChange = { open ->
+                        addedId = null
+                        backlogOpen = open
+                    },
+                    calendar = calendar,
+                    locale = locale,
+                    text = fieldText,
+                    onTextChange = { fieldText = it },
+                    onSubmit = { text, state -> submitField(text, project.id, dueDate = null, state = state) },
+                    editingId = editingId,
+                    followId = addedId,
+                    onAddingStart = { addedId = null },
+                    menuItems = ::taskMenuItems,
+                    onAction = { addedId = null },
+                    title = projectTitle(project.name),
+                    onTitleClick = openSwitcher,
+                    onMenu = openProjectMenu,
+                    onClose = onClose,
+                    onGoHome = onGoHome,
+                    modifier = modifier,
+                )
+            }
         } else {
             // Another project, or another type of it, starts the screen over: first page, nothing carried across.
             key(project.id, project.type) {
@@ -390,17 +440,7 @@ fun TasksRoute(
                     doneCount = doneCount.takeIf { isToDo },
                     calendar = calendar,
                     locale = locale,
-                    onSubmit = { text ->
-                        val id = editingId
-                        if (id != null) {
-                            scope.launchWrite { repository.setText(id, text) }
-                            endEdit()
-                        } else {
-                            val due = if (isToDo) calendar.lastDueDate(tab) else null
-                            scope.launchWrite { repository.add(text, due, project.id)?.let { addedId = it } }
-                            fieldText = ""
-                        }
-                    },
+                    onSubmit = { text -> submitField(text, project.id, if (isToDo) calendar.lastDueDate(tab) else null) },
                     onToggleDone = { task ->
                         addedId = null
                         scope.launchWrite { repository.setDone(task.id, if (isToDo) true else !task.isDone) }
