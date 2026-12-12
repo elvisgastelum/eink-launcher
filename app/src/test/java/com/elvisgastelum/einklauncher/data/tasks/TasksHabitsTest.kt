@@ -16,8 +16,11 @@ import com.elvisgastelum.einklauncher.domain.habits.HabitGroup
 import com.elvisgastelum.einklauncher.domain.habits.HabitHistory
 import com.elvisgastelum.einklauncher.domain.habits.HabitKind
 import com.elvisgastelum.einklauncher.domain.habits.HabitSchedule
+import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import java.io.File
 import java.time.Clock
 import java.time.DayOfWeek
@@ -31,9 +34,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -371,6 +376,65 @@ class TasksHabitsTest {
         repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))
         repo.tickHabit(read)
         assertEquals(counts, repo.counts.first())
+    }
+
+    @Test
+    fun everyOtherWriteLeavesTheHabitKeysByteIdenticalWithUnreadableEntries() = test {
+        val handle = open()
+        val repo = handle.repo
+        val habits = repo.createProject("Habits", ProjectType.HABIT_TRACKER)!!
+        val todo = repo.createProject("Errands", ProjectType.TO_DO)!!
+        val list = repo.createProject("Shopping", ProjectType.SIMPLE_LIST)!!
+        val water = repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))!!
+        repo.tickHabit(water)
+        // Entries this build cannot read, in both keys, must come through every other write as they are.
+        handle.store.edit {
+            it[habitsKey] = it[habitsKey]!!.dropLast(1) + """,{"id":99,"project":$habits,"kind":"timer"},"junk"]"""
+            it[historyKey] = """{"$water":{"2026-12-12":1,"x":"y"},"zz":3}"""
+        }
+        val before = handle.store.data.first()
+
+        // Task edits.
+        val pay = repo.add("Pay rent", projectId = todo)!!
+        val milk = repo.add("Milk", projectId = list)!!
+        repo.add("Old item", projectId = habits)
+        repo.setText(pay, "Pay the rent")
+        repo.setDone(pay, true)
+        repo.setDone(milk, true)
+        repo.setPriority(milk, TaskPriority.HIGH)
+        repo.setDueDate(pay, today)
+        repo.moveUp(milk)
+        repo.moveDown(milk)
+        // Clear list, here and everywhere.
+        repo.clearDone(todo)
+        repo.clearDone()
+        // Auto clear.
+        repo.setAutoClearEnabled(true)
+        repo.setAutoClearDelay(AutoClearDelay.DEFAULT)
+        clock.now = clock.now.plus(Duration.ofDays(400))
+        repo.runAutoClear()
+        // Project edits: rename, change type away and back, delete another project, create one.
+        repo.renameProject(todo, "Errands 2")
+        repo.setProjectType(habits, ProjectType.TO_DO)
+        repo.setProjectType(habits, ProjectType.HABIT_TRACKER)
+        repo.deleteProject(list)
+        repo.createProject("Packing", ProjectType.CHECKLIST)
+        // The last tab.
+        repo.setLastTab(TaskFilter.TODAY)
+
+        val after = handle.store.data.first()
+        assertEquals(before[habitsKey], after[habitsKey])
+        assertEquals(before[historyKey], after[historyKey])
+        assertEquals(before[nextHabitIdKey], after[nextHabitIdKey])
+    }
+
+    @Test
+    fun concurrentTicksOnACountHabitLoseNone() = test {
+        val repo = open().repo
+        val habits = repo.createProject("Habits", ProjectType.HABIT_TRACKER)!!
+        val water = repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))!!
+        coroutineScope { repeat(40) { launch(Dispatchers.Default) { repo.tickHabit(water) } } }
+        assertEquals(40, repo.habitHistory.first().count(water, today))
     }
 
     private class CountingStore : DataStore<Preferences> {
