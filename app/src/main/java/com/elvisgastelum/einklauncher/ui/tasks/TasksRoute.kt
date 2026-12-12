@@ -194,12 +194,17 @@ fun TasksRoute(
         backlogOpen = false
         taskPageFor = null
     }
+    // MVP-128: closing a task's page follows that task, so the list (which the page replaced) opens on the page holding it.
+    fun closeTaskPage() {
+        addedId = taskPageFor
+        taskPageFor = null
+    }
     // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit, then leaves the Backlog.
     BackHandler(enabled = backlogOpen) { backlogOpen = false }
     BackHandler(enabled = editingId != null) { endEdit() }
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
-    BackHandler(enabled = taskPageFor != null) { taskPageFor = null }
+    BackHandler(enabled = taskPageFor != null) { closeTaskPage() }
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
     BackHandler(enabled = checklistPage != null) { checklistPage = null }
     BackHandler(enabled = projectPage != PROJECT_PAGE_NONE) { projectPage = PROJECT_PAGE_NONE }
@@ -531,7 +536,7 @@ fun TasksRoute(
                     },
                     // The task page (MVP-128).
                     taskPageId = taskPageFor,
-                    onTaskPageChange = { taskPageFor = it },
+                    onTaskPageChange = { if (it == null) closeTaskPage() else taskPageFor = it },
                     onPickDueDate = ::chooseDueDate,
                     onPickPriority = ::choosePriority,
                     calendar = calendar,

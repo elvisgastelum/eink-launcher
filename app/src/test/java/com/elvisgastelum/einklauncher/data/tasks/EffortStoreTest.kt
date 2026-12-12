@@ -212,6 +212,27 @@ class EffortStoreTest {
     }
 
     @Test
+    fun aWholeNumberWrittenAsADecimalReadsAsThatPointAndAHugeNumberAsNone() {
+        val entry = { id: Int, effort: String ->
+            """{"id":$id,"project":6,"text":"T$id","priority":"medium","order":$id$effort}"""
+        }
+        val json = listOf(
+            entry(1, ""","effort":3.0"""),
+            entry(2, ""","effort":9007199254740997"""),
+            entry(3, ""","effort":18446744073709551629"""),
+        ).joinToString(",", "[", "]")
+
+        val tasks = TaskCodec.decode(json, TaskCodec.FORMAT_VERSION)
+
+        assertEquals(listOf(3, null, null), tasks.map { it.effort })
+        // Written back as the point it reads as, or not at all.
+        assertEquals(
+            listOf(entry(1, ""","effort":3"""), entry(2, ""), entry(3, "")).joinToString(",", "[", "]"),
+            TaskCodec.encode(tasks),
+        )
+    }
+
+    @Test
     fun anUnreadableEffortIsDroppedOnTheNextWriteAndTheRestOfTheEntryIsKept() = test {
         val handle = open()
         val unreadable = """{"id":7,"project":6,"text":"Write the hub copy","priority":"medium","order":7,""" +
@@ -237,8 +258,8 @@ class EffortStoreTest {
         val store = CountingStore()
         val repo = TasksRepository(store, clock, { ZoneOffset.UTC }, { Locale.UK })
         val work = repo.createProject("Work", ProjectType.DEVELOPMENT)!!
-        val copy = repo.add("Write the hub copy", projectId = work)!!
-        val dots = repo.add("Fix the dots", projectId = work)!!
+        val copy = repo.add(text = "Write the hub copy", projectId = work)!!
+        val dots = repo.add(text = "Fix the dots", projectId = work)!!
         repo.setEffort(dots, 2)
         val before = repo.tasks.first()
         val edits = store.edits
