@@ -24,6 +24,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskRules
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
@@ -35,6 +36,13 @@ import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistMenuItems
 import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistStatusLine
 import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentScreen
 import com.elvisgastelum.einklauncher.ui.tasks.habits.HabitsRoute
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.ShoppingPages
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.amountLabel
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.rememberShoppingPages
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.shoppingHeadings
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.shoppingItemMenuItems
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.shoppingProjectMenuItems
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.suggestionLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -68,12 +76,15 @@ import java.util.Locale
  * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
  * deletes only its done tasks). A Development project shows its own list and Backlog page ([DevelopmentScreen]); its task
  * menu adds Set date and Priority to Edit and Delete, and its Backlog page closes with Back or the system Back. A Habit
- * tracker project shows its habits ([HabitsRoute]). Every other type shows the Simple list screen for now (Shopping gets
- * its own screen later): its items only, in their manual order, checked ones below, added with no date to that project,
- * a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * tracker project shows its habits ([HabitsRoute]). A Simple list shows its items only, in their manual order, checked
+ * ones below, added with no date to that project, a tap checking or unchecking one, and a long-press menu of Edit and
+ * Delete.
  * A Checklist (MVP-133) is that screen with its steps under their groups (ticked ones stay in place), a line under the
  * title with its date and done steps, Add putting a step in the group used last, and Set date, Groups and Reset in its
  * ⋯ menu; New group and Pick a date… open full-screen pages, which Back closes without a change.
+ * A Shopping project (MVP-132) is that screen with its items grouped by aisle with their amounts, ticked ones under In
+ * the cart, earlier items suggested while typing, and Clear checked and Aisles in its ⋯ menu; its item menu adds Amount
+ * and Aisle (see the `shopping` package).
  * All projects lists every open item with its project's name, a tap marks one done, and it has no add field.
  *
  * The title opens the project pop-up (All projects, each project with its open count, + New project). New project and
@@ -143,6 +154,8 @@ fun TasksRoute(
     var checklistPage by rememberSaveable { mutableStateOf<ChecklistPage?>(null) }
     var checklistPageFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var groupName by rememberSaveable { mutableStateOf("") }
+    // Shopping (MVP-132): its Aisles, Aisle and Amount pages.
+    val shoppingPages = rememberShoppingPages()
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -173,6 +186,7 @@ fun TasksRoute(
         addedId = null
         datePageFor = null
         checklistPage = null
+        shoppingPages.close()
         completedPage = 0
         leaveCompleted()
         backlogOpen = false
@@ -185,6 +199,7 @@ fun TasksRoute(
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
     BackHandler(enabled = checklistPage != null) { checklistPage = null }
     BackHandler(enabled = projectPage != PROJECT_PAGE_NONE) { projectPage = PROJECT_PAGE_NONE }
+    BackHandler(enabled = shoppingPages.isOpen) { shoppingPages.back() }
 
     val stored = storedTab
     val all = allTasks
@@ -204,16 +219,27 @@ fun TasksRoute(
     val isToDo = project?.type == ProjectType.TO_DO
     val isDevelopment = project?.type == ProjectType.DEVELOPMENT
     val isChecklist = project?.type == ProjectType.CHECKLIST
+    val isShopping = project?.type == ProjectType.SHOPPING
     val tab = (chosenTab?.let(TaskFilter::fromStorageId) ?: stored).takeIf { it in TASK_TABS } ?: TaskFilter.ALL
     val projectTasks = remember(all, project?.id) {
         if (project == null) emptyList() else all.filter { it.projectId == project.id }
     }
     val doneTasks = remember(projectTasks) { TaskRules.sortedDone(projectTasks) }
     val doneCount = doneTasks.size
-    val openTasks = remember(projectTasks, tab, calendar, isToDo, isChecklist, project?.groups) {
+    // Shopping (MVP-132): the items by aisle, Other, then In the cart, and the header each section starts with.
+    val shoppingSections = remember(projectTasks, project, isShopping) {
+        if (isShopping && project != null) {
+            ShoppingRules.sections(projectTasks, ShoppingRules.aisles(project))
+        } else {
+            emptyList()
+        }
+    }
+    val shoppingHeadings = remember(shoppingSections) { shoppingHeadings(shoppingSections) }
+    val openTasks = remember(projectTasks, tab, calendar, isToDo, isChecklist, project?.groups, shoppingSections) {
         when {
             isToDo -> calendar.openTasks(projectTasks, tab)
             isChecklist -> ChecklistRules.steps(projectTasks, project?.groups.orEmpty())
+            isShopping -> shoppingSections.flatMap { it.items }
             else -> TaskRules.simpleList(projectTasks)
         }
     }
@@ -282,10 +308,8 @@ fun TasksRoute(
                     resetTransient()
                     scope.launchWrite { repository.setProjectType(current.id, type) }
                 },
-                typeItems = if (current.type != ProjectType.CHECKLIST) {
-                    emptyList()
-                } else {
-                    popUps.checklistMenuItems(
+                typeItems = when (current.type) {
+                    ProjectType.CHECKLIST -> popUps.checklistMenuItems(
                         project = current,
                         today = calendar.today,
                         onDate = { date -> scope.launchWrite { repository.setProjectDate(current.id, date) } },
@@ -304,6 +328,11 @@ fun TasksRoute(
                             scope.launchWrite { repository.resetChecklist(current.id) }
                         },
                     )
+                    // Shopping (MVP-132).
+                    ProjectType.SHOPPING -> popUps.shoppingProjectMenuItems(shoppingPages, doneCount) {
+                        scope.launchWrite { repository.clearChecked(current.id) }
+                    }
+                    else -> emptyList()
                 },
                 onDelete = {
                     // Straight to the project that is first once this one is gone, before the delete is stored, so the
@@ -339,6 +368,8 @@ fun TasksRoute(
                 },
             )
         }
+        // Shopping (MVP-132).
+        if (isShopping) addAll(shoppingItemMenuItems(shoppingPages, task))
         add(TaskMenuItem("Delete") { popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } } })
     }
     val openMenu: (Task) -> Unit = { task ->
@@ -414,6 +445,20 @@ fun TasksRoute(
                     scope.launchWrite { repository.setProjectDate(checklistPageProject.id, date) }
                 },
                 onBack = { checklistPage = null },
+                modifier = modifier,
+            )
+        } else if (isShopping && project != null && shoppingPages.isOpen) {
+            // Shopping (MVP-132): each callback does its write here.
+            ShoppingPages(
+                state = shoppingPages,
+                project = project,
+                items = projectTasks,
+                onAddAisle = { name -> scope.launchWrite { repository.addAisle(project.id, name) } },
+                onRenameAisle = { old, new -> scope.launchWrite { repository.renameAisle(project.id, old, new) } },
+                onMoveAisle = { name, offset -> scope.launchWrite { repository.moveAisle(project.id, name, offset) } },
+                onDeleteAisle = { name -> scope.launchWrite { repository.deleteAisle(project.id, name) } },
+                onSetAisle = { id, aisle -> scope.launchWrite { repository.setAisle(id, aisle) } },
+                onSetAmount = { id, amount -> scope.launchWrite { repository.setAmount(id, amount) } },
                 modifier = modifier,
             )
         } else if (showingCompleted && isToDo && project != null) {
@@ -512,8 +557,13 @@ fun TasksRoute(
                 )
             }
         } else {
-            // A Checklist's group headers, each over the first step of its group.
-            val groupStarts = if (isChecklist) ChecklistRules.groupStarts(openTasks) else emptyMap()
+            // A Checklist's group headers, each over the first step of its group; a Shopping list's aisles and In the
+            // cart, each over the first item of its section.
+            val headers = when {
+                isChecklist -> ChecklistRules.groupStarts(openTasks)
+                isShopping -> shoppingHeadings
+                else -> emptyMap()
+            }
             // Another project, or another type of it, starts the screen over: first page, nothing carried across.
             key(project.id, project.type) {
                 TasksScreen(
@@ -573,7 +623,28 @@ fun TasksRoute(
                     } else {
                         null
                     },
-                    header = { task -> groupStarts[task.id] },
+                    header = { task -> headers[task.id] },
+                    // Shopping (MVP-132): amounts and suggestions.
+                    trailing = { if (isShopping) amountLabel(it.amount) else null },
+                    suggestions = if (isShopping && editingId == null) {
+                        val history = project.shopping?.history.orEmpty()
+                        ShoppingRules.suggestions(fieldText, projectTasks, history).map { bought ->
+                            FieldSuggestion(suggestionLabel(bought)) {
+                                scope.launchWrite {
+                                    val id = repository.add(
+                                        bought.text,
+                                        projectId = project.id,
+                                        amount = bought.amount,
+                                        aisle = bought.aisle,
+                                    )
+                                    id?.let { addedId = it }
+                                }
+                                fieldText = ""
+                            }
+                        }
+                    } else {
+                        emptyList()
+                    },
                 )
             }
         }
