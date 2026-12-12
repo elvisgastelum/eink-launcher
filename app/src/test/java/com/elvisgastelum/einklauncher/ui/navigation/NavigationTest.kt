@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -51,6 +52,7 @@ import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.home.HOME_SHARING_SIGN_TAG
 import com.elvisgastelum.einklauncher.ui.lan.FakeLanSharing
 import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
@@ -843,5 +845,43 @@ class NavigationTest {
         assertFalse(tagExists(LAN_SHARING_TAG))
         assertTrue(lan.server.isRunning)
         assertEquals(0, lan.server.stops)
+    }
+
+    @Test
+    fun homeShowsTheSharingSignWhileSharingAndItsTapOpensTheLanScreen() = withLanSharing { lan ->
+        openLanSharingFromHome(lan)
+        compose.onNodeWithText("Start sharing").performClick()
+        settle()
+        assertTrue(lan.server.isRunning)
+
+        compose.runOnIdle { navigator.goHome() }
+        settle()
+        compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).assertIsDisplayed()
+        compose.onNodeWithText("http://192.168.1.5:8080", useUnmergedTree = true).assertIsDisplayed()
+
+        compose.onNodeWithText("LAN sharing is on").performClick()
+        settle()
+        compose.onNodeWithTag(LAN_SHARING_TAG).assertIsDisplayed()
+        assertTrue(lan.server.isRunning)
+        assertEquals(0, lan.server.stops)
+    }
+
+    @Test
+    fun stopOnHomeStopsSharingAndTheSignGoes() = withLanSharing { lan ->
+        openLanSharingFromHome(lan)
+        compose.onNodeWithText("Start sharing").performClick()
+        settle()
+        assertTrue(lan.server.isRunning)
+
+        compose.runOnIdle { navigator.goHome() }
+        settle()
+        compose.onNodeWithTag(HOME_SHARING_SIGN_TAG).assertIsDisplayed()
+
+        compose.onNode(hasText("Stop") and hasClickAction()).performClick()
+        settle()
+        assertFalse(lan.server.isRunning)
+        assertEquals(1, lan.server.stops)
+        assertFalse(tagExists(HOME_SHARING_SIGN_TAG))
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
     }
 }

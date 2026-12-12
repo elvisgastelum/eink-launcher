@@ -41,6 +41,7 @@ import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.home.moveShownFavorite
+import com.elvisgastelum.einklauncher.ui.home.rememberHomeSharing
 import com.elvisgastelum.einklauncher.ui.home.resolveFavorites
 import com.elvisgastelum.einklauncher.ui.lan.LanSharingRoute
 import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunner
@@ -195,6 +196,7 @@ fun LauncherNavHost(
                                                     onDone = { movingFavorite = null },
                                                 )
                                             },
+                                            sharing = rememberHomeSharing(),
                                         )
                                     }
                                     Destination.LIST -> AppListScreen(
