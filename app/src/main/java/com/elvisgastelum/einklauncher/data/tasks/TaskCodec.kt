@@ -5,6 +5,8 @@ import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingData
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -21,7 +23,9 @@ internal object TaskCodec {
      * Today's shape, stored under `project_tasks`: adds `project`. Bump it when the shape changes and migrate older
      * payloads in [decode]. An optional field that older builds can skip needs no bump: `state` (a Development task's
      * state, MVP-127) is written only when set, and an unknown or missing one reads as none and is kept by [encodeOver];
-     * `group` (a Checklist step's group, MVP-133) is written only when set, and a missing or unreadable one reads as none.
+     * `group` (a Checklist step's group, MVP-133) is written only when set, and a missing or unreadable one reads as none;
+     * a Shopping item's `amount` and `aisle` (MVP-132) are written only when set, and a missing or malformed one reads as
+     * none.
      */
     const val FORMAT_VERSION = 2
 
@@ -49,6 +53,9 @@ internal object TaskCodec {
             val state: Any? = task.state?.storageId ?: keptStates[task.id]
             state?.let { entry.put("state", it) }
             ChecklistCodec.writeTask(entry, task)
+            // Shopping (MVP-132): optional, written only when set, so a task without them is stored as before.
+            task.amount?.let { entry.put("amount", it) }
+            task.aisle?.let { entry.put("aisle", it) }
             array.put(entry)
         }
         return array.toString()
@@ -116,6 +123,9 @@ internal object TaskCodec {
             },
             projectId = entry.optNumber("project")?.takeIf { readsProject } ?: Project.INBOX_ID,
             state = DevelopmentState.fromStorageId(entry.opt("state") as? String),
+            // Shopping (MVP-132): a missing or malformed value reads as none.
+            amount = entry.optNumber("amount")?.takeIf { it in 1..ShoppingData.MAX_AMOUNT }?.toInt(),
+            aisle = ShoppingRules.normalizeAisle(entry.opt("aisle") as? String),
         ).let { ChecklistCodec.readTask(entry, it) }
     }
 
