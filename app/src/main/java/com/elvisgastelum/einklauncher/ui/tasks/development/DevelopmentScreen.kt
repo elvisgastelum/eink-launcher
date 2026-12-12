@@ -85,6 +85,8 @@ internal fun DevelopmentScreen(
     var undo by rememberSaveable(stateSaver = StateChangeSaver) { mutableStateOf<StateChange?>(null) }
     // Counts actions, so a change whose write ends after the next action never brings its Undo back.
     var actions by remember { mutableIntStateOf(0) }
+    // The state changes still being written, by task id and state.
+    val writing = remember { mutableSetOf<Pair<Long, DevelopmentState>>() }
     // The page the Undo belongs to: leaving or opening the Backlog by any way (the system Back included) ends it. Saved,
     // so a configuration change keeps it.
     var undoPage by rememberSaveable { mutableStateOf(backlogOpen) }
@@ -107,10 +109,19 @@ internal fun DevelopmentScreen(
         onAction()
     }
     fun move(task: Task, state: DevelopmentState) {
-        if (DevelopmentStateRules.stateOf(task) == state) return
+        val target = task.id to state
+        // A second tap before the list shows the first one's result (a double tap) is the same change: not an action.
+        if (DevelopmentStateRules.stateOf(task) == state || target in writing) return
         act()
         val at = actions
-        scope.launchWrite { repository.setState(task.id, state)?.let { if (actions == at) undo = it } }
+        writing += target
+        scope.launchWrite {
+            try {
+                repository.setState(task.id, state)?.let { if (actions == at) undo = it }
+            } finally {
+                writing -= target
+            }
+        }
     }
     val pickState: (Task) -> Unit = { task ->
         act()

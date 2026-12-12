@@ -375,6 +375,23 @@ class DevelopmentRouteTest {
     }
 
     @Test
+    fun aDoubleTapOnABoxMovesTheTaskOneStateAndKeepsItsUndo() {
+        seed("Plan", DevelopmentState.TO_DO)
+        show()
+        waitForBox("Plan", DevelopmentState.TO_DO)
+        val hold = CompletableDeferred<Unit>()
+        store.gate = hold
+        // The second tap lands before the first change is stored, on the box that still shows To do.
+        box("Plan").performClick()
+        box("Plan").performClick()
+        hold.complete(Unit)
+        store.gate = null
+        waitForStored("Plan", DevelopmentState.IN_PROGRESS)
+        waitForText(undoLabel("Plan", DevelopmentState.IN_PROGRESS))
+        waitForBox("Plan", DevelopmentState.IN_PROGRESS)
+    }
+
+    @Test
     @Config(qualifiers = "w400dp-h500dp")
     fun aLongListPagesAndABoxTapDoesNotJumpToTheTaskJustAdded() {
         for (n in 1..12) seed("Task %02d".format(n), DevelopmentState.TO_DO)
