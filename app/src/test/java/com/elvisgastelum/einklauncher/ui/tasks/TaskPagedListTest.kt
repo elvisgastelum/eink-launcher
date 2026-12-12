@@ -28,11 +28,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDot
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
 import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
+import com.elvisgastelum.einklauncher.ui.tasks.shopping.shoppingHeadings
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -259,6 +261,54 @@ class TaskPagedListTest {
         val grown = bounds(long)
         assertTrue("the row should wrap onto more lines ($before, then $grown)", grown.bottom - grown.top > before.bottom - before.top)
         assertEquals(grown.bottom, bounds("Charger").top)
+    }
+
+    /**
+     * Checks [entries] stand under each other in this order, none overlapping: a "#" entry is a header by its shown text,
+     * any other a row by its tag, which keeps its height from [rowHeights].
+     */
+    private fun assertStackedRows(rowHeights: Map<String, Float>, vararg entries: String) {
+        val shown = entries.map { entry ->
+            entry to if (entry.startsWith("#")) {
+                compose.onNodeWithText(entry.drop(1)).getUnclippedBoundsInRoot()
+            } else {
+                bounds(entry)
+            }
+        }
+        shown.zipWithNext().forEach { (upper, lower) ->
+            assertTrue("${upper.first} (${upper.second}) should end above ${lower.first} (${lower.second})", upper.second.bottom <= lower.second.top)
+        }
+        shown.filter { !it.first.startsWith("#") }.forEach { (tag, rect) ->
+            assertEquals("$tag should keep its height", rowHeights.getValue(tag), (rect.bottom - rect.top).value, 0.01f)
+        }
+        assertEquals(entries.count { it.startsWith("#") }, compose.onAllNodes(hasTestTag(TASK_HEADER_TAG)).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `a Shopping header that appears or vanishes over a shown row as items are ticked never overlaps or squeezes it`() {
+        val aisles = listOf("Dairy")
+        var list by mutableStateOf(
+            listOf(Task(id = 1, text = "Milk", order = 1, aisle = "Dairy"), Task(id = 2, text = "Cheese", order = 2, aisle = "Dairy")),
+        )
+        showStacked(
+            { ShoppingRules.sections(list, aisles).flatMap { it.items } },
+            { task -> shoppingHeadings(ShoppingRules.sections(list, aisles))[task.id] },
+        )
+        val heights = listOf("Milk", "Cheese").associateWith { bounds(it).let { rect -> (rect.bottom - rect.top).value } }
+        assertStackedRows(heights, "#DAIRY", "Milk", "Cheese")
+
+        fun tick(id: Long, done: Boolean) {
+            compose.runOnIdle { list = list.map { if (it.id == id) it.copy(doneAt = if (done) Instant.EPOCH else null) else it } }
+            compose.waitForIdle()
+        }
+        // The first into the cart: IN THE CART appears over Cheese, in its place.
+        tick(2, true)
+        assertStackedRows(heights, "#DAIRY", "Milk", "#IN THE CART", "Cheese")
+        // The last of Dairy: DAIRY vanishes over Milk, and so does the header that stood over Cheese.
+        tick(1, true)
+        assertStackedRows(heights, "#IN THE CART", "Milk", "Cheese")
+        tick(1, false)
+        assertStackedRows(heights, "#DAIRY", "Milk", "#IN THE CART", "Cheese")
     }
 
     /**
