@@ -1,7 +1,9 @@
 package com.elvisgastelum.einklauncher.domain.habits
 
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** One square of a habit's days: blank before the habit started, then from empty to black as the day fills. */
 enum class HabitShade { BLANK, EMPTY, LIGHT, DARK, BLACK }
@@ -11,6 +13,9 @@ enum class HabitBox { EMPTY, PARTIAL, FULL }
 
 /** How many of the habits due today are done. */
 data class DoneToday(val done: Int, val due: Int)
+
+/** How many of a span's days of a habit were [due] and how many of those were [done]. */
+data class DoneDays(val done: Int, val due: Int)
 
 /**
  * A habit's numbers from its stored [days] (date to count; a missing day is 0), for "today" and the week rule of a
@@ -85,15 +90,110 @@ object HabitStats {
     }
 
     /** The average count of the habit's days this month, from its start; 0 when there are none yet. */
-    fun averageThisMonth(habit: Habit, days: Map<LocalDate, Int>, calendar: TaskCalendar): Double {
-        val start = start(habit, days)
-        val today = calendar.today
-        val counted = daysBetween(today.withDayOfMonth(1), today)
-            .filter { isScheduled(habit, start, it) }
-            .filter { it != today || isDone(habit, days, today) }
+    fun averageThisMonth(habit: Habit, days: Map<LocalDate, Int>, calendar: TaskCalendar): Double =
+        average(habit, days, calendar.today.withDayOfMonth(1), calendar.today)
+
+    /**
+     * The average count of the habit's days from [first] to [today], from its start, today only once done; 0 when there
+     * are none yet.
+     */
+    fun average(habit: Habit, days: Map<LocalDate, Int>, first: LocalDate, today: LocalDate): Double {
+        val counted = dueDays(habit, days, first, today, today)
         if (counted.isEmpty()) return 0.0
         return counted.sumOf { count(days, it) }.toDouble() / counted.size
     }
+
+    /**
+     * The longest run of the habit's days done in a row up to [today], skipping days off, as [dayStreak] counts the
+     * current one: today counts once done and never breaks a run.
+     */
+    fun bestDayStreak(habit: Habit, days: Map<LocalDate, Int>, today: LocalDate): Int {
+        val start = start(habit, days)
+        var run = 0
+        var best = 0
+        for (date in daysBetween(start, today)) {
+            if (!isScheduled(habit, start, date)) continue
+            if (isDone(habit, days, date)) {
+                run++
+                best = maxOf(best, run)
+            } else if (date != today) {
+                run = 0
+            }
+        }
+        return best
+    }
+
+    /**
+     * The most weeks in a row (the locale's weeks) up to this one that met the habit, as [weeksInARow] counts the
+     * current row: this week counts once it is met and never breaks a row.
+     */
+    fun bestWeeksInARow(habit: Habit, days: Map<LocalDate, Int>, calendar: TaskCalendar): Int {
+        val start = start(habit, days)
+        val today = calendar.today
+        var weekStart = weekStart(calendar, start)
+        var run = 0
+        var best = 0
+        while (!weekStart.isAfter(today)) {
+            when (weekResult(habit, days, start, weekStart, today)) {
+                WeekResult.MET -> {
+                    run++
+                    best = maxOf(best, run)
+                }
+                WeekResult.OPEN -> Unit
+                WeekResult.BROKEN -> run = 0
+            }
+            weekStart = weekStart.plusDays(DAYS_IN_WEEK)
+        }
+        return best
+    }
+
+    /**
+     * The habit's days of [month] up to [today] (from its start, today only once done) and how many of them are done. A
+     * month after [today] or before the start has none.
+     */
+    fun monthDone(habit: Habit, days: Map<LocalDate, Int>, month: YearMonth, today: LocalDate): DoneDays {
+        val due = dueDays(habit, days, month.atDay(1), month.atEndOfMonth(), today)
+        return DoneDays(done = due.count { isDone(habit, days, it) }, due = due.size)
+    }
+
+    /**
+     * The habit's days of [month] before [today], from its start, that were not done. A number of times a week can be
+     * met on any days, so it has none.
+     */
+    fun missedDays(habit: Habit, days: Map<LocalDate, Int>, month: YearMonth, today: LocalDate): List<LocalDate> {
+        if (habit.schedule is HabitSchedule.TimesAWeek) return emptyList()
+        val start = start(habit, days)
+        val last = minOf(month.atEndOfMonth(), today.minusDays(1))
+        return daysBetween(month.atDay(1), last).filter { isScheduled(habit, start, it) && !isDone(habit, days, it) }
+    }
+
+    /** How many days from [first] to [last], both included, are done, days off too. */
+    fun doneDays(habit: Habit, days: Map<LocalDate, Int>, first: LocalDate, last: LocalDate): Int =
+        daysBetween(first, last).count { isDone(habit, days, it) }
+
+    /**
+     * The weekday with the most days done from [first] to [last]; on a tie the first of them in the [calendar]'s week.
+     * Null when no day is done.
+     */
+    fun mostOften(
+        habit: Habit,
+        days: Map<LocalDate, Int>,
+        first: LocalDate,
+        last: LocalDate,
+        calendar: TaskCalendar,
+    ): DayOfWeek? {
+        val perDay = daysBetween(first, last).filter { isDone(habit, days, it) }.groupingBy { it.dayOfWeek }.eachCount()
+        val week = List(DAYS_IN_WEEK.toInt()) { calendar.weekFields.firstDayOfWeek.plus(it.toLong()) }
+        val most = perDay.values.maxOrNull() ?: return null
+        return week.first { perDay[it] == most }
+    }
+
+    /**
+     * The shade of [date]'s square: BLANK before the habit's start and after [today]; BLACK when done; for a count habit
+     * DARK from half the target and LIGHT from a quarter; LIGHT for a day off with nothing done; EMPTY otherwise.
+     */
+    fun shade(habit: Habit, days: Map<LocalDate, Int>, date: LocalDate, today: LocalDate): HabitShade =
+        shade(habit, days, start(habit, days), date, today)
 
     /**
      * The last [count] days up to [today], oldest first: BLANK before the start; BLACK when done; for a count habit DARK
@@ -101,17 +201,7 @@ object HabitStats {
      */
     fun lastDays(habit: Habit, days: Map<LocalDate, Int>, today: LocalDate, count: Int = 7): List<HabitShade> {
         val start = start(habit, days)
-        return daysBetween(today.minusDays(count - 1L), today).map { date ->
-            val value = count(days, date)
-            when {
-                date.isBefore(start) -> HabitShade.BLANK
-                HabitRules.isDone(habit, value) -> HabitShade.BLACK
-                habit.kind == HabitKind.COUNT && value * 2 >= habit.target && value > 0 -> HabitShade.DARK
-                habit.kind == HabitKind.COUNT && value * 4 >= habit.target && value > 0 -> HabitShade.LIGHT
-                !isScheduled(habit, start, date) -> HabitShade.LIGHT
-                else -> HabitShade.EMPTY
-            }
-        }
+        return daysBetween(today.minusDays(count - 1L), today).map { date -> shade(habit, days, start, date, today) }
     }
 
     /** Today's box for today's [count]. */
@@ -169,6 +259,39 @@ object HabitStats {
         }
     }
 
+    /** [shade] for the habit's [start], worked out once for many days. */
+    internal fun shade(
+        habit: Habit,
+        days: Map<LocalDate, Int>,
+        start: LocalDate,
+        date: LocalDate,
+        today: LocalDate,
+    ): HabitShade {
+        val value = count(days, date)
+        return when {
+            date.isBefore(start) || date.isAfter(today) -> HabitShade.BLANK
+            HabitRules.isDone(habit, value) -> HabitShade.BLACK
+            habit.kind == HabitKind.COUNT && value * 2 >= habit.target && value > 0 -> HabitShade.DARK
+            habit.kind == HabitKind.COUNT && value * 4 >= habit.target && value > 0 -> HabitShade.LIGHT
+            !isScheduled(habit, start, date) -> HabitShade.LIGHT
+            else -> HabitShade.EMPTY
+        }
+    }
+
+    /** The habit's days from [first] to [last] that count: from its start, up to [today], and today only once done. */
+    private fun dueDays(
+        habit: Habit,
+        days: Map<LocalDate, Int>,
+        first: LocalDate,
+        last: LocalDate,
+        today: LocalDate,
+    ): List<LocalDate> {
+        val start = start(habit, days)
+        return daysBetween(maxOf(first, start), minOf(last, today))
+            .filter { isScheduled(habit, start, it) }
+            .filter { it != today || isDone(habit, days, today) }
+    }
+
     private fun isScheduled(habit: Habit, start: LocalDate, date: LocalDate): Boolean {
         if (date.isBefore(start)) return false
         return when (val schedule = habit.schedule) {
@@ -183,12 +306,12 @@ object HabitStats {
     private fun count(days: Map<LocalDate, Int>, date: LocalDate): Int = days[date] ?: 0
 
     /** The first day of [date]'s week in [calendar]'s locale. */
-    private fun weekStart(calendar: TaskCalendar, date: LocalDate): LocalDate =
+    internal fun weekStart(calendar: TaskCalendar, date: LocalDate): LocalDate =
         date.with(calendar.weekFields.dayOfWeek(), 1)
 
     /** Every day from [first] to [last], both included; none when [last] is before [first]. */
-    private fun daysBetween(first: LocalDate, last: LocalDate): List<LocalDate> =
+    internal fun daysBetween(first: LocalDate, last: LocalDate): List<LocalDate> =
         generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
 
-    private const val DAYS_IN_WEEK = 7L
+    internal const val DAYS_IN_WEEK = 7L
 }

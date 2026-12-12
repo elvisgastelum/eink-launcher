@@ -52,6 +52,15 @@ object HabitRules {
         HabitKind.COUNT -> count + 1
     }
 
+    /**
+     * The count a tap on a day of the habit's month page leaves: a done day goes back to 0, and any other day takes the
+     * whole target, so a yes or no habit turns between 0 and 1.
+     */
+    fun fix(habit: Habit, count: Int): Int = if (isDone(habit, count)) 0 else habit.target
+
+    /** The count the count habit page's "−" leaves: one less, never below 0. */
+    fun lessOne(count: Int): Int = (count - 1).coerceAtLeast(0)
+
     /** True when [count] meets the habit's daily target. */
     fun isDone(habit: Habit, count: Int): Boolean = count >= habit.target
 
