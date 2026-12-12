@@ -56,9 +56,10 @@
   .ico svg { width:26px; height:26px; }
   .footer { position:absolute; left:0; bottom:10px; font-weight:600; font-size:14.4px; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-  .dots { position:absolute; right:-10px; top:42%; display:flex; flex-direction:column; gap:11px; }
-  .dots i { width:8px; height:8px; border-radius:50%; background:#000; display:block; }
-  .dots i.o { background:#fff; border:2px solid #000; }
+  /* Page dots: README "Page indicators (MVP-104)", text size M at 0.72 px/dp */
+  .dots { position:absolute; right:-4.5px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:7.2px; }
+  .dots i { box-sizing:border-box; width:8.6px; height:8.6px; border-radius:2.9px; background:#000; display:block; }
+  .dots i.o { background:#fff; border:1.7px solid #000; }
   .az { position:absolute; right:-10px; top:58px; display:flex; flex-direction:column; align-items:center; gap:1px; font-weight:700; font-size:11.5px; line-height:15.5px; }
   .az b { font-size:16px; font-weight:900; }
 
@@ -173,7 +174,7 @@
       <div class="fav" style="margin-top:14px">
         <div>Read</div><div>CrossPoint</div><div>Bank</div><div>Browser</div><div>Share</div><div>WhatsApp<sup> *</sup></div><div>T3 Code</div><div>E-Ink Pomodoro</div><div>Calendar</div><div>Camera</div>
       </div>
-      <div class="dots" style="top:46%"><i></i><i class="o"></i></div>
+      <div class="dots"><i></i><i class="o"></i></div>
       <div class="footer">Read 20 pages today</div>
       <div class="ico" style="bottom:-2px; right:-6px"><svg viewBox="0 0 24 24"><g fill="#000"><circle cx="5" cy="5" r="2.4"/><circle cx="12" cy="5" r="2.4"/><circle cx="19" cy="5" r="2.4"/><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="12" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/></g></svg></div>
     </div><div class="gesture"></div></div></div>
@@ -204,7 +205,7 @@
     <div class="safe kbopen">
       <div class="field" style="margin-top:6px">bi|</div>
       <div class="list" style="margin-top:6px"><div>Bigme OS5.0</div><div>Bigme V2T</div><div>BigmeCloud</div><div>BigmeGPT</div><div>Mobile Banking</div></div>
-      <div class="dots" style="top:30%"><i></i><i class="o"></i></div>
+      <div class="dots"><i></i><i class="o"></i></div>
     </div><div class="kb">KEYBOARD</div></div></div>
     <p class="note">The results sit above the keyboard, with page dots when needed. With no match it shows <b>No apps match</b>. The keyboard's Go key opens the only match.</p></div>
 <div class="cell"><div class="cap">5 · App menu (long-press)</div><div class="zoom"><div class="phone">
@@ -219,7 +220,7 @@
     </div></div></div>
     <p class="note">This is a bottom sheet with a heavy top rule. Each item is only as wide as its text. An error such as a full favorites list shows above the items. Uninstall hands off to Android's own dialog.</p></div>
 <div class="cell"><div class="cap">5b · App menu · from a favorite</div><div class="zoom"><div class="phone"><div class="sb"><span>19:07</span><span>4G ▮ 76%</span></div><div class="safe"><div class="list" style="margin-top:60px; opacity:.35"><div>Read</div><div>CrossPoint</div><div>Bank</div></div></div><div class="veil"></div><div class="sheet"><div class="head">Bank</div><div class="it">Move</div><div class="it">Remove from favorites</div><div class="it">Rename</div><div class="it">Hide</div><div class="it">App info</div><div class="it">Uninstall</div><div style="display:flex; justify-content:flex-end"><span class="btn">Cancel</span></div></div><div class="gesture"></div></div></div><p class="note"><b>Move</b> comes first, but only when you long-press a favorite on home. From the app list the menu stays as it was.</p></div>
-<div class="cell"><div class="cap">5a · Home · moving a favorite</div><div class="zoom"><div class="phone"><div class="sb"><span>19:07</span><span>4G ▮ 76%</span></div><div class="safe"><div class="clock">19:07</div><div class="meta">Moving Bank</div><div class="fav" style="margin-top:14px"><div class="">Read</div><div class="u">Bank</div><div class="">CrossPoint</div><div class="">Browser</div><div class="">Share</div><div class="">WhatsApp</div><div class="">T3 Code</div><div class="">E-Ink Pomodoro</div></div><div class="dots" style="top:46%"><i></i><i class="o"></i></div><div class="controls"><span class="btn">Up</span><span class="btn">Down</span><span class="btn filled">Done</span></div></div><div class="gesture"></div></div></div><p class="note">The favorite you are moving is underlined. <b>Up</b> and <b>Down</b> move it one place, crossing to the next or previous page when needed. <b>Done</b>, Back or tapping another app ends the move. Each step is saved as you go. The status line reads "Moving Bank", and the icons and footer hide until you finish.</p></div>
+<div class="cell"><div class="cap">5a · Home · moving a favorite</div><div class="zoom"><div class="phone"><div class="sb"><span>19:07</span><span>4G ▮ 76%</span></div><div class="safe"><div class="clock">19:07</div><div class="meta">Moving Bank</div><div class="fav" style="margin-top:14px"><div class="">Read</div><div class="u">Bank</div><div class="">CrossPoint</div><div class="">Browser</div><div class="">Share</div><div class="">WhatsApp</div><div class="">T3 Code</div><div class="">E-Ink Pomodoro</div></div><div class="dots"><i></i><i class="o"></i></div><div class="controls"><span class="btn">Up</span><span class="btn">Down</span><span class="btn filled">Done</span></div></div><div class="gesture"></div></div></div><p class="note">The favorite you are moving is underlined. <b>Up</b> and <b>Down</b> move it one place, crossing to the next or previous page when needed. <b>Done</b>, Back or tapping another app ends the move. Each step is saved as you go. The status line reads "Moving Bank", and the icons and footer hide until you finish.</p></div>
 <div class="cell"><div class="cap">6 · Rename</div><div class="zoom"><div class="phone">
     <div class="sb"><span>19:07</span><span>4G ▮ 76%</span></div>
     <div class="veil"></div>
@@ -488,7 +489,7 @@
       <div class="meta">Thu, Dec 10 · 76% · 3 <svg viewBox="0 0 24 24" width="13" height="13" style="vertical-align:-1px"><path d="M12 2a6 6 0 0 0-6 6v4.5L4 16v1h16v-1l-2-3.5V8a6 6 0 0 0-6-6z"/><path d="M9.5 19a2.5 2.5 0 0 0 5 0z"/></svg></div>
       <div class="ico" style="top:4px; right:-6px"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><path d="M11 18h2"/></svg></div>
       <div class="fav" style="margin-top:14px"><div>Read</div><div>CrossPoint</div><div>Bank</div><div>Browser</div><div>Share</div><div>WhatsApp</div><div>T3 Code</div><div>E-Ink Pomodoro</div><div>Calendar</div></div>
-      <div class="dots" style="top:40%"><i></i><i class="o"></i></div>
+      <div class="dots"><i></i><i class="o"></i></div>
       <div class="signbar"><div class="l1"><span>LAN sharing is on</span><span>Stop</span></div><div class="l2">http://hibreak.local:8080</div></div>
       <div class="footer">Read 20 pages today</div>
       <div class="ico" style="bottom:-2px; right:-6px"><svg viewBox="0 0 24 24"><g fill="#000"><circle cx="5" cy="5" r="2.4"/><circle cx="12" cy="5" r="2.4"/><circle cx="19" cy="5" r="2.4"/><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="19" cy="12" r="2.4"/><circle cx="5" cy="19" r="2.4"/><circle cx="12" cy="19" r="2.4"/><circle cx="19" cy="19" r="2.4"/></g></svg></div>
