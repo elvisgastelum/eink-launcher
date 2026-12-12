@@ -76,13 +76,11 @@ class SettingsRepository(
 
     /**
      * Stores the [LanName.normalize]d [value] and returns true, or stores nothing and returns false when it is not
-     * valid. Saving the default made from the phone's name removes the stored name instead, so the name keeps
-     * following the phone; the default is never stored.
+     * valid. A typed name is stored even when it equals the default made from the phone's name, so it always wins.
      */
     suspend fun setLanName(value: String): Boolean {
         val name = LanName.validOrNull(value) ?: return false
-        val isDefault = name == defaultLanName()
-        edit { if (isDefault) it.remove(Keys.LAN_NAME) else it[Keys.LAN_NAME] = name }
+        edit { it[Keys.LAN_NAME] = name }
         return true
     }
 
@@ -202,7 +200,7 @@ class SettingsRepository(
 
     /**
      * The LAN name used while no valid one is stored: made from the phone's own name each time it is read
-     * ([settings] reads it again when the phone is renamed) and never stored.
+     * ([settings] reads it again when the phone is renamed). Reading it never stores it.
      */
     fun defaultLanName(): String = LanName.fromDeviceName(deviceName.deviceName())
 

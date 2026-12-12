@@ -209,15 +209,28 @@ class LanNameEditorTest {
     }
 
     @Test
-    fun resetThenSaveFollowsThePhonesNameAgain() {
+    fun resetFillsThePhonesNameAndSaveStoresItAsTyped() {
         runBlocking { repository.setLanName("kitchen") }
         render("kitchen")
         click("Reset")
+        field().assertTextEquals("hibreak-s", includeEditableText = true)
+        assertEquals("kitchen", stored().lanName)
         click("Save")
         waitFor { backs == 1 }
         assertEquals("hibreak-s", stored().lanName)
         phoneName = "Reader"
-        assertEquals("reader", stored().lanName)
+        assertEquals("hibreak-s", stored().lanName)
+    }
+
+    @Test
+    fun saveWithoutChangesKeepsAStoredNameThatEqualsThePhonesDefault() {
+        phoneName = "Kitchen"
+        runBlocking { repository.setLanName("kitchen") }
+        render("kitchen")
+        click("Save")
+        waitFor { backs == 1 }
+        phoneName = "Reader"
+        assertEquals("kitchen", stored().lanName)
     }
 
     @Test

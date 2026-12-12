@@ -793,7 +793,7 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun savingThePhonesDefaultStoresNothingSoTheNameFollowsThePhone() = test {
+    fun savingANameEqualToThePhonesDefaultStoresIt() = test {
         val file = File(tmp.root, "settings.preferences_pb")
         val fake = FakeDeviceName("Hibreak S")
         val handle = open(file, fake)
@@ -801,9 +801,22 @@ class SettingsRepositoryTest {
         assertTrue(handle.repo.setLanName("Hibreak-S"))
         assertEquals("hibreak-s", handle.repo.current().lanName)
         fake.name.value = "Reader"
-        assertEquals("reader", handle.repo.current().lanName)
+        assertEquals("hibreak-s", handle.repo.current().lanName)
         handle.job.cancelAndJoin()
-        assertNull(readRaw(file)[stringPreferencesKey("lan_name")])
+        assertEquals("hibreak-s", readRaw(file)[stringPreferencesKey("lan_name")])
+    }
+
+    @Test
+    fun savingTheStoredNameUnchangedKeepsItWhenItEqualsThePhonesDefault() = test {
+        val file = File(tmp.root, "settings.preferences_pb")
+        val fake = FakeDeviceName("Kitchen")
+        val handle = open(file, fake)
+        assertTrue(handle.repo.setLanName("kitchen"))
+        assertTrue(handle.repo.setLanName("kitchen"))
+        fake.name.value = "Reader"
+        assertEquals("kitchen", handle.repo.current().lanName)
+        handle.job.cancelAndJoin()
+        assertEquals("kitchen", readRaw(file)[stringPreferencesKey("lan_name")])
     }
 
     @Test
