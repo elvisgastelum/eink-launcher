@@ -28,6 +28,7 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -128,7 +129,9 @@ class SettingsTextFitTest {
 
     private fun toFirstPage() = compose.toFirstPage(::settle)
 
-    /** Fails (collecting every problem) when any text on screen is cut or any tap target is under 48 dp. */
+    /**
+     * Fails (collecting every problem) when any text on screen is cut or any tap target but a page dot is under 48 dp.
+     */
     private fun assertNothingCut(context: String, size: TextSize, failures: MutableList<String>) {
         val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
@@ -147,7 +150,12 @@ class SettingsTextFitTest {
                     failures += "CUT \"$text\" @$size ($context): ellipsized=$ellipsized tooWide=$tooWide tooShort=$tooShort lines=${result.lineCount} size=${result.size} constraints=${result.layoutInput.constraints} pH=${result.multiParagraph.height} exceedMax=${result.multiParagraph.didExceedMaxLines} ovf=${result.layoutInput.overflow} maxLines=${result.layoutInput.maxLines} firstLineH=${result.getLineBottom(0) - result.getLineTop(0)} w=${result.getLineRight(0)}"
                 }
             }
-        compose.onAllNodes(hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+        // The page dots' bands are exempt: each reaches halfway to the next dot (MVP-141), so it is one dot pitch
+        // tall, inside a strip that stays 48 dp wide and at least 48 dp tall.
+        compose.onAllNodes(
+            hasClickAction() and !hasAnyAncestor(hasTestTag(PAGE_DOTS_TAG)),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().forEach { node ->
             val heightDp = node.boundsInRoot.height / density
             if (heightDp < 48f) {
                 val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") ?: "<no text>"
