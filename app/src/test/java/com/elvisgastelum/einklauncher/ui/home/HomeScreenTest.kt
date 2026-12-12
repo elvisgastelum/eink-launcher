@@ -228,15 +228,15 @@ class HomeScreenTest {
     private fun hasDots() = compose.hasPageDots()
 
     @Test
-    fun `sideways swipes and double tap run the saved bindings and swipe down on the first page does nothing`() {
-        var ltr = 0
-        var rtl = 0
+    fun `sideways swipes open tasks and the app list, double tap and long press run their handlers and swipe down on the first page does nothing`() {
+        var tasks = 0
+        var apps = 0
         var taps = 0
         show(
             favorites(3),
             gestures = LauncherGestureActions(
-                onSwipeLeftToRight = { ltr++ },
-                onSwipeRightToLeft = { rtl++ },
+                onOpenTasks = { tasks++ },
+                onOpenAppList = { apps++ },
                 onDoubleTap = { taps++ },
             ),
         )
@@ -252,10 +252,13 @@ class HomeScreenTest {
         settle()
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { doubleClick(Offset(px(180f), px(550f))) }
         settle()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { longClick(Offset(px(180f), px(550f))) }
+        settle()
         swipePage(up = false)
-        assertEquals(1, ltr)
-        assertEquals(1, rtl)
+        assertEquals(1, tasks)
+        assertEquals(1, apps)
         assertEquals(1, taps)
+        assertEquals(1, openSettings)
         assertEquals(0, pageFlips)
     }
 

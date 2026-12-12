@@ -68,8 +68,9 @@ private const val PAGE_SLOT = "page"
  * the last page (with a query, only when the query matches that label). Pages turn instantly: swipe up is the next
  * page and swipe down the previous one; swipe down on the first page focuses the search field and brings up the
  * keyboard, keeping a typed query. A left-to-right swipe returns home: it closes the list through [onClose] and
- * discards a typed query. A right-to-left swipe and double tap on empty space run the saved gesture bindings
- * (`resolveSwipe` holds these rules for every screen). There are no tap zones and no "n / N" text: with a blank
+ * discards a typed query. A right-to-left swipe does nothing; a double tap on empty space refreshes the screen and a
+ * long-press there opens Settings, while a row's long-press opens its menu (`resolveSwipe` holds the swipe rules for
+ * every screen). There are no tap zones and no "n / N" text: with a blank
  * query the right edge shows the A-Z index (the current letter is marked; tap or slide to jump), and while a query
  * is typed it shows page dots instead,
  * drawn where the design draws them. With no app matching, the page says "No apps match", aligned like the rows; the
@@ -157,7 +158,7 @@ fun AppListScreen(
     val screenGestures = ScreenGestures(
         GestureScreen.AppList,
         onGoHome = { close() },
-        onFocusSearch = { focusSearchField() },
+        onFocusField = { focusSearchField() },
     )
 
     // Launching clears the search so the launcher returns to the unfiltered first page.

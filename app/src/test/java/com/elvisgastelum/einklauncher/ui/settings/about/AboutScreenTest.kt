@@ -73,8 +73,6 @@ class AboutScreenTest {
     private lateinit var repository: SettingsRepository
 
     private var doubleTaps = 0
-    private var leftToRight = 0
-    private var rightToLeft = 0
 
     private val licences = listOf(
         "E-Ink Launcher \u00B7 Apache-2.0" to "Apache-2.0.txt",
@@ -104,8 +102,6 @@ class AboutScreenTest {
             EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
                 ProvideLauncherGestures(
                     LauncherGestureActions(
-                        onSwipeLeftToRight = { leftToRight++ },
-                        onSwipeRightToLeft = { rightToLeft++ },
                         onDoubleTap = { doubleTaps++ },
                     ),
                 ) {
@@ -566,12 +562,11 @@ class AboutScreenTest {
         openAbout()
         doubleTapEmptySpace("pagedScreen")
         assertEquals(1, doubleTaps)
-        swipeSideways(leftToRight = true)
-        assertEquals(1, leftToRight)
-        assertEquals(0, rightToLeft)
         swipeSideways(leftToRight = false)
-        assertEquals(1, rightToLeft)
-        assertEquals(1, leftToRight)
+        compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+        assertEquals(1, doubleTaps)
+        swipeSideways(leftToRight = true)
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertEquals(1, doubleTaps)
     }
 
@@ -582,12 +577,12 @@ class AboutScreenTest {
         openLicence("Inter \u00B7 OFL")
         doubleTapEmptySpace(LICENCE_TEXT_AREA_TAG, Offset(px(120), px(100)))
         assertEquals(1, doubleTaps)
-        swipeSideways(leftToRight = true)
-        assertEquals(1, leftToRight)
-        assertEquals(0, rightToLeft)
         swipeSideways(leftToRight = false)
-        assertEquals(1, rightToLeft)
-        assertEquals(1, leftToRight)
+        compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG).assertIsDisplayed()
+        assertEquals(1, doubleTaps)
+        swipeSideways(leftToRight = true)
+        compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG).assertDoesNotExist()
         assertEquals(1, doubleTaps)
     }
 

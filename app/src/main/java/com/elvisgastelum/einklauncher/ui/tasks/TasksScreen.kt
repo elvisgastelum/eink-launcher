@@ -60,6 +60,9 @@ import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.ui.components.NoMotionTextField
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.util.Locale
@@ -111,6 +114,10 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * the first one when [tab] changes. A task whose page is shown whenever it lands on another page is named by
  * [followId] (for example the task just added).
  *
+ * The list's gestures are the Tasks ones (`resolveSwipe`): swipe down on its first page puts the cursor in the field
+ * and opens the keyboard, ready for a new task (not during a move, when the field is hidden); right to left goes home
+ * through [onGoHome].
+ *
  * While the field has a focus it got in touch mode (design B, with the on-screen keyboard up) the screen is in adding
  * mode: the tabs, Close and the Completed bar are not composed (the title keeps its height) and the list takes the
  * space under the field; [onAddingStart] is called when it starts. Add, Save, the keyboard's Done and Back end it by
@@ -141,6 +148,7 @@ internal fun TasksScreen(
     onOpenCompleted: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onGoHome: () -> Unit = {},
     onTaskLongPress: ((Task) -> Unit)? = null,
     editingId: Long? = null,
     move: TaskMove? = null,
@@ -173,6 +181,19 @@ internal fun TasksScreen(
         onSubmit(it)
         focusManager.clearFocus(force = true)
     }
+    // The keyboard is asked for too, as the field may already hold the focus with it hidden.
+    val listGestures = ScreenGestures(
+        GestureScreen.Tasks,
+        onGoHome = onGoHome,
+        onFocusField = if (move == null) {
+            {
+                field.requestFocus()
+                keyboard?.show()
+            }
+        } else {
+            null
+        },
+    )
     Column(
         modifier
             .fillMaxSize()
@@ -225,30 +246,32 @@ internal fun TasksScreen(
                 modifier = Modifier.padding(horizontal = space, vertical = EInkTheme.spacing.XS),
             )
         }
-        TaskPagedList(
-            tasks = tasks,
-            title = ::taskTitle,
-            subtitle = { dueLabel(it, calendar, locale) },
-            page = page,
-            onPageChange = { page = it },
-            modifier = Modifier.weight(1f).padding(start = space),
-            // Not while adding: the list resizes then, and must not jump to the last new task (see onAddingStart).
-            followId = move?.task?.id ?: followId.takeUnless { adding },
-            empty = {
-                Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
-                Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
-            },
-        ) { task ->
-            TaskRow(
-                title = taskTitle(task),
-                subtitle = dueLabel(task, calendar, locale),
-                checked = false,
-                grey = task.priority == TaskPriority.LOW,
-                onToggle = { if (move != null) move.onDone() else onToggleDone(task) },
-                // Stays set during a move (see TaskRow), but does nothing then.
-                onLongPress = onTaskLongPress?.let { open -> { if (move == null) open(task) } },
-                underlined = task.id == move?.task?.id,
-            )
+        ProvideScreenGestures(listGestures) {
+            TaskPagedList(
+                tasks = tasks,
+                title = ::taskTitle,
+                subtitle = { dueLabel(it, calendar, locale) },
+                page = page,
+                onPageChange = { page = it },
+                modifier = Modifier.weight(1f).padding(start = space),
+                // Not while adding: the list resizes then, and must not jump to the last new task (see onAddingStart).
+                followId = move?.task?.id ?: followId.takeUnless { adding },
+                empty = {
+                    Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
+                    Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
+                },
+            ) { task ->
+                TaskRow(
+                    title = taskTitle(task),
+                    subtitle = dueLabel(task, calendar, locale),
+                    checked = false,
+                    grey = task.priority == TaskPriority.LOW,
+                    onToggle = { if (move != null) move.onDone() else onToggleDone(task) },
+                    // Stays set during a move (see TaskRow), but does nothing then.
+                    onLongPress = onTaskLongPress?.let { open -> { if (move == null) open(task) } },
+                    underlined = task.id == move?.task?.id,
+                )
+            }
         }
         if (move != null) {
             MoveControls(move, tasks)

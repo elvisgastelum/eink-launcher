@@ -83,8 +83,6 @@ class AppListPagingTest {
     private val launcherSettings = "E-Ink Launcher Settings"
     private var settingsOpened = 0
     private var searchFocused = 0
-    private var ltr = 0
-    private var rtl = 0
     private var doubleTaps = 0
     private var keyboardShows = 0
     private var keyboardHides = 0
@@ -135,8 +133,6 @@ class AppListPagingTest {
         CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
             ProvideLauncherGestures(
                 LauncherGestureActions(
-                    onSwipeLeftToRight = { ltr++ },
-                    onSwipeRightToLeft = { rtl++ },
                     onDoubleTap = { doubleTaps++ },
                 ),
             ) {
@@ -293,13 +289,12 @@ class AppListPagingTest {
     }
 
     @Test
-    fun leftToRightClosesWhileRightToLeftAndDoubleTapRunBindings() {
+    fun leftToRightClosesWhileRightToLeftDoesNothingAndDoubleTapRuns() {
         show(apps(3))
         slide(60)
         assertEquals(1, closes)
-        assertEquals(0, ltr)
         slide(-60)
-        assertEquals(1, rtl)
+        assertEquals(1, closes)
         compose.onNodeWithTag(APP_LIST_PAGE_TAG).performTouchInput { doubleClick(Offset(width * 0.3f, height * 0.9f)) }
         settle()
         assertEquals(1, doubleTaps)
@@ -314,8 +309,6 @@ class AppListPagingTest {
         slide(60)
         slide(-60)
         assertEquals(1, closes)
-        assertEquals(0, ltr)
-        assertEquals(1, rtl)
         assertEquals(0, flips)
         assertTrue(exists("App 00"))
     }
@@ -502,8 +495,6 @@ class AppListPagingTest {
         assertEquals(0, closes)
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
         assertEquals(0, keyboardShows)
-        assertEquals(0, ltr)
-        assertEquals(0, rtl)
         assertTrue(flips >= 1)
         val pages = listOf(0) + (0..6).map { all.indexOfFirst { a -> a.label.startsWith('A' + it) } / rows }
         assertEquals(pages.zipWithNext().count { (a, b) -> a != b }, flips)
@@ -522,8 +513,6 @@ class AppListPagingTest {
         }
         settle()
         assertEquals(0, closes)
-        assertEquals(0, ltr)
-        assertEquals(0, rtl)
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
         assertEquals(0, keyboardShows)
     }

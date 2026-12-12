@@ -58,6 +58,7 @@ import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.LAUNCHER_SETTINGS_LABEL
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
@@ -468,17 +469,6 @@ class NavigationTest {
     }
 
     @Test
-    fun searchBindingLeftToRightOnHomeOpensListWithSearchFocused() {
-        show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
-        settle()
-        swipeRightOn(HOME_SCREEN_TAG)
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
-        assertFalse(navigator.focusSearch.value)
-    }
-
-    @Test
     fun defaultRightToLeftOnHomeOpensListWithoutSearchFocus() {
         show()
         swipeLeftOn(HOME_SCREEN_TAG)
@@ -487,24 +477,14 @@ class NavigationTest {
     }
 
     @Test
-    fun changedBindingAppliesWithoutRestart() {
+    fun aBindingChangedWhileRunningIsIgnored() {
         show()
         compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.Settings) }
         settle()
         doubleTapOn(HOME_SCREEN_TAG)
-        compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
-        assertEquals(0, flashes)
-    }
-
-    @Test
-    fun settingsScreenRunsBindings() {
-        show()
-        navigator.openSettings()
-        settle()
-        doubleTapOn(SETTINGS_SCREEN_TAG)
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(SETTINGS_SCREEN_TAG))
         assertEquals(1, flashes)
-        swipeLeftOn(SETTINGS_SCREEN_TAG)
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -512,7 +492,7 @@ class NavigationTest {
         show()
         navigator.openSettings()
         settle()
-        swipeRightOn(SETTINGS_SCREEN_TAG)
+        compose.runOnIdle { navigator.openTasks() }
         waitForTasksLoaded()
         assertEquals(Destination.TASKS, navigator.destination.value)
 
@@ -528,7 +508,8 @@ class NavigationTest {
         show()
         navigator.openSettings()
         settle()
-        swipeLeftOn(SETTINGS_SCREEN_TAG)
+        compose.runOnIdle { navigator.openList() }
+        settle()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
 
         swipeRightOn(APP_LIST_PAGE_TAG)
@@ -542,7 +523,7 @@ class NavigationTest {
         show()
         navigator.openSettings()
         settle()
-        swipeRightOn(SETTINGS_SCREEN_TAG)
+        compose.runOnIdle { navigator.openTasks() }
         waitForTasksLoaded()
 
         compose.onNodeWithText("Close").performClick()
@@ -550,60 +531,32 @@ class NavigationTest {
         assertEquals(Destination.SETTINGS, navigator.destination.value)
     }
 
-    @Test
-    fun settingsScreenLeftToRightOpensListWithSearch() {
-        show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
-        navigator.openSettings()
-        settle()
-        swipeRightOn(SETTINGS_SCREEN_TAG)
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
-    }
-
     private fun openPermissionPage() {
         show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen) }
+        compose.runOnIdle { navigator.openPermission(OptInService.ACCESSIBILITY) }
         settle()
-        doubleTapOn(HOME_SCREEN_TAG)
         compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
     }
 
     @Test
-    fun permissionPageLeftToRightRunsSearchBinding() {
+    fun permissionPageLeftToRightIsBack() {
         openPermissionPage()
-        compose.runOnIdle {
-            currentSettings = LauncherSettings(
-                firstRunDone = true,
-                actionBindings = LauncherSettings().actionBindings +
-                    (ActionBinding.DOUBLE_TAP to LauncherAction.LockScreen) +
-                    (ActionBinding.SWIPE_LEFT_TO_RIGHT to LauncherAction.Search),
-            )
-        }
-        settle()
         swipeRightOn(PERMISSION_EXPLANATION_TAG)
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
     }
 
     @Test
-    fun permissionPageRightToLeftRunsAppListBinding() {
+    fun permissionPageRightToLeftDoesNothing() {
         openPermissionPage()
         swipeLeftOn(PERMISSION_EXPLANATION_TAG)
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        assertFalse(navigator.focusSearch.value)
+        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
+        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
-    fun systemActionWithServiceOffOpensPermissionPage() {
-        show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen) }
-        settle()
-        doubleTapOn(HOME_SCREEN_TAG)
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-
-        compose.runOnIdle { currentSettings = LauncherSettings(firstRunDone = true) }
-        settle()
+    fun doubleTapOnThePermissionPageFlashesAndBackReturnsHome() {
+        openPermissionPage()
         doubleTapOn(PERMISSION_EXPLANATION_TAG)
         assertEquals(1, flashes)
 
@@ -618,6 +571,13 @@ class NavigationTest {
         doubleTapOn(FIRST_RUN_SCREEN_TAG)
         assertEquals(1, flashes)
 
+        compose.onNodeWithTag(FIRST_RUN_SCREEN_TAG).performTouchInput { longClick(Offset(5f, centerY)) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        settle()
+        compose.onNodeWithTag(FIRST_RUN_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(tagExists(SETTINGS_SCREEN_TAG))
+
         swipeRightOn(FIRST_RUN_SCREEN_TAG)
         swipeLeftOn(FIRST_RUN_SCREEN_TAG)
         compose.onNodeWithTag(FIRST_RUN_SCREEN_TAG).assertIsDisplayed()
@@ -628,9 +588,8 @@ class NavigationTest {
     @Test
     fun backFromSettingsReturnsToTheOpener() {
         show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.Settings) }
+        navigator.openSettings()
         settle()
-        doubleTapOn(HOME_SCREEN_TAG)
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertIsDisplayed()
         pressBack()
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()

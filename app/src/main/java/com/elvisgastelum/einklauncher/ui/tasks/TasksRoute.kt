@@ -42,7 +42,9 @@ import java.util.Locale
  * Completed page or starts another add. The Completed page is opened by the bar, on its first page, and closed by its
  * Back or the system Back; Back on the Tasks list itself is left to the caller, and Close calls [onClose]. A
  * right-to-left swipe on the list, the Completed page or the month page calls [onGoHome], home from anywhere; a
- * left-to-right swipe there runs its saved binding (`resolveSwipe` holds these rules for every screen).
+ * left-to-right swipe there is Android's Back, so it closes the Completed or month page and leaves the list to the
+ * caller; on the list's first page a swipe down puts the cursor in the Add field (`resolveSwipe` holds these rules
+ * for every screen).
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
  * PopUpHost. Edit puts the task's text in the field and Add reads Save; the text typed before comes back after
@@ -191,7 +193,8 @@ fun TasksRoute(
             ),
         )
     }
-    ProvideScreenGestures(ScreenGestures(GestureScreen.Tasks, onGoHome = onGoHome)) {
+    // Completed and the due date page are Tasks' sub-pages: their gestures are the list's, without its Add field.
+    ProvideScreenGestures(ScreenGestures(GestureScreen.TaskSubPage, onGoHome = onGoHome)) {
         if (showingCompleted) {
             CompletedTasksScreen(
                 tasks = doneTasks,
@@ -266,6 +269,7 @@ fun TasksRoute(
                 },
                 onClose = onClose,
                 modifier = modifier,
+                onGoHome = onGoHome,
                 onTaskLongPress = openMenu,
                 editingId = editingId,
                 followId = addedId,

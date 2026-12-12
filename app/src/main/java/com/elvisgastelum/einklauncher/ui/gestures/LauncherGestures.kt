@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.gestures
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
@@ -16,15 +17,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 
 /**
- * The global gesture handlers, provided once above the screens with [ProvideLauncherGestures]
- * (MVP-51 wires the saved bindings). A screen whose swipes mean something of its own names itself with
- * [ProvideScreenGestures] instead, and [resolveSwipe] decides when these run.
+ * The launcher-wide gesture handlers, provided once above the screens with [ProvideLauncherGestures]: home's
+ * sideways swipes open Tasks ([onOpenTasks]) and the app list ([onOpenAppList]), a double tap refreshes the screen
+ * ([onDoubleTap]) and a long-press on empty space opens Settings ([onOpenSettings], none when null). A swipe that
+ * [resolveSwipe] makes Back presses Android's Back, unless [onBack] is set to run instead (first-time setup sets it to
+ * do nothing). They are fixed: saved gesture bindings are not read.
  */
 @Stable
 class LauncherGestureActions(
-    val onSwipeLeftToRight: () -> Unit = {},
-    val onSwipeRightToLeft: () -> Unit = {},
+    val onOpenTasks: () -> Unit = {},
+    val onOpenAppList: () -> Unit = {},
     val onDoubleTap: () -> Unit = {},
+    val onOpenSettings: (() -> Unit)? = null,
+    val onBack: (() -> Unit)? = null,
 )
 
 /** The handlers [launcherGestures] reads; the default does nothing. */
@@ -40,17 +45,21 @@ fun ProvideLauncherGestures(actions: LauncherGestureActions, content: @Composabl
  * The one gesture arbiter a screen puts on its root or page container. A drag of at least
  * [GestureSwipeThreshold] does exactly one thing, which [resolveSwipe] picks from its dominant axis and the
  * screen provided with [ProvideScreenGestures] ([GestureScreen.Other] when none is): up is [onNextPage],
- * down is [onPreviousPage] (or the screen's own action on its first page, as [isFirstPage] tells), and
- * left-to-right and right-to-left go to the provided [LauncherGestureActions] unless the screen leads
- * home with them. A shorter drag calls nothing. Double tap goes to the provided actions and
- * [onLongPress] (when not null) handles a long press. Nothing follows the finger.
+ * down is [onPreviousPage] (or the screen's field on its first page, as [isFirstPage] tells), and the
+ * sideways swipes open Tasks or the app list through the provided [LauncherGestureActions], close the
+ * screen to home, or press Android's Back (which runs the screen's own Back, as the system Back does, and
+ * does nothing where nothing handles Back) unless the provided actions replace it. A shorter drag calls
+ * nothing. Double tap goes to the provided actions. A long press runs [onLongPress] when
+ * not null, else the screen's own long press, else the provided [LauncherGestureActions.onOpenSettings].
+ * Nothing follows the finger.
  *
  * Why this works: detectTapGestures waits for an unconsumed down, and clickable children
  * (noMotionClickable) consume their down, so double tap and long-press only fire on empty space and
- * row taps fire on finger up without the double-tap wait. The swipe loop accepts consumed downs, so
- * a swipe starting on a row is still recognised, and consuming the moves after touch slop cancels
- * the row's click. A child that consumes its own moves (for example a letter-index slide strip) keeps
- * its gesture, because the slop detection here gives up on already-consumed moves.
+ * row taps fire on finger up without the double-tap wait; rows with a long-press of their own keep it. The
+ * swipe loop accepts consumed downs, so a swipe starting on a row is still recognised, and consuming the
+ * moves after touch slop cancels the row's click. A child that consumes its own moves (for example a
+ * letter-index slide strip) keeps its gesture, because the slop detection here gives up on already-consumed
+ * moves.
  */
 @Composable
 fun Modifier.launcherGestures(
@@ -61,17 +70,20 @@ fun Modifier.launcherGestures(
 ): Modifier {
     val actions by rememberUpdatedState(LocalLauncherGestureActions.current)
     val screen by rememberUpdatedState(LocalScreenGestures.current)
+    val backDispatcher by rememberUpdatedState(LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher)
     val currentIsFirstPage by rememberUpdatedState(isFirstPage)
     val currentNext by rememberUpdatedState(onNextPage)
     val currentPrevious by rememberUpdatedState(onPreviousPage)
-    val currentLongPress by rememberUpdatedState(onLongPress)
-    val hasLongPress = onLongPress != null
+    val longPress by rememberUpdatedState(
+        onLongPress ?: LocalScreenGestures.current.onLongPress ?: LocalLauncherGestureActions.current.onOpenSettings,
+    )
+    val hasLongPress = longPress != null
     val threshold = with(LocalDensity.current) { GestureSwipeThreshold.toPx() }
     return this
         .pointerInput(hasLongPress) {
             detectTapGestures(
                 onDoubleTap = { actions.onDoubleTap() },
-                onLongPress = if (hasLongPress) { _ -> currentLongPress?.invoke() } else null,
+                onLongPress = if (hasLongPress) { _ -> longPress?.invoke() } else null,
             )
         }
         .pointerInput(threshold) {
@@ -93,10 +105,20 @@ fun Modifier.launcherGestures(
                             when (resolveSwipe(screen.screen, direction, currentIsFirstPage())) {
                                 SwipeAction.NextPage -> currentNext()
                                 SwipeAction.PreviousPage -> currentPrevious()
-                                SwipeAction.SavedLeftToRight -> actions.onSwipeLeftToRight()
-                                SwipeAction.SavedRightToLeft -> actions.onSwipeRightToLeft()
+                                SwipeAction.OpenTasks -> actions.onOpenTasks()
+                                SwipeAction.OpenAppList -> actions.onOpenAppList()
                                 SwipeAction.GoHome -> screen.onGoHome()
-                                SwipeAction.FocusSearch -> screen.onFocusSearch()
+                                SwipeAction.Back -> {
+                                    val back = actions.onBack
+                                    // Only where something handles Back: a swipe never finishes the activity.
+                                    if (back != null) {
+                                        back()
+                                    } else {
+                                        backDispatcher?.takeIf { it.hasEnabledCallbacks() }?.onBackPressed()
+                                    }
+                                }
+                                SwipeAction.FocusField -> screen.onFocusField?.invoke()
+                                SwipeAction.None -> Unit
                             }
                         }
                     }

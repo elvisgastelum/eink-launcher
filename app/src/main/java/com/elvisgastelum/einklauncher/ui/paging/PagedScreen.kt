@@ -25,7 +25,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
  * State is hoisted: [onPageChange] is called once per real change. Page turns go through the
  * `launcherGestures` arbiter, which asks `resolveSwipe` what each swipe means on the screen: swipe up is
  * the next page and swipe down the previous one, never past either end. A tap on the dots opens the next
- * page, and on the last page the first.
+ * page, and on the last page the first. A long-press on empty space runs [onLongPress] when it is not null,
+ * else the screen's own long-press or Settings, as `launcherGestures` resolves it.
  *
  * The content always fills the whole screen, with one page or several. The dots' strip is drawn over its
  * end edge, centred on its height; the dots add no insets of their own: the app shell keeps every screen

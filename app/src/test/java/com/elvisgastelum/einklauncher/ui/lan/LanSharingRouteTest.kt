@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.lan
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,8 +27,6 @@ import com.elvisgastelum.einklauncher.lan.LanNameStatus
 import com.elvisgastelum.einklauncher.lan.LanServerState
 import com.elvisgastelum.einklauncher.lan.LanStopReason
 import com.elvisgastelum.einklauncher.lan.WifiState
-import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
-import com.elvisgastelum.einklauncher.ui.gestures.LocalLauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,8 +48,7 @@ class LanSharingRouteTest {
     private val fake = FakeLanSharing()
     private val dialog = FakePermissionDialog()
     private var backCalls = 0
-    private var leftToRight = 0
-    private var rightToLeft = 0
+    private var hostBacks = 0
     private var view: android.view.View? = null
     private var shown by mutableStateOf(true)
 
@@ -62,13 +60,11 @@ class LanSharingRouteTest {
             CompositionLocalProvider(
                 LocalLanSharing provides fake.deps,
                 LocalActivityResultRegistryOwner provides dialog,
-                LocalLauncherGestureActions provides LauncherGestureActions(
-                    onSwipeLeftToRight = { leftToRight++ },
-                    onSwipeRightToLeft = { rightToLeft++ },
-                ),
             ) {
                 EInkTheme {
                     view = LocalView.current
+                    // Stands in for the nav host's Back, which the left-to-right swipe presses.
+                    BackHandler { hostBacks++ }
                     if (shown) LanSharingRoute(onBack = { backCalls++ })
                 }
             }
@@ -425,21 +421,23 @@ class LanSharingRouteTest {
     }
 
     @Test
-    fun aSidewaysSwipeLeftToRightKeepsSharingAndRunsItsSavedAction() {
+    fun aSidewaysSwipeLeftToRightKeepsSharingAndIsBack() {
         startSharing()
+        val backs = backCalls
         swipeSideways(leftToRight = true)
         assertTrue(fake.server.isRunning)
-        assertEquals(1, leftToRight)
-        assertEquals(0, rightToLeft)
+        assertEquals(backs + 1, backCalls)
+        assertEquals(0, hostBacks)
     }
 
     @Test
-    fun aSidewaysSwipeRightToLeftKeepsSharingAndRunsItsSavedAction() {
+    fun aSidewaysSwipeRightToLeftKeepsSharingAndDoesNothing() {
         startSharing()
+        val backs = backCalls
         swipeSideways(leftToRight = false)
         assertTrue(fake.server.isRunning)
-        assertEquals(0, leftToRight)
-        assertEquals(1, rightToLeft)
+        assertEquals(backs, backCalls)
+        assertEquals(0, hostBacks)
     }
 
     @Test
