@@ -361,7 +361,7 @@ class DevelopmentTaskPageTest {
         assertTrue(!exists("Task 02"))
     }
 
-    /** Acceptance 14.68: leaving the page, by its Back or the system Back, ends its Undo; the list shows none. */
+    /** Acceptance 14.70: leaving the page, by its Back or the system Back, ends its Undo; the list shows none. */
     @Test
     fun leavingThePageEndsItsUndo() {
         seed("Plan", DevelopmentState.IN_PROGRESS)
