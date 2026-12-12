@@ -225,11 +225,14 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val askBeforeStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         permissionDialogOpen = false
         val current = latestDeps
-        // Each answer is passed on even when it was not asked: answering while allowed, or after a refusal Android
-        // keeps, changes nothing.
-        current.localNetworkAccess.answered(
-            askAgain = activity?.shouldShowRequestPermissionRationale(ACCESS_LOCAL_NETWORK) == true,
-        )
+        // Each refusal is passed on even when it was not asked: after a refusal Android keeps, it changes nothing.
+        // Allowed, or Android 16 and lower (no such permission), there is no refusal and Android is not asked.
+        val localNetwork = current.localNetworkAccess
+        if (!localNetwork.granted()) {
+            localNetwork.answered(
+                askAgain = activity?.shouldShowRequestPermissionRationale(ACCESS_LOCAL_NETWORK) == true,
+            )
+        }
         current.notificationAccess.answered(
             askAgain = activity?.shouldShowRequestPermissionRationale(POST_NOTIFICATIONS) == true,
         )
