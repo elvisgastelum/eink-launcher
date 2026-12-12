@@ -903,6 +903,18 @@ class LanSharingRouteTest {
     }
 
     @Test
+    fun aLocalNetworkRefusalAndroidWillAskAgainForIsPassedOn() {
+        shadowOf(compose.activity.packageManager).setShouldShowRequestPermissionRationale(LOCAL_NETWORK, true)
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        answer()
+        assertEquals(listOf(true), fake.localNetworkAccess.answers)
+        assertShown(LOCAL_NETWORK_REFUSED, "Open settings")
+        assertEquals(0, fake.server.starts)
+    }
+
+    @Test
     fun refusingLocalNetworkAccessWhileAllowingNotificationsStillStartsNothing() {
         waitingForLocalNetwork()
         fake.notificationAccess.asks = true
