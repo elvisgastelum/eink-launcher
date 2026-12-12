@@ -4,8 +4,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What computers are doing with sharing, for the idle stop ([LAN_IDLE_STOP_MILLIS]): when one last asked for anything
- * and what is still open. The server opens a [hold] for every request, from its head until its answer has gone out,
- * so a long upload or download is never idle. A page that stays connected to the phone (the live connection of
+ * and what is still open. The server opens a [hold] for every signed-in request and every PIN the lockout counts,
+ * until its answer has gone out, so a long upload or download is never idle; signed-out probes open none. A page that stays connected to the phone (the live connection of
  * MVP-113) opens one for as long as it is connected, so an open page counts too. [touch] marks a moment of activity
  * without holding. [now] is a monotonic clock in milliseconds. Any thread.
  */

@@ -122,8 +122,8 @@ data class LanTimeouts(
  * only the IP address.
  *
  * [start] binds a socket and announces the name, which takes about a second, so call it off the main thread.
- * [state] can be collected from anywhere. Every request holds [activity] from its head until its answer has gone out,
- * for the idle stop; by default it is timed by [nanoTime].
+ * [state] can be collected from anywhere. Every signed-in request, and every PIN the lockout counts, holds [activity]
+ * until its answer has gone out, for the idle stop; by default it is timed by [nanoTime].
  */
 class LanFileServer(
     private val storageRoot: File,
@@ -338,8 +338,8 @@ class LanFileServer(
                         bodyLength = parsed.request.contentLength
                         val progress = ProgressInputStream(parsed.request.body) { keepAlive(connection) }
                         body = progress
-                        // A signed-in request or a PIN form, from when the router knows until its answer has gone
-                        // out, keeps sharing from going idle; signed-out probes do not.
+                        // A signed-in request or a counted PIN, from when the router knows until its answer has
+                        // gone out, keeps sharing from going idle; signed-out probes do not.
                         router.handle(
                             parsed.request.withBody(progress),
                             keepAlive = { keepAlive(connection) },

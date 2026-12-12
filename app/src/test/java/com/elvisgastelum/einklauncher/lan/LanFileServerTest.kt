@@ -190,13 +190,37 @@ class LanFileServerTest {
     }
 
     @Test
+    fun malformedPinFormsDoNotCountAsActivityButACountedPinDoes() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        now += minutesInNanos(10)
+
+        // Neither reaches the wrong-PIN lockout, so neither may keep sharing from going idle.
+        exchange(
+            port,
+            "POST /signin HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nOrigin: http://127.0.0.1:$port\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 0\r\n\r\n",
+        )
+        postPin(port, "12")
+        waitUntil { server.openConnections == 0 }
+        assertEquals(10 * 60_000L, server.activity.idleMillis())
+
+        // A wrong six-digit PIN counts towards the lockout, so it counts as activity too.
+        postPin(port, "000000")
+        waitUntil { server.openConnections == 0 }
+        assertEquals(0L, server.activity.idleMillis())
+    }
+
+    @Test
     fun aRequestStillArrivingIsNeverIdle() {
         val port = freePort()
         val server = server(listOf(port))
         server.start()
-        // The head is in, but the body is still on its way: the computer is busy with the phone.
-        val head = "POST /signin HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nOrigin: http://127.0.0.1:$port\r\n" +
-            "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 100\r\n\r\npin=1"
+        val cookie = sessionCookie(postPin(port, "482913"))
+        waitUntil { server.openConnections == 0 }
+        // The head is in, but the upload's body is still on its way: the computer is busy with the phone.
+        val head = uploadHead(port, cookie, "", 100) + "--b0undary\r\n"
         now += minutesInNanos(10)
         val socket = openRequest(port, head)
         waitUntil { server.activity.idleMillis() == 0L }
