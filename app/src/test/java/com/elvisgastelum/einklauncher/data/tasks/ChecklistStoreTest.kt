@@ -309,7 +309,7 @@ class ChecklistStoreTest {
         val repo = handle.repo
         val trip = repo.createProject("Lisbon trip", ProjectType.CHECKLIST)!!
         repo.addGroup(trip, "Pack")
-        repo.add("Passport", today, trip, "Pack")
+        repo.add("Passport", today, trip, group = "Pack")
         val packed = repo.add("Charger", projectId = trip, group = "Pack")!!
         repo.setDone(packed, true)
         val before = repo.counts.first()

@@ -144,7 +144,7 @@ class ChecklistRouteTest {
 
     /** Adds a step to [projectId] in [group], done when [done]. */
     private fun step(text: String, projectId: Long, group: String? = null, done: Boolean = false): Long = runBlocking {
-        val id = repository.add(text, null, projectId, group)!!
+        val id = repository.add(text, null, projectId, group = group)!!
         if (done) repository.setDone(id, true)
         id
     }
