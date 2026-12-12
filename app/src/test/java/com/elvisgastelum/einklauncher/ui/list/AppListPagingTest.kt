@@ -671,4 +671,39 @@ class AppListPagingTest {
         val index = compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals(360 * density, index.right, density)
     }
+
+    @Test
+    fun indexSitsAsDesign03DrawsItClearOfTheFieldTheRowsAndTheDots() {
+        show(lettered())
+        val screen = compose.onNodeWithTag(APP_LIST_SCREEN_TAG).fetchSemanticsNode().boundsInRoot
+        val field = compose.onNodeWithTag(SEARCH_FIELD_TAG).fetchSemanticsNode().boundsInRoot
+        val index = compose.onNodeWithTag(APP_LIST_LETTER_INDEX_TAG).fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNodeWithText("Ax 00").fetchSemanticsNode().boundsInRoot
+        fun slot(letter: Char) =
+            compose.onNodeWithContentDescription("Jump to letter $letter").fetchSemanticsNode().boundsInRoot
+        fun glyph(letter: Char) = compose.onNode(
+            hasAnyAncestor(hasTestTag(APP_LIST_LETTER_INDEX_TAG)) and hasText(letter.toString()) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().boundsInRoot
+        // Design 03 (screens.html `.az`) at text size M, 0.72 CSS px per dp: a 15.5 px line plus a 1 px gap.
+        val pitch = (15.5f + 1f) / 0.72f * density
+        assertEquals("touch column width", 48 * density, index.width, 1f)
+        assertEquals("touch column right edge", screen.right, index.right, 1f)
+        ('A'..'H').forEach { letter ->
+            assertEquals("$letter centre, 16 dp in from the right edge", screen.right - 16 * density, glyph(letter).center.x, density)
+        }
+        assertEquals("pitch", pitch, (slot('H').center.y - slot('A').center.y) / 7, 0.25f * density)
+        assertEquals("A centred on the first row", firstRow.center.y, slot('A').center.y, density)
+        assertEquals("index top, half a pitch above the first row's centre", firstRow.center.y - pitch / 2, slot('A').top, density)
+        assertTrue("index top ${slot('A').top} below the search field ${field.bottom}", slot('A').top >= field.bottom)
+        assertTrue("rows end ${firstRow.right} before the touch column ${index.left}", firstRow.right <= index.left + 0.5f)
+
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("x")
+        settle()
+        assertFalse("the index hides while the dots show", tagExists(APP_LIST_LETTER_INDEX_TAG))
+        val strip = compose.onNodeWithTag(APP_LIST_PAGE_DOTS_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("dot strip left, where the index's column was", index.left, strip.left, 1f)
+        assertEquals("dot strip right, where the index's column was", index.right, strip.right, 1f)
+    }
 }
