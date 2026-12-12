@@ -258,6 +258,35 @@ class LanHubTest {
         assertFalse(html.contains("<form"))
     }
 
+    /**
+     * PR #97 review: a tasks file that cannot be read leaves the hub's Tasks line out. The counts read then (home's)
+     * come from the empty defaults the repository shows while it retries, which would say "Nothing to do.".
+     */
+    @Test
+    fun hubLeavesTheTasksLineOutWhenTheTasksFileCannotBeRead() {
+        val unreadable = LanRouter(
+            SharedStorage(root),
+            auth,
+            LanPages("E-Ink Launcher", clock),
+            taskCounts = { TaskCounts(0, 0, 0, 0, 0) },
+            tasks = TasksRepository(MemoryStore(failing = true)),
+        ) { it == HOST }
+        fun send(target: String, cookie: String?) =
+            unreadable.handle(rawRequest("GET", target, HOST, listOfNotNull(cookie?.let { "Cookie" to it })), {}, onActive = {})
+        val cookie = signIn()
+
+        val hub = send("/", cookie)
+        assertEquals(200, hub.status)
+        val html = hub.bodyText()
+        assertTrue(html.contains("""<a class="choice" href="/tasks"><b>Tasks</b></a>"""))
+        assertFalse(html.contains("Nothing to do."))
+
+        val tasks = send("/tasks", cookie)
+        assertEquals(503, tasks.status)
+        assertTrue(tasks.bodyText().contains("Tasks can&#39;t be read on the phone right now. Try again in a moment."))
+        assertFalse(tasks.bodyText().contains("No projects yet."))
+    }
+
     @Test
     fun oldFolderLinksRedirectToTheSameFolder() {
         val cookie = signIn()

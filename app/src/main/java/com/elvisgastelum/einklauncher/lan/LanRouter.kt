@@ -202,10 +202,12 @@ class LanRouter(
 
     /**
      * The phone's open-task counts, as home shows them; null when they cannot be read, so the hub still opens.
-     * An interrupt (sharing stopping) is not caught: the server ends the request.
+     * A tasks file that cannot be read gives null too: the counts would then come from the empty defaults the
+     * repository shows while it retries, and say "Nothing to do.". An interrupt (sharing stopping) is not caught:
+     * the server ends the request.
      */
     private fun openTaskCounts(): TaskCounts? = try {
-        taskCounts()
+        if (taskRoutes != null && taskRoutes.read() == null) null else taskCounts()
     } catch (e: RuntimeException) {
         null
     }
