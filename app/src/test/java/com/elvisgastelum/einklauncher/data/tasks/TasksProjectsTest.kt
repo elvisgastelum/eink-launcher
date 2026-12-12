@@ -337,6 +337,46 @@ class TasksProjectsTest {
         assertEquals(listOf(b, stranger, a), order)
     }
 
+    @Test
+    fun projectEditsKeepEveryStoredEntryThisBuildCannotRead() = test {
+        val handle = open()
+        handle.repo.projects.first()
+        val future = """{"id":7,"name":"Board","type":"kanban","order":2,"createdAt":"2027-01-01T00:00:00Z"}"""
+        val nameless = """{"id":8,"name":"  ","type":"to_do","order":3,"createdAt":"2027-01-01T00:00:00Z"}"""
+        handle.store.edit {
+            it[projectsKey] = """[{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-10T10:00:00Z"},""" +
+                "$future,$nameless]"
+        }
+        val repo = handle.repo
+        repo.renameProject(Project.INBOX_ID, "Home")
+        repo.setProjectType(Project.INBOX_ID, ProjectType.SIMPLE_LIST)
+        val made = repo.createProject("Ideas", ProjectType.SIMPLE_LIST)!!
+        assertTrue("$made must be above the stored ids", made > 8)
+        repo.deleteProject(made)
+
+        val stored = org.json.JSONArray(handle.store.data.first()[projectsKey])
+        val entries = (0 until stored.length()).map { stored.getJSONObject(it) }
+        assertEquals(listOf(1L, 7L, 8L), entries.map { it.getLong("id") })
+        assertEquals("Home", entries[0].getString("name"))
+        assertEquals("simple_list", entries[0].getString("type"))
+        assertEquals(org.json.JSONObject(future).toString(), entries[1].toString())
+        assertEquals(org.json.JSONObject(nameless).toString(), entries[2].toString())
+        assertEquals(listOf(Project.INBOX_ID), repo.projects.first().map { it.id })
+    }
+
+    @Test
+    fun deletingAProjectAlsoDropsUnreadableEntriesWithItsId() = test {
+        val handle = open()
+        handle.repo.projects.first()
+        handle.store.edit {
+            it[projectsKey] = """[{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-10T10:00:00Z"},""" +
+                """{"id":1,"name":"Inbox again","type":"kanban","order":1,"createdAt":"2026-12-10T10:00:00Z"}]"""
+        }
+        handle.repo.deleteProject(Project.INBOX_ID)
+        assertEquals("[]", handle.store.data.first()[projectsKey])
+        assertTrue(handle.repo.projects.first().isEmpty())
+    }
+
     /** An in-memory store, with no Inbox move, that counts its edits. */
     private class CountingStore : DataStore<Preferences> {
         private val state = MutableStateFlow(emptyPreferences())

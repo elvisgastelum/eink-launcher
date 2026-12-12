@@ -12,30 +12,68 @@ import java.time.format.DateTimeParseException
 internal object ProjectCodec {
     fun encode(projects: List<Project>): String {
         val array = JSONArray()
-        projects.forEach { project ->
-            array.put(
-                JSONObject()
-                    .put("id", project.id)
-                    .put("name", project.name)
-                    .put("type", project.type.storageId)
-                    .put("order", project.order)
-                    .put("createdAt", project.createdAt.toString()),
-            )
-        }
+        projects.forEach { array.put(toJson(it)) }
         return array.toString()
     }
+
+    /**
+     * Writes [projects] over the stored [json] without losing what this build cannot read: every stored entry [decode]
+     * skips (an unknown type from a newer build, a blank name, a repeated id, a non-object) stays as it was, in its place.
+     * A readable entry takes its new value from [projects] in its stored place, and goes when its id is no longer in
+     * [projects] (a deleted project), together with every unreadable entry carrying that id. Projects not stored yet
+     * follow at the end. A stored value that is not a JSON array is replaced by [projects].
+     */
+    fun encodeOver(json: String?, projects: List<Project>): String {
+        val stored = parse(json) ?: return encode(projects)
+        val next = projects.associateBy { it.id }
+        val removed = decode(json).map { it.id }.filter { it !in next }.toSet()
+        val readable = mutableSetOf<Long>()
+        val array = JSONArray()
+        for (index in 0 until stored.length()) {
+            val raw = stored.opt(index)
+            val entry = raw as? JSONObject
+            if (entry.idOrNull() in removed) continue
+            val project = decodeEntry(entry)
+            if (project != null && readable.add(project.id)) {
+                array.put(toJson(next.getValue(project.id)))
+            } else {
+                array.put(raw)
+            }
+        }
+        projects.filter { it.id !in readable }.forEach { array.put(toJson(it)) }
+        return array.toString()
+    }
+
+    /** Every number id stored in [json], readable entries or not, so a new project never takes one of them. */
+    fun storedIds(json: String?): Set<Long> {
+        val stored = parse(json) ?: return emptySet()
+        return (0 until stored.length()).mapNotNull { (stored.opt(it) as? JSONObject).idOrNull() }.toSet()
+    }
+
+    private fun toJson(project: Project): JSONObject = JSONObject()
+        .put("id", project.id)
+        .put("name", project.name)
+        .put("type", project.type.storageId)
+        .put("order", project.order)
+        .put("createdAt", project.createdAt.toString())
+
+    private fun parse(json: String?): JSONArray? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            JSONArray(json)
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    private fun JSONObject?.idOrNull(): Long? = (this?.opt("id") as? Number)?.toLong()
 
     /**
      * Malformed payloads read as no projects; an entry without a number id or order, a non-blank name, a known type or a
      * created time is skipped instead of failing, and a repeated id keeps the first.
      */
     fun decode(json: String?): List<Project> {
-        if (json.isNullOrBlank()) return emptyList()
-        val array = try {
-            JSONArray(json)
-        } catch (_: JSONException) {
-            return emptyList()
-        }
+        val array = parse(json) ?: return emptyList()
         val seen = mutableSetOf<Long>()
         val projects = mutableListOf<Project>()
         for (index in 0 until array.length()) {

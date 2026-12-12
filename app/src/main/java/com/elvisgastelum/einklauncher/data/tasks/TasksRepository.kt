@@ -128,9 +128,13 @@ class TasksRepository(
         val now = clock.instant()
         var created = 0L
         dataStore.edit { prefs ->
+            val stored = prefs[TasksKeys.PROJECTS]
             val projects = readProjects(prefs)
-            val id = ProjectRules.nextId(projects, readTasks(prefs), prefs[TasksKeys.NEXT_PROJECT_ID])
-            prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(ProjectRules.create(projects, id, name, type, now))
+            // Above the ids of stored entries this build cannot read too, so a newer build's project keeps its own.
+            val storedNext = listOfNotNull(prefs[TasksKeys.NEXT_PROJECT_ID], ProjectCodec.storedIds(stored).maxOrNull()?.plus(1))
+                .maxOrNull()
+            val id = ProjectRules.nextId(projects, readTasks(prefs), storedNext)
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(stored, ProjectRules.create(projects, id, name, type, now))
             prefs[TasksKeys.NEXT_PROJECT_ID] = id + 1
             created = id
         }
@@ -144,6 +148,8 @@ class TasksRepository(
     suspend fun setProjectType(id: Long, type: ProjectType) = updateProjects { ProjectRules.setType(it, id, type) }
 
     /**
+     * Project writes keep every stored project entry this build cannot read ([ProjectCodec.encodeOver]).
+     *
      * Deletes the project [id] and every task in it, open and done, in one edit; an unknown id changes nothing. The
      * other keys stay as they are: `store_version` and the old keys from before projects included, so deleting the
      * last project leaves an empty list (`[]`) and the Inbox move never runs again.
@@ -152,7 +158,7 @@ class TasksRepository(
         dataStore.edit { prefs ->
             val projects = readProjects(prefs)
             if (projects.none { it.id == id }) return@edit
-            prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(ProjectRules.delete(projects, id))
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], ProjectRules.delete(projects, id))
             val tasks = readTasks(prefs)
             val next = TaskRules.deleteProject(tasks, id)
             if (next != tasks) writeTasks(prefs, next)
@@ -263,7 +269,7 @@ class TasksRepository(
         dataStore.edit { prefs ->
             val current = readProjects(prefs)
             val next = transform(current)
-            if (next != current) prefs[TasksKeys.PROJECTS] = ProjectCodec.encode(next)
+            if (next != current) prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
         }
     }
 

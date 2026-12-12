@@ -5,8 +5,11 @@ import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 /** The name of "All projects", the row of the project pop-up and the title of its screen (with [projectTitle]). */
 internal const val ALL_PROJECTS_NAME = "All projects"
 
-/** The title of a screen that shows [name]: the name and a ▾, which says the title opens the project pop-up. */
-internal fun projectTitle(name: String): String = "$name ▾"
+/** What follows a project's name in the Tasks title: the ▾ that says the title opens the project pop-up. */
+internal const val PROJECT_TITLE_MARKER = " ▾"
+
+/** The title of a screen that shows [name]: the name and [PROJECT_TITLE_MARKER]. */
+internal fun projectTitle(name: String): String = name + PROJECT_TITLE_MARKER
 
 /** The name of a project type in the pop-ups and on the New project page, in enum order. */
 internal fun ProjectType.label(): String = when (this) {
