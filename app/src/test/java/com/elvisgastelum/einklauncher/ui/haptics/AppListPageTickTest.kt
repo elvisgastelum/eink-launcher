@@ -93,8 +93,6 @@ class AppListPageTickTest {
                     onLongPress = {},
                     onOpenSettings = {},
                     onPageFlip = {},
-                    focusSearch = false,
-                    onSearchFocused = {},
                     onClose = {},
                 )
             }
