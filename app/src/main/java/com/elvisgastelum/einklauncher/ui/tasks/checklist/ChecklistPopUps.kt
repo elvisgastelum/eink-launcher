@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.tasks.checklist
 
+import android.icu.text.BreakIterator
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import com.elvisgastelum.einklauncher.ui.components.MAX_POP_UP_CHOICES
@@ -31,13 +32,33 @@ internal fun PopUpState.checklistMenuItems(
     TaskMenuItem("Reset") { showReset(project, onReset) },
 )
 
+/**
+ * The most characters of a group name the Groups pop-up shows; a longer one is cut with "…". At the pop-up's 28 sp
+ * that keeps a name to one line on the phone, so long names never push More and Cancel down. Very wide letters or a
+ * large font setting can still wrap, as every choice pop-up's options do.
+ */
+internal const val GROUP_LABEL_MAX = 16
+
 /** One option of the Groups pop-up. */
 internal sealed class GroupChoice(val label: String) {
-    class Group(val name: String) : GroupChoice(name)
+    /** The group [name], shown cut to [GROUP_LABEL_MAX] characters (never inside one); choosing it passes the whole name. */
+    class Group(val name: String) : GroupChoice(cutGroupName(name))
 
     data object More : GroupChoice("More")
 
     data object New : GroupChoice("New group…")
+}
+
+/**
+ * [name] as the Groups pop-up shows it: whole up to [GROUP_LABEL_MAX] characters, else cut with "…". Characters are the
+ * ones on screen (a flag or an emoji family is one), so the cut never splits one.
+ */
+private fun cutGroupName(name: String): String {
+    val characters = BreakIterator.getCharacterInstance().apply { setText(name) }
+    val afterMax = characters.next(GROUP_LABEL_MAX)
+    if (afterMax == BreakIterator.DONE || afterMax == name.length) return name
+    characters.first()
+    return name.substring(0, characters.next(GROUP_LABEL_MAX - 1)).trimEnd() + "…"
 }
 
 /** How many groups a page of the Groups pop-up shows when they do not all fit beside New group…; More shows the rest. */
