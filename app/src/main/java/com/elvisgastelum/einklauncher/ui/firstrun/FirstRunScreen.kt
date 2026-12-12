@@ -145,7 +145,7 @@ private fun HomeRoleStep(homeRole: HomeRoleAccess, onNext: () -> Unit) {
         if (intent == null || !tryLaunch(intent)) openHomeSettings()
     }
 
-    Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+    Column(Modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
         Title("Set as default home")
         Status(
             when {
@@ -229,7 +229,7 @@ private fun FavoritesStep(
             modifier = Modifier.weight(1f),
         ) { pageIndex ->
             val visible = if (fitsRow) pages.getOrElse(pageIndex) { emptyList() } else emptyList()
-            Column(Modifier.fillMaxSize().padding(start = EInkTheme.spacing.M, top = EInkTheme.spacing.M, end = EInkTheme.spacing.M)) {
+            Column(Modifier.fillMaxSize().padding(start = EInkTheme.sizes.Margin, top = EInkTheme.sizes.Margin, end = EInkTheme.sizes.Margin)) {
                 Title("Pick favorites")
                 Status(countText)
 
@@ -270,7 +270,7 @@ private fun FavoritesStep(
                 }
             }
         }
-        BottomControls(Modifier.padding(EInkTheme.spacing.M)) {
+        BottomControls(Modifier.padding(EInkTheme.sizes.Margin)) {
             TextAction("Back", onClick = onBack)
             TextAction("Done", onClick = onDone, style = TextActionStyle.Main)
         }

@@ -67,7 +67,7 @@ fun Overlay(
                     .height(HeavyLine)
                     .background(colors.content),
             )
-            Column(Modifier.fillMaxWidth().padding(EInkTheme.spacing.M)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = EInkTheme.sizes.Margin, vertical = EInkTheme.spacing.M)) {
                 content()
             }
         }

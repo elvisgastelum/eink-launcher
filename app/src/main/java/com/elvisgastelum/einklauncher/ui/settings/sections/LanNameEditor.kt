@@ -74,7 +74,7 @@ internal fun LanNameEditor(
         }
         Unit
     }
-    Column(modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+    Column(modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
         SettingsTopBar("Name", "Back", onBack)
         Text(
             text = "The address your computer opens.",

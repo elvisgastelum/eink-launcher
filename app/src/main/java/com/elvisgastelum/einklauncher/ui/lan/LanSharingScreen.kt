@@ -67,7 +67,7 @@ fun LanSharingScreen(
         modifier
             .fillMaxSize()
             .testTag(LAN_SHARING_TAG)
-            .padding(EInkTheme.spacing.M),
+            .padding(EInkTheme.sizes.Margin),
     ) {
         SettingsTopBar(title = "LAN sharing", exitLabel = "Back", onExit = onBack)
         Column(

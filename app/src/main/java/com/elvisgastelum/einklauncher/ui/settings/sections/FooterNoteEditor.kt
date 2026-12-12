@@ -56,7 +56,7 @@ internal fun FooterNoteEditor(
         }
         Unit
     }
-    Column(modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+    Column(modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
         SettingsTopBar("Footer note", "Back", onBack)
         Text(
             text = "One line at the bottom of home. Leave empty to hide it.",

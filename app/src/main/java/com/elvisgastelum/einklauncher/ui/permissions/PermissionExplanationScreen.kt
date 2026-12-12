@@ -162,7 +162,7 @@ fun PermissionExplanationScreen(
             modifier = Modifier.weight(1f),
         ) { index ->
             val shown = pages[Paging.clampPage(index, pages.size)]
-            Column(Modifier.fillMaxSize().padding(start = spacing.M, top = spacing.M, end = spacing.M)) {
+            Column(Modifier.fillMaxSize().padding(start = EInkTheme.sizes.Margin, top = EInkTheme.sizes.Margin, end = EInkTheme.sizes.Margin)) {
                 SettingsTopBar(title, stringResource(R.string.permission_back), onBack)
                 Box(
                     Modifier
@@ -193,11 +193,11 @@ fun PermissionExplanationScreen(
             }
         }
         if (unavailable) {
-            Box(Modifier.padding(horizontal = EInkTheme.spacing.M)) {
+            Box(Modifier.padding(horizontal = EInkTheme.sizes.Margin)) {
                 SettingsStatus(stringResource(R.string.permission_settings_unavailable))
             }
         }
-        Box(Modifier.fillMaxWidth().padding(EInkTheme.spacing.M), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(EInkTheme.sizes.Margin), contentAlignment = Alignment.Center) {
             TextAction(
                 text = stringResource(R.string.permission_open_settings),
                 onClick = { unavailable = !openSettings(service) },

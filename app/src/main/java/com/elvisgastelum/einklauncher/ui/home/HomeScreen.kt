@@ -182,7 +182,7 @@ fun HomeScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(EInkTheme.spacing.M),
+                    .padding(EInkTheme.sizes.Margin),
             ) {
                 SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
                     val width = constraints.maxWidth

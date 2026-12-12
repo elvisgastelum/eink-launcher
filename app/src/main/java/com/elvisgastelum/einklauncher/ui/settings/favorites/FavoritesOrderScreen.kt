@@ -97,7 +97,7 @@ fun FavoritesOrderScreen(
     // The same structure as SettingsPagedLayout, built here because it has no slot below the row area for the controls.
     Box(modifier.fillMaxSize().testTag(FAVORITES_ORDER_SCREEN_TAG)) {
         PagedScreen(pageCount, current, onPageChange = { page = it }) {
-            Column(Modifier.fillMaxSize().padding(EInkTheme.spacing.M)) {
+            Column(Modifier.fillMaxSize().padding(EInkTheme.sizes.Margin)) {
                 SettingsTopBar(title = "Favorites order", exitLabel = "Back", onExit = onBack)
                 if (favorites != null && list.isEmpty()) {
                     SettingsStatus("No favorites yet. Long-press an app in the list to add one.")

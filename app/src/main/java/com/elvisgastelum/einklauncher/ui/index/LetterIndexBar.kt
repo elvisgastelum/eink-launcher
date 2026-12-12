@@ -71,7 +71,7 @@ fun LetterIndexBar(
     val style = EInkTheme.typography.label
     val pitch = style.fontSize * PITCH_PER_LETTER_SIZE
     val currentSize = style.fontSize * CURRENT_PER_LETTER_SIZE
-    val centreInset = EInkTheme.spacing.M
+    val centreInset = EInkTheme.sizes.Margin
     val density = LocalDensity.current
     BoxWithConstraints(modifier.width(EInkTheme.sizes.MinTouchTarget)) {
         val count = letters.size

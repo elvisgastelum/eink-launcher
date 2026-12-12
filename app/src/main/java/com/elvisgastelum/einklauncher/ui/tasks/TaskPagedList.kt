@@ -89,7 +89,7 @@ internal fun TaskPagedList(
             Modifier
                 .fillMaxSize()
                 .clipToBounds()
-                .padding(end = EInkTheme.spacing.M)
+                .padding(end = EInkTheme.sizes.Margin)
                 .pagedText()
                 .onSizeChanged { area = it },
         ) {
