@@ -8,13 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -61,6 +64,9 @@ import kotlinx.coroutines.sync.withLock
  * Shows the current [Destination] and the action sheet on top of it. Screens swap in one frame
  * with plain `when` branches: no transitions. Back always stays inside the launcher.
  *
+ * Each screen on the back stack keeps its remembered state while a screen opened from it is on top, so Back and
+ * Close return to the screen, Settings section and page it was left on. A screen opened anew starts fresh.
+ *
  * This is the app shell: it pads every screen once by the safe area (status bar, display cutout,
  * navigation bars and bottom gesture strip, with equal sides) and the keyboard's final inset.
  * Screens add no window-inset padding of their own; the action sheet still covers the whole screen, and pop-ups
@@ -89,7 +95,11 @@ fun LauncherNavHost(
     modifier: Modifier = Modifier,
     onFlash: () -> Unit = {},
 ) {
-    val destination by navigator.destination.collectAsState()
+    // The screen and the key its state is kept under come from the same stack, so they never disagree for a frame.
+    val backStack by navigator.backStack.collectAsState()
+    val entry = backStack.last()
+    val destination = entry.destination
+    val screenStates = rememberBackStackScreenStates(backStack)
     val actionTarget by navigator.actionTarget.collectAsState()
     val scope = rememberCoroutineScope()
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
@@ -154,70 +164,72 @@ fun LauncherNavHost(
                                     onDone = { scope.launch { repository.setFirstRunDone(true) } },
                                 )
                             }
-                            else -> when (destination) {
-                                Destination.HOME -> {
-                                    CollectHomeTaskCounts(
-                                        tasksRepository,
-                                        shown = settings.tasksOnHome != TasksOnHome.OFF,
-                                        into = homeTaskCounts,
-                                    )
-                                    HomeScreen(
-                                        favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                            else -> screenStates.SaveableStateProvider(entry.key) {
+                                when (destination) {
+                                    Destination.HOME -> {
+                                        CollectHomeTaskCounts(
+                                            tasksRepository,
+                                            shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                            into = homeTaskCounts,
+                                        )
+                                        HomeScreen(
+                                            favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
+                                            settings = settings,
+                                            onLaunch = onLaunch,
+                                            onLongPress = { navigator.openActions(it.key) },
+                                            onOpenSettings = navigator::openSettings,
+                                            onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
+                                            onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
+                                            taskCounts = homeTaskCounts.value,
+                                            onOpenTasks = { tab -> scope.launch { openTasksOn(tab, tasksRepository, navigator) } },
+                                            onOpenLanSharing = navigator::openLanSharing,
+                                            move = movingFavorite?.let(AppKey::parse)?.let { key ->
+                                                FavoriteMove(
+                                                    key = key,
+                                                    onUp = { moveFavorite(key, -1) },
+                                                    onDown = { moveFavorite(key, +1) },
+                                                    onDone = { movingFavorite = null },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    Destination.LIST -> AppListScreen(
+                                        apps = visibleApps,
                                         settings = settings,
                                         onLaunch = onLaunch,
                                         onLongPress = { navigator.openActions(it.key) },
                                         onOpenSettings = navigator::openSettings,
-                                        onClockMinute = { onRefreshEvent(RefreshEvent.CLOCK_MINUTE) },
                                         onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                                        taskCounts = homeTaskCounts.value,
-                                        onOpenTasks = { tab -> scope.launch { openTasksOn(tab, tasksRepository, navigator) } },
-                                        onOpenLanSharing = navigator::openLanSharing,
-                                        move = movingFavorite?.let(AppKey::parse)?.let { key ->
-                                            FavoriteMove(
-                                                key = key,
-                                                onUp = { moveFavorite(key, -1) },
-                                                onDown = { moveFavorite(key, +1) },
-                                                onDone = { movingFavorite = null },
-                                            )
-                                        },
+                                        focusSearch = focusSearch,
+                                        onSearchFocused = navigator::consumeFocusSearch,
+                                        // The list's only close is its left-to-right swipe, which returns home from anywhere.
+                                        onClose = navigator::goHome,
                                     )
-                                }
-                                Destination.LIST -> AppListScreen(
-                                    apps = visibleApps,
-                                    settings = settings,
-                                    onLaunch = onLaunch,
-                                    onLongPress = { navigator.openActions(it.key) },
-                                    onOpenSettings = navigator::openSettings,
-                                    onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                                    focusSearch = focusSearch,
-                                    onSearchFocused = navigator::consumeFocusSearch,
-                                    // The list's only close is its left-to-right swipe, which returns home from anywhere.
-                                    onClose = navigator::goHome,
-                                )
-                                Destination.SETTINGS -> SettingsNavigation(
-                                    repository = repository,
-                                    settings = settings,
-                                    apps = apps.orEmpty(),
-                                    onClose = { navigator.back() },
-                                )
-                                Destination.PERMISSION -> PermissionExplanationScreen(
-                                    service = permissionService ?: OptInService.ACCESSIBILITY,
-                                    onBack = { navigator.back() },
-                                )
-                                Destination.TASKS -> {
-                                    // Tasks is where the counts change: keep them current for Home's first frame back.
-                                    CollectHomeTaskCounts(
-                                        tasksRepository,
-                                        shown = settings.tasksOnHome != TasksOnHome.OFF,
-                                        into = homeTaskCounts,
-                                    )
-                                    TasksRoute(
-                                        repository = tasksRepository,
+                                    Destination.SETTINGS -> SettingsNavigation(
+                                        repository = repository,
+                                        settings = settings,
+                                        apps = apps.orEmpty(),
                                         onClose = { navigator.back() },
-                                        onGoHome = navigator::goHome,
                                     )
+                                    Destination.PERMISSION -> PermissionExplanationScreen(
+                                        service = permissionService ?: OptInService.ACCESSIBILITY,
+                                        onBack = { navigator.back() },
+                                    )
+                                    Destination.TASKS -> {
+                                        // Tasks is where the counts change: keep them current for Home's first frame back.
+                                        CollectHomeTaskCounts(
+                                            tasksRepository,
+                                            shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                            into = homeTaskCounts,
+                                        )
+                                        TasksRoute(
+                                            repository = tasksRepository,
+                                            onClose = { navigator.back() },
+                                            onGoHome = navigator::goHome,
+                                        )
+                                    }
+                                    Destination.LAN_SHARING -> LanSharingRoute(onBack = { navigator.back() })
                                 }
-                                Destination.LAN_SHARING -> LanSharingRoute(onBack = { navigator.back() })
                             }
                         }
                     }
@@ -243,6 +255,26 @@ fun LauncherNavHost(
             }
         }
     }
+}
+
+/**
+ * Holds the saved state of each screen on [backStack] (its rememberSaveable values: a page, Settings' open section and
+ * sub-page) under its entry's key while another screen is on top, and drops it once the entry leaves the stack. A
+ * screen opened again is a new entry with a new key, so it starts fresh. The holder is saved itself, so the states
+ * outlive process death along with the navigator's saved stack.
+ */
+@Composable
+private fun rememberBackStackScreenStates(backStack: List<BackStackEntry>): SaveableStateHolder {
+    val states = rememberSaveableStateHolder()
+    val stackedKeys = remember { mutableSetOf<String>() }
+    // Runs after the frame is applied: a screen that just left has saved its state into the holder by then.
+    SideEffect {
+        val keys = backStack.mapTo(HashSet()) { it.key }
+        stackedKeys.filterNot(keys::contains).forEach(states::removeState)
+        stackedKeys.retainAll(keys)
+        stackedKeys.addAll(keys)
+    }
+    return states
 }
 
 /**

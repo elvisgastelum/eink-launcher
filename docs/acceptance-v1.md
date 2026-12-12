@@ -143,6 +143,7 @@ Also, at "Text size: XL":
 | 5.6 | Tap a letter, then slide a finger along the letters. Then swipe up on the empty space below the letters. | The list jumps to the page holding the first app of that letter, following the finger letter by letter, and Back does not open. The swipe below the letters turns to the next page. | ☐ Pass ☐ Fail |
 | 5.7 | Go to the last page of the list. | Its last row is "Settings"; tapping it opens Settings. | ☐ Pass ☐ Fail |
 | 5.8 | Page through every Settings page that shows dots (try "Text size: XL" if none does), Favorites order, Hidden apps, About, a licence, Tasks (with enough tasks for 2 pages) and the Completed page by swipe and by tapping dots. | Each one pages both ways. | ☐ Pass ☐ Fail |
+| 5.9 | After 5.7, press Back. Then go to page 2 of home, open the all-apps list and press Back. Open the list again and swipe left to right on it. | The list shows its last page again. Home shows page 2 both times. | ☐ Pass ☐ Fail |
 
 Known limit: app names in non-Latin scripts are all grouped under "#".
 
@@ -168,7 +169,7 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.14 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens the all-apps list with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
 | 6.15 | Swipe sideways and double tap on Settings and on About. On the all-apps list, swipe right to left and double tap. | The bound actions run there too. | ☐ Pass ☐ Fail |
 | 6.16 | Open Settings > "Gestures". | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
-| 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from. Back on home does nothing. | ☐ Pass ☐ Fail |
+| 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from, as you left it: the same Settings section or page, and the same page of home or the list. Back on home does nothing. | ☐ Pass ☐ Fail |
 | 6.18 | With "Swipe left to right" set to "Open app" (6.12), open the all-apps list from home and swipe left to right on the list. | Home opens; app A does not. | ☐ Pass ☐ Fail |
 | 6.19 | Open Tasks from home and swipe right to left on the task list. Repeat on the Completed page and on the "Due date" month page (14.15). Then, with enough tasks for 2 pages, swipe up and down on the list. | Each right-to-left swipe opens home, whatever "Swipe right to left" is set to. Up and down still turn the Tasks pages. | ☐ Pass ☐ Fail |
 
@@ -182,7 +183,7 @@ These three need the launcher's accessibility service, which is off after instal
 |---|---|---|---|
 | 6.20 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
 | 6.21 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
-| 6.22 | Back on home, double tap empty space. | Android's recent apps screen opens. | ☐ Pass ☐ Fail |
+| 6.22 | Come back to the launcher and press Back until home shows. Then double tap empty space. | Back leads from the "Accessibility service" page to the "Double tap" picker it was opened from, then to "Gestures", the list of sections and home. On home, Android's recent apps screen opens. | ☐ Pass ☐ Fail |
 | 6.23 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
 | 6.24 | Set "Double tap" to "Notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
 | 6.25 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
@@ -282,6 +283,8 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 13.11 | Press Back. Open each of the other sections in turn, pressing Back after each. | Each page is titled with its section's name and holds only that section's rows, as listed under Before you start. Every setting appears in exactly one section. Back returns to the list of sections. | ☐ Pass ☐ Fail |
 | 13.12 | In "More", open "Hidden apps" and press Back. In "Gestures", open "Double tap" and press Back. | Each Back returns to the section the page was opened from, not to the list of sections. | ☐ Pass ☐ Fail |
 | 13.13 | On the list of sections, press Back. | Settings closes and the screen it was opened from shows. | ☐ Pass ☐ Fail |
+| 13.14 | Open "More" > "About & licences". Swipe left to right, then tap "Close" on Tasks. Swipe right to left, then press Back on the list. | Each one returns to "About & licences", not to the list of sections. | ☐ Pass ☐ Fail |
+| 13.15 | Press Back until Settings closes and open Settings again. Then open "More", swipe right to left, swipe left to right on the list (home shows) and open Settings again. | Settings opens on the list of sections both times. | ☐ Pass ☐ Fail |
 
 ## 14. Tasks
 

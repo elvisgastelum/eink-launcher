@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.elvisgastelum.einklauncher.ui.permissions.OptInService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,4 +199,70 @@ class LauncherNavigatorTest {
         navigator.goHome()
         assertEquals(4, swaps)
     }
+
+    @Test
+    fun aScreenOpenedAgainIsANewEntry() {
+        navigator.openSettings()
+        val firstKey = top().key
+        assertTrue(navigator.back())
+        navigator.openSettings()
+        assertNotEquals(firstKey, top().key)
+    }
+
+    @Test
+    fun returningToAStackedScreenKeepsItsEntry() {
+        navigator.openList()
+        val listKey = top().key
+        navigator.openSettings()
+        navigator.openList()
+        assertEquals(listKey, top().key)
+    }
+
+    @Test
+    fun goHomeKeepsHomesEntry() {
+        val homeKey = navigator.backStack.value.first().key
+        navigator.openList()
+        navigator.openSettings()
+        navigator.goHome()
+        assertEquals(listOf(homeKey), navigator.backStack.value.map { it.key })
+    }
+
+    @Test
+    fun entryKeysAndTheNextIdRestore() {
+        navigator.openList()
+        navigator.openSettings()
+        val settingsKey = top().key
+        // The popped Settings entry has the highest id so far: only the saved id counter keeps it from coming back.
+        navigator.back()
+        val remembered = navigator.backStack.value
+        val restored = LauncherNavigator(handle)
+        assertEquals(remembered, restored.backStack.value)
+        restored.openSettings()
+        val restoredKey = restored.backStack.value.last().key
+        assertNotEquals(settingsKey, restoredKey)
+        assertFalse(remembered.any { it.key == restoredKey })
+    }
+
+    @Test
+    fun stacksSavedAsNamesRestoreWithDistinctKeys() {
+        val restored = LauncherNavigator(SavedStateHandle(mapOf("back_stack" to "HOME,LIST,SETTINGS")))
+        assertEquals(
+            listOf(Destination.HOME, Destination.LIST, Destination.SETTINGS),
+            restored.backStack.value.map { it.destination },
+        )
+        assertEquals(3, restored.backStack.value.map { it.key }.distinct().size)
+    }
+
+    @Test
+    fun repeatedSavedIdsGetNewOnes() {
+        val restored = LauncherNavigator(SavedStateHandle(mapOf("back_stack" to "HOME:4,LIST:4")))
+        val keys = restored.backStack.value.map { it.key }
+        assertEquals(2, keys.distinct().size)
+        restored.openSettings()
+        val settingsKey = restored.backStack.value.last().key
+        assertNotEquals(keys[0], settingsKey)
+        assertNotEquals(keys[1], settingsKey)
+    }
+
+    private fun top(): BackStackEntry = navigator.backStack.value.last()
 }
