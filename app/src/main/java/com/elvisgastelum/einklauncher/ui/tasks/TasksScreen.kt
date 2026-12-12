@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -78,10 +80,19 @@ internal const val COMPLETED_BAR_TAG = "completedBar"
 
 /**
  * A screen title with a plain text action at its end, as the settings screens have. Without [actionLabel] only the
- * title shows, at the same height.
+ * title shows, at the same height. The title is one line, cut with an ellipsis. With [onTitleClick] the title is a
+ * button (at least 48 dp high, "Switch project" as its click label) that opens the project pop-up. With [onMenu] a plain
+ * "⋯" action, which opens the project menu, sits before the end action.
  */
 @Composable
-internal fun TasksTitleRow(title: String, actionLabel: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TasksTitleRow(
+    title: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTitleClick: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -89,12 +100,27 @@ internal fun TasksTitleRow(title: String, actionLabel: String?, onAction: () -> 
             .padding(horizontal = EInkTheme.sizes.Margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = EInkTheme.typography.title,
-            color = EInkTheme.colors.content,
-            modifier = Modifier.weight(1f),
-        )
+        val titleText: @Composable () -> Unit = {
+            Text(
+                text = title,
+                style = EInkTheme.typography.title,
+                color = EInkTheme.colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onTitleClick != null) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = EInkTheme.sizes.MinTouchTarget)
+                    .noMotionClickable(onClickLabel = "Switch project", role = Role.Button, onClick = onTitleClick),
+                contentAlignment = Alignment.CenterStart,
+            ) { titleText() }
+        } else {
+            Box(Modifier.weight(1f)) { titleText() }
+        }
+        if (onMenu != null) TextAction(text = "⋯", onClick = onMenu)
         if (actionLabel != null) TextAction(text = actionLabel, onClick = onAction)
     }
 }
@@ -106,12 +132,16 @@ internal fun TasksTitleRow(title: String, actionLabel: String?, onAction: () -> 
 internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> Unit, val onDone: () -> Unit)
 
 /**
- * The Tasks screen: title with Close, the add field with its Add action, the [TASK_TABS] tabs, the open
- * [tasks] of [tab] (list order) in pages, and the Completed bar showing [doneCount]. Tapping a row calls
+ * The Tasks screen of one project: the [title] (a button when [onTitleClick] is set) with "⋯" ([onMenu]) and Close, the
+ * add field (placeholder [hint]) with its Add action, the [TASK_TABS] tabs, the open
+ * [tasks] of [tab] (list order) in pages, and the Completed bar showing [doneCount]. A null [tab] shows no tabs and a
+ * null [doneCount] no Completed bar. With [simple] it is a Simple list instead: no due line, no grey for Low, checked
+ * [tasks] kept in the list as checked, struck grey rows (a tap checks or unchecks, whichever the caller does in
+ * [onToggleDone]), and its own empty note. Tapping a row calls
  * [onToggleDone] and long-pressing it calls [onTaskLongPress] (the task menu). The typed [text] is owned by the
  * caller (so it can outlive this screen): Add and the keyboard's Done pass it to [onSubmit], which updates it. While
  * [editingId] is set the action reads Save, and the field takes the focus when the edit starts. The page returns to
- * the first one when [tab] changes. A task whose page is shown whenever it lands on another page is named by
+ * the first one when [tab] changes (the caller keys the screen on its project for the same). A task whose page is shown whenever it lands on another page is named by
  * [followId] (for example the task just added).
  *
  * The list's gestures are the Tasks ones (`resolveSwipe`): swipe down on its first page puts the cursor in the field
@@ -133,14 +163,15 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
  * the ends of the task's priority group. A tap on any row ends the move like Done, and long-presses do nothing.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun TasksScreen(
-    tab: TaskFilter,
+    tab: TaskFilter?,
     onTabChange: (TaskFilter) -> Unit,
     text: String,
     onTextChange: (String) -> Unit,
     tasks: List<Task>,
-    doneCount: Int,
+    doneCount: Int?,
     calendar: TaskCalendar,
     locale: Locale,
     onSubmit: (String) -> Unit,
@@ -154,6 +185,11 @@ internal fun TasksScreen(
     move: TaskMove? = null,
     followId: Long? = null,
     onAddingStart: () -> Unit = {},
+    title: String = "Tasks",
+    onTitleClick: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
+    hint: String = "Add a task",
+    simple: Boolean = false,
 ) {
     val space = EInkTheme.sizes.Margin
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
@@ -198,6 +234,10 @@ internal fun TasksScreen(
         modifier
             .fillMaxSize()
             .testTag(TASKS_SCREEN_TAG)
+            // Outside touch mode Android hands a cleared focus to whatever it finds first: that stays the field, not the
+            // title button that now sits above it.
+            .focusProperties { enter = { if (move == null) field else FocusRequester.Default } }
+            .focusGroup()
             .padding(top = space, bottom = space),
     ) {
         // Where a hardware Enter that ends adding puts the focus; it draws nothing and takes the focus only then.
@@ -209,7 +249,13 @@ internal fun TasksScreen(
                 .focusTarget(),
         )
         if (move == null) {
-            TasksTitleRow("Tasks", if (adding) null else "Close", onClose)
+            TasksTitleRow(
+                title = title,
+                actionLabel = if (adding) null else "Close",
+                onAction = onClose,
+                onTitleClick = onTitleClick,
+                onMenu = if (adding) null else onMenu,
+            )
             AddTaskRow(
                 text = text,
                 onTextChange = onTextChange,
@@ -231,12 +277,13 @@ internal fun TasksScreen(
                 },
                 onFocusChange = { focused -> focusedByTouch = focused && inputModes.inputMode == InputMode.Touch },
                 actionLabel = if (editingId != null) "Save" else "Add",
+                hint = hint,
                 focus = field,
                 modifier = Modifier.padding(horizontal = space),
             )
-            if (!adding) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+            if (!adding && tab != null) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
         } else {
-            TasksTitleRow("Tasks", actionLabel = null, onAction = {})
+            TasksTitleRow(title, actionLabel = null, onAction = {})
             Text(
                 text = "Moving \"${move.task.text}\"",
                 style = EInkTheme.typography.value,
@@ -246,26 +293,31 @@ internal fun TasksScreen(
                 modifier = Modifier.padding(horizontal = space, vertical = EInkTheme.spacing.XS),
             )
         }
+        // Priority is a To-do field: a Simple list keeps it but never shows it, not even as the "! " of High.
+        val rowTitle: (Task) -> String = if (simple) Task::text else ::taskTitle
         ProvideScreenGestures(listGestures) {
             TaskPagedList(
                 tasks = tasks,
-                title = ::taskTitle,
-                subtitle = { dueLabel(it, calendar, locale) },
+                title = rowTitle,
+                subtitle = { if (simple) null else dueLabel(it, calendar, locale) },
                 page = page,
                 onPageChange = { page = it },
                 modifier = Modifier.weight(1f).padding(start = space),
                 // Not while adding: the list resizes then, and must not jump to the last new task (see onAddingStart).
                 followId = move?.task?.id ?: followId.takeUnless { adding },
                 empty = {
-                    Text("Nothing to do.", style = EInkTheme.typography.body, color = EInkTheme.colors.content)
-                    Text("Type above to add a task.", style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
+                    val note = if (simple) "Nothing here yet." else "Nothing to do."
+                    val prompt = if (simple) "Type above to add an item." else "Type above to add a task."
+                    Text(note, style = EInkTheme.typography.body, color = EInkTheme.colors.content)
+                    Text(prompt, style = EInkTheme.typography.body, color = EInkTheme.colors.divider)
                 },
             ) { task ->
                 TaskRow(
-                    title = taskTitle(task),
-                    subtitle = dueLabel(task, calendar, locale),
-                    checked = false,
-                    grey = task.priority == TaskPriority.LOW,
+                    title = rowTitle(task),
+                    subtitle = if (simple) null else dueLabel(task, calendar, locale),
+                    checked = simple && task.isDone,
+                    grey = if (simple) task.isDone else task.priority == TaskPriority.LOW,
+                    struck = simple && task.isDone,
                     onToggle = { if (move != null) move.onDone() else onToggleDone(task) },
                     // Stays set during a move (see TaskRow), but does nothing then.
                     onLongPress = onTaskLongPress?.let { open -> { if (move == null) open(task) } },
@@ -275,7 +327,7 @@ internal fun TasksScreen(
         }
         if (move != null) {
             MoveControls(move, tasks)
-        } else if (!adding) {
+        } else if (!adding && doneCount != null) {
             CompletedBar(doneCount, onOpenCompleted)
         }
     }
@@ -304,7 +356,7 @@ private fun MoveControls(move: TaskMove, tasks: List<Task>) {
  * share one submit, which passes non-blank text to [onSubmit]; the keyboard's Done on blank text calls [onBlankDone].
  * A hardware Enter (or the number pad's) passes non-blank text to [onEnterKey] once, however long it is held, does
  * nothing on blank text, and never types a line break.
- * [focus] focuses the field, and [onFocusChange] reports whether it has the focus (false when it leaves composition).
+ * [hint] is the placeholder. [focus] focuses the field, and [onFocusChange] reports whether it has the focus (false when it leaves composition).
  */
 @Composable
 private fun AddTaskRow(
@@ -315,6 +367,7 @@ private fun AddTaskRow(
     onEnterKey: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     actionLabel: String,
+    hint: String,
     focus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -342,7 +395,7 @@ private fun AddTaskRow(
                     true
                 }
                 .testTag(TASK_FIELD_TAG),
-            placeholder = "Add a task",
+            placeholder = hint,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,

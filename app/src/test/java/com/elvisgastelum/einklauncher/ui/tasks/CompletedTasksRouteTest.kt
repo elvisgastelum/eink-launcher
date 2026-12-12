@@ -107,7 +107,7 @@ class CompletedTasksRouteTest {
                 }
             }
         }
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         enterTouchMode()
     }
 
