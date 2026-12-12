@@ -7,9 +7,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
+import com.elvisgastelum.einklauncher.domain.tasks.StateChange
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
@@ -107,16 +110,21 @@ class TasksRepository(
 
     /**
      * Adds a Medium task to [projectId] at the end of the list; returns its id, or null for blank text (nothing stored).
-     * The Today tab passes today's date.
+     * The Today tab passes today's date; a Development project passes the new task's [state].
      */
-    suspend fun add(text: String, dueDate: LocalDate? = null, projectId: Long = Project.INBOX_ID): Long? {
+    suspend fun add(
+        text: String,
+        dueDate: LocalDate? = null,
+        projectId: Long = Project.INBOX_ID,
+        state: DevelopmentState? = null,
+    ): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
         dataStore.edit { prefs ->
             val current = readTasks(prefs)
             // Ids are never reused, even after deleting the newest task.
             val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
-            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId))
+            writeTasks(prefs, TaskRules.add(current, id, text, dueDate, projectId, state))
             prefs[TasksKeys.NEXT_ID] = id + 1
             added = id
         }
@@ -170,6 +178,27 @@ class TasksRepository(
     }
 
     suspend fun setText(id: Long, text: String) = update { TaskRules.setText(it, id, text) }
+
+    // Development project states (MVP-127).
+
+    /**
+     * Moves a Development task to [state] in one edit ([DevelopmentStateRules.setState]: Done stamps the clock's instant,
+     * any other state clears the done time). Returns what [undoState] needs, or null when nothing changed: the task is
+     * gone or already shows [state].
+     */
+    suspend fun setState(id: Long, state: DevelopmentState): StateChange? {
+        val now = clock.instant()
+        var change: StateChange? = null
+        dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            change = DevelopmentStateRules.change(current, id, state) ?: return@edit
+            writeTasks(prefs, DevelopmentStateRules.setState(current, id, state, now))
+        }
+        return change
+    }
+
+    /** Undo: puts back the stored state and done time [change] replaced, while the task still shows its new state. */
+    suspend fun undoState(change: StateChange) = update { DevelopmentStateRules.undo(it, change) }
 
     suspend fun delete(id: Long) = update { TaskRules.delete(it, id) }
 

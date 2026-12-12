@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.data.tasks
 
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
@@ -17,7 +18,8 @@ internal object TaskCodec {
 
     /**
      * Today's shape, stored under `project_tasks`: adds `project`. Bump it when the shape changes and migrate older
-     * payloads in [decode].
+     * payloads in [decode]. An optional field that older builds can skip needs no bump: `state` (a Development task's
+     * state, MVP-127) is written only when set, and an unknown or missing one reads as none.
      */
     const val FORMAT_VERSION = 2
 
@@ -32,6 +34,8 @@ internal object TaskCodec {
                 .put("order", task.order)
             task.dueDate?.let { entry.put("due", it.toString()) }
             task.doneAt?.let { entry.put("doneAt", it.toString()) }
+            // Optional, added with Development projects (MVP-127): only tasks that have a state store one.
+            task.state?.let { entry.put("state", it.storageId) }
             array.put(entry)
         }
         return array.toString()
@@ -80,6 +84,7 @@ internal object TaskCodec {
                 null
             },
             projectId = entry.optNumber("project")?.takeIf { readsProject } ?: Project.INBOX_ID,
+            state = DevelopmentState.fromStorageId(entry.opt("state") as? String),
         )
     }
 
