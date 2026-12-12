@@ -20,10 +20,11 @@ import com.elvisgastelum.einklauncher.ui.settings.sections.settingsRoute
 /**
  * Routes settings through three levels: the main list of sections, a section's sub-screen with its rows, and the
  * sub-page a row opens. The open section (its header, null for the main list), the open sub-page ("sectionId/page",
- * null for none) and each list's page survive rotation. Back (system or the screen's own action) on a sub-page returns
- * to the list it was opened from, on the same page; on a section's sub-screen it returns to the main list; on the main
- * list it is left to the caller, which closes settings through [onClose]. A section or route that matches nothing
- * shows the level above it. Rows and sub-pages come from [sections].
+ * null for none) and each list's page survive rotation, and the launcher's nav host keeps them while a screen opened
+ * from Settings is on top, so Back and Close return here as it was left. Back (system or the screen's own action) on a
+ * sub-page returns to the list it was opened from, on the same page; on a section's sub-screen it returns to the main
+ * list; on the main list it is left to the caller, which closes settings through [onClose]. A section or route that
+ * matches nothing shows the level above it. Rows and sub-pages come from [sections].
  */
 @Composable
 fun SettingsNavigation(

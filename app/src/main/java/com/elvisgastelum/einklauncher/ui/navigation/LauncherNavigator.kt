@@ -16,9 +16,19 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class Destination { HOME, LIST, SETTINGS, PERMISSION, TASKS, LAN_SHARING }
 
 /**
- * Navigation state of the single activity: a back stack of [Destination]s (HOME is always the
- * root) and the app whose action sheet is open. All of it lives in [savedState], so it survives
- * rotation and process death.
+ * One visit to a [destination] on the back stack. [id] is unique among every entry the navigator has opened and is
+ * saved with the stack, so it survives process death. The host keeps the screen's remembered state (a page, Settings'
+ * open section) under [key] while the entry stays on the stack; a screen opened again is a new entry and starts fresh.
+ */
+data class BackStackEntry(val destination: Destination, val id: Int) {
+    /** Names this entry in the saved back stack and in the host's saved screen states. */
+    val key: String get() = "${destination.name}:$id"
+}
+
+/**
+ * Navigation state of the single activity: a back stack of [BackStackEntry]s (HOME is always the
+ * root, and a destination is on the stack at most once) and the app whose action sheet is open. All of
+ * it lives in [savedState], so it survives rotation and process death.
  *
  * Every change is instant: callers swap the whole screen in one frame, never animate it.
  * [onScreenSwap] runs once per home <-> list swap (feed it to the refresh controller).
@@ -35,9 +45,17 @@ class LauncherNavigator(
     /** The opt-in service the permission page explains, or null when none was chosen. */
     val permissionService: StateFlow<OptInService?> = _permissionService.asStateFlow()
 
-    private var stack: List<Destination> = restoreStack()
+    /** The id the next new entry gets; [restoreStack] moves it past every restored one. */
+    private var nextId = 0
 
-    private val _destination = MutableStateFlow(stack.last())
+    private var stack: List<BackStackEntry> = restoreStack()
+
+    private val _backStack = MutableStateFlow(stack)
+
+    /** The back stack, home first: the host keeps each entry's screen state under [BackStackEntry.key]. */
+    val backStack: StateFlow<List<BackStackEntry>> = _backStack.asStateFlow()
+
+    private val _destination = MutableStateFlow(stack.last().destination)
 
     /** The top of the back stack. */
     val destination: StateFlow<Destination> = _destination.asStateFlow()
@@ -93,10 +111,13 @@ class LauncherNavigator(
         return true
     }
 
-    /** The Home button: closes the action sheet and returns to home from anywhere. */
+    /**
+     * The Home button: closes the action sheet and returns to home from anywhere. Home stays the same entry, so it
+     * keeps its page.
+     */
     fun goHome() {
         closeActions()
-        setStack(listOf(Destination.HOME))
+        setStack(stack.take(1))
     }
 
     fun openActions(key: AppKey) = setActionTarget(key)
@@ -108,36 +129,59 @@ class LauncherNavigator(
         savedState[KEY_ACTION_TARGET] = key?.serialized
     }
 
+    /** Opens [to] as a new entry, or returns to its entry (dropping the ones above it) when it is already stacked. */
     private fun navigate(to: Destination) {
-        if (stack.last() == to) return
-        val index = stack.indexOf(to)
-        setStack(if (index >= 0) stack.take(index + 1) else stack + to)
+        if (stack.last().destination == to) return
+        val index = stack.indexOfFirst { it.destination == to }
+        setStack(if (index >= 0) stack.take(index + 1) else stack + BackStackEntry(to, nextId++))
     }
 
-    private fun setStack(new: List<Destination>) {
-        val from = stack.last()
-        val to = new.last()
+    private fun setStack(new: List<BackStackEntry>) {
+        val from = stack.last().destination
+        val to = new.last().destination
         stack = new
-        savedState[KEY_BACK_STACK] = new.joinToString(",") { it.name }
+        _backStack.value = new
+        savedState[KEY_BACK_STACK] = new.joinToString(",") { it.key }
+        savedState[KEY_NEXT_ENTRY_ID] = nextId
         if (from == to) return
         _destination.value = to
         if (from == Destination.LIST) _focusSearch.value = false
         if (setOf(from, to) == SWAP) onScreenSwap()
     }
 
-    private fun restoreStack(): List<Destination> {
+    /**
+     * Reads the saved stack: "NAME:id" entries, or bare names as saved before entries had ids. Unknown names, a
+     * permission page without its service and repeated destinations are dropped, and HOME is put first when missing.
+     * An entry without a usable id (missing or repeated) gets a new one.
+     */
+    private fun restoreStack(): List<BackStackEntry> {
         val hasService = _permissionService.value != null
         val saved = savedState.get<String>(KEY_BACK_STACK)
             ?.split(",")
-            ?.mapNotNull { name -> Destination.entries.firstOrNull { it.name == name.trim() } }
-            ?.filter { it != Destination.PERMISSION || hasService }
-            ?.distinct()
+            ?.mapNotNull { token ->
+                val parts = token.trim().split(":", limit = 2)
+                Destination.entries.firstOrNull { it.name == parts[0] }
+                    ?.let { it to parts.getOrNull(1)?.toIntOrNull()?.takeIf { id -> id >= 0 } }
+            }
+            ?.filter { (destination, _) -> destination != Destination.PERMISSION || hasService }
+            ?.distinctBy { (destination, _) -> destination }
             .orEmpty()
-        return if (saved.firstOrNull() == Destination.HOME) saved else listOf(Destination.HOME) + saved.filter { it != Destination.HOME }
+        val rooted = if (saved.firstOrNull()?.first == Destination.HOME) {
+            saved
+        } else {
+            listOf(Destination.HOME to null) + saved.filter { (destination, _) -> destination != Destination.HOME }
+        }
+        val restoredIds = rooted.mapNotNull { (_, id) -> id }
+        nextId = maxOf(savedState.get<Int>(KEY_NEXT_ENTRY_ID) ?: 0, (restoredIds.maxOrNull() ?: -1) + 1)
+        val used = HashSet<Int>()
+        return rooted.map { (destination, id) ->
+            BackStackEntry(destination, if (id != null && used.add(id)) id else nextId++)
+        }
     }
 
     private companion object {
         const val KEY_BACK_STACK = "back_stack"
+        const val KEY_NEXT_ENTRY_ID = "next_entry_id"
         const val KEY_PERMISSION_SERVICE = "permission_service"
         const val KEY_ACTION_TARGET = "action_target"
         val SWAP = setOf(Destination.HOME, Destination.LIST)
