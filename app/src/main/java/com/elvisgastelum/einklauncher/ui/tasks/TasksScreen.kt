@@ -206,6 +206,11 @@ internal fun TasksScreen(
     onMenu: (() -> Unit)? = null,
     hint: String = "Add a task",
     simple: Boolean = false,
+    // Another type's own list (MVP-127, Development): [list] replaces the paged tasks, getting the task to follow and
+    // the list's modifier; [bottomBar] shows at the bottom while not adding; [closeLabel] names the title row's action.
+    list: (@Composable (followId: Long?, modifier: Modifier) -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
+    closeLabel: String = "Close",
 ) {
     val space = EInkTheme.sizes.Margin
     var page by rememberSaveable(tab) { mutableIntStateOf(0) }
@@ -267,7 +272,7 @@ internal fun TasksScreen(
         if (move == null) {
             TasksTitleRow(
                 title = title,
-                actionLabel = if (adding) null else "Close",
+                actionLabel = if (adding) null else closeLabel,
                 onAction = onClose,
                 onTitleClick = onTitleClick,
                 onMenu = if (adding) null else onMenu,
@@ -312,6 +317,10 @@ internal fun TasksScreen(
         // Priority is a To-do field: a Simple list keeps it but never shows it, not even as the "! " of High.
         val rowTitle: (Task) -> String = if (simple) Task::text else ::taskTitle
         ProvideScreenGestures(listGestures) {
+            if (list != null) {
+                list(followId.takeUnless { adding }, Modifier.weight(1f).padding(start = space))
+                return@ProvideScreenGestures
+            }
             TaskPagedList(
                 tasks = tasks,
                 title = rowTitle,
@@ -345,6 +354,8 @@ internal fun TasksScreen(
             MoveControls(move, tasks)
         } else if (!adding && doneCount != null) {
             CompletedBar(doneCount, onOpenCompleted)
+        } else if (!adding && bottomBar != null) {
+            bottomBar()
         }
     }
 }
