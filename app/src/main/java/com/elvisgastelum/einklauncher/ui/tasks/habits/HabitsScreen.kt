@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,7 +111,8 @@ internal fun habitPages(headers: List<Boolean>, heightsPx: List<Int>, areaHeight
  * pages with a header before each group. Add, the keyboard's Done and a hardware Enter pass the typed [text], trimmed, to
  * [onAdd], which opens the New habit page; blank text only closes the keyboard. While the field has a focus it got in
  * touch mode, Close and "⋯" hide and Back only clears that focus, as on the Tasks screen. A tap on a habit's box calls
- * [onTick].
+ * [onTick]. When the habit [followId] (the one just created) lands on another page, that page is shown, as the Tasks
+ * screen does for a task just added.
  * The typed [text] is owned by the caller. Swipe down on the first page focuses the field and opens the keyboard, and right
  * to left goes home through [onGoHome], as on the Tasks screen.
  */
@@ -130,6 +132,7 @@ internal fun HabitsScreen(
     locale: Locale,
     onTick: (Habit) -> Unit,
     modifier: Modifier = Modifier,
+    followId: Long? = null,
 ) {
     val space = EInkTheme.sizes.Margin
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -195,6 +198,7 @@ internal fun HabitsScreen(
                 page = page,
                 onPageChange = { page = it },
                 onTick = onTick,
+                followId = followId,
                 modifier = Modifier.weight(1f).padding(start = space),
             )
         }
@@ -203,7 +207,9 @@ internal fun HabitsScreen(
 
 /**
  * The paged list: the heights of the headers and rows are measured, [habitPages] splits them to fit the area, and only
- * the items of the current [page] are composed. With no [habits] a note is centred in the area.
+ * the items of the current [page] are composed. With no [habits] a note is centred in the area. The habit [followId] is
+ * followed as [com.elvisgastelum.einklauncher.ui.tasks.TaskPagedList] follows a task: when it changes place or lands on
+ * another page, the page that now holds it is shown at once and reported through [onPageChange].
  */
 @Composable
 private fun HabitPagedList(
@@ -215,6 +221,7 @@ private fun HabitPagedList(
     onPageChange: (Int) -> Unit,
     onTick: (Habit) -> Unit,
     modifier: Modifier = Modifier,
+    followId: Long? = null,
 ) {
     val items = habitItems(habits)
     val measurer = rememberTextMeasurer()
@@ -237,7 +244,20 @@ private fun HabitPagedList(
     }
     val heights = items.map { if (it is HabitItem.Header) headerHeight else rowHeight }
     val pages = habitPages(items.map { it is HabitItem.Header }, heights, area.height)
-    val current = Paging.clampPage(page, pages.size)
+    val followIndex = followId?.let { id ->
+        items.indexOfFirst { it is HabitItem.Row && it.habit.id == id }.takeIf { it >= 0 }
+    }
+    val followPage = followIndex?.let { index -> pages.indexOfFirst { index in it }.takeIf { it >= 0 } }
+    // Where the followed habit was when its page was last shown: a new place or page means it has to be shown again.
+    val place = followIndex to followPage
+    var followed by remember { mutableStateOf(place) }
+    val current = followPage?.takeIf { place != followed } ?: Paging.clampPage(page, pages.size)
+    SideEffect {
+        if (place != followed) {
+            followed = place
+            if (followPage != null && followPage != page) onPageChange(followPage)
+        }
+    }
     PagedScreen(pages.size, current, onPageChange, modifier) { shown ->
         Box(
             Modifier

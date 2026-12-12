@@ -30,8 +30,8 @@ private const val TARGET_DIGITS = 4
 /**
  * The Habit tracker project [project]: its habit list ([HabitsScreen]) and the New habit page ([NewHabitPage]), opened
  * by Add with the typed text as the name. Back closes the page and makes nothing; Create stores the habit through the
- * repository and closes it. The page's values and the list's field text are saved with the route, and a new page starts
- * from the defaults (a yes or no habit, every day, no group).
+ * repository and closes it, and the list then shows the page of the new habit. The page's values and the list's field
+ * text are saved with the route, and a new page starts from the defaults (a yes or no habit, every day, no group).
  */
 @Composable
 internal fun HabitsRoute(
@@ -59,6 +59,8 @@ internal fun HabitsRoute(
     var daysMask by rememberSaveable { mutableIntStateOf(0) }
     var times by rememberSaveable { mutableIntStateOf(DEFAULT_TIMES) }
     var group by rememberSaveable { mutableIntStateOf(NO_GROUP) }
+    // The habit just created, which the list turns to, as a To-do project does for a task just added.
+    var addedId by rememberSaveable { mutableStateOf<Long?>(null) }
     BackHandler(enabled = newHabitShown) { newHabitShown = false }
 
     val loadedHabits = habits
@@ -98,7 +100,7 @@ internal fun HabitsRoute(
             onGroupChange = { group = it?.ordinal ?: NO_GROUP },
             canCreate = HabitRules.isValid(draft),
             onCreate = {
-                scope.launchWrite { repository.addHabit(project.id, draft) }
+                scope.launchWrite { repository.addHabit(project.id, draft)?.let { addedId = it } }
                 newHabitShown = false
             },
             onBack = { newHabitShown = false },
@@ -125,6 +127,7 @@ internal fun HabitsRoute(
                 times = DEFAULT_TIMES
                 group = NO_GROUP
                 fieldText = ""
+                addedId = null
                 newHabitShown = true
             },
             habits = HabitRules.ofProject(loadedHabits, project.id),
@@ -133,6 +136,7 @@ internal fun HabitsRoute(
             locale = locale,
             onTick = { habit -> scope.launchWrite { repository.tickHabit(habit.id) } },
             modifier = modifier,
+            followId = addedId,
         )
     }
 }
