@@ -87,6 +87,8 @@ internal fun DevelopmentScreen(
     var actions by remember { mutableIntStateOf(0) }
     // The state changes still being written, by task id and state.
     val writing = remember { mutableSetOf<Pair<Long, DevelopmentState>>() }
+    // The tasks whose Undo is still being written: a box tap on one waits for it, so the task never jumps two states.
+    val undoing = remember { mutableSetOf<Long>() }
     // The page the Undo belongs to: leaving or opening the Backlog by any way (the system Back included) ends it. Saved,
     // so a configuration change keeps it.
     var undoPage by rememberSaveable { mutableStateOf(backlogOpen) }
@@ -95,6 +97,8 @@ internal fun DevelopmentScreen(
         if (pageLeft) {
             undoPage = backlogOpen
             undo = null
+            // Leaving the page is an action, so a change still being written there brings no Undo to the other page.
+            actions++
         }
     }
     val undoTask = undo?.takeUnless { pageLeft }?.let { change -> tasks.firstOrNull { it.id == change.taskId } }
@@ -111,7 +115,9 @@ internal fun DevelopmentScreen(
     fun move(task: Task, state: DevelopmentState) {
         val target = task.id to state
         // A second tap before the list shows the first one's result (a double tap) is the same change: not an action.
-        if (DevelopmentStateRules.stateOf(task) == state || target in writing) return
+        // It is the same change while it is being written, and after, while its Undo is up and the list not updated yet.
+        val shownUndo = undo?.let { it.taskId == task.id && it.to == state } == true
+        if (DevelopmentStateRules.stateOf(task) == state || target in writing || shownUndo || task.id in undoing) return
         act()
         val at = actions
         writing += target
@@ -142,7 +148,14 @@ internal fun DevelopmentScreen(
             {
                 UndoBar(undoLabel(task.text, change.to)) {
                     act()
-                    scope.launchWrite { repository.undoState(change) }
+                    undoing += change.taskId
+                    scope.launchWrite {
+                        try {
+                            repository.undoState(change)
+                        } finally {
+                            undoing -= change.taskId
+                        }
+                    }
                 }
             }
         }
