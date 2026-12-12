@@ -62,12 +62,20 @@ object TaskRules {
 
     /**
      * The tasks home and the LAN hub count and auto clear clears: those of To-do projects, and those whose project is
-     * missing from [projects] (a damaged list), which count as every task did before projects. Tasks of every other
-     * type stay out until their own rules come (MVP-136).
+     * not stored at all (a damaged list), which count as every task did before projects. [storedProjectIds] holds the
+     * id of every stored project entry, readable or not. Tasks of every other type, and of a stored project this build
+     * cannot read (a type from a newer build), stay out until their own rules come (MVP-136).
      */
-    fun toDoTasks(tasks: List<Task>, projects: List<Project>): List<Task> {
+    fun toDoTasks(
+        tasks: List<Task>,
+        projects: List<Project>,
+        storedProjectIds: Set<Long> = projects.mapTo(HashSet()) { it.id },
+    ): List<Task> {
         val types = projects.associate { it.id to it.type }
-        return tasks.filter { (types[it.projectId] ?: ProjectType.TO_DO) == ProjectType.TO_DO }
+        return tasks.filter { task ->
+            val type = types[task.projectId]
+            if (type != null) type == ProjectType.TO_DO else task.projectId !in storedProjectIds
+        }
     }
 
     /** Removes every task of [projectId], open and done. */
@@ -134,8 +142,14 @@ object TaskRules {
         tasks.filter { !autoClear.shouldDelete(it, now) }
 
     /** As the other [autoClear], but only among [toDoTasks]: the done items of every other type stay. */
-    fun autoClear(tasks: List<Task>, autoClear: AutoClear, now: Instant, projects: List<Project>): List<Task> {
-        val toDo = toDoTasks(tasks, projects).map { it.id }.toSet()
+    fun autoClear(
+        tasks: List<Task>,
+        autoClear: AutoClear,
+        now: Instant,
+        projects: List<Project>,
+        storedProjectIds: Set<Long> = projects.mapTo(HashSet()) { it.id },
+    ): List<Task> {
+        val toDo = toDoTasks(tasks, projects, storedProjectIds).map { it.id }.toSet()
         return tasks.filter { it.id !in toDo || !autoClear.shouldDelete(it, now) }
     }
 

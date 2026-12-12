@@ -293,6 +293,30 @@ class TasksProjectsTest {
     }
 
     @Test
+    fun tasksOfAStoredProjectThisBuildCannotReadNeitherCountNorAutoClear() = test {
+        val handle = open()
+        handle.repo.projects.first()
+        handle.store.edit {
+            it[projectsKey] = """[{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-10T10:00:00Z"},""" +
+                """{"id":7,"name":"Board","type":"kanban","order":2,"createdAt":"2027-01-01T00:00:00Z"}]"""
+            it[projectTasksKey] = "[" +
+                """{"id":1,"project":7,"text":"Card","priority":"medium","order":1,"due":"2026-12-10"},""" +
+                """{"id":2,"project":7,"text":"Shipped","priority":"medium","order":2,"doneAt":"2026-12-01T10:00:00Z"},""" +
+                """{"id":3,"project":9,"text":"stray","priority":"medium","order":3,"due":"2026-12-10"},""" +
+                """{"id":4,"project":9,"text":"old stray","priority":"medium","order":4,"doneAt":"2026-12-01T10:00:00Z"}""" +
+                "]"
+        }
+        val repo = handle.repo
+        // Only the task whose project is missing from storage altogether counts, as every task did before projects.
+        assertEquals(TaskCounts(all = 1, today = 1, thisWeek = 1, thisSprint = 1, thisMonth = 1), repo.counts.first())
+
+        repo.setAutoClearDelay(AutoClearDelay.SEVEN_DAYS)
+
+        // Board's done card stays; the stray done task is cleared as before.
+        assertEquals(listOf(1L, 2L, 3L), repo.tasks.first().map { it.id })
+    }
+
+    @Test
     fun autoClearClearsOnlyToDoProjects() = test {
         val repo = open().repo
         val ideas = repo.createProject("Ideas", ProjectType.SIMPLE_LIST)!!
