@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
@@ -33,9 +36,15 @@ import java.time.ZoneId
 import java.util.Locale
 
 /**
- * Connects the Tasks screen and the Completed page to [repository]. Auto clear runs each time Tasks opens.
- * Nothing but an empty box is drawn until the tab, the tasks, the calendar and the auto clear setting are loaded,
- * so there is no flash of the empty state, of the wrong tab or of the wrong auto clear box. The tab chosen during
+ * Connects the Tasks screen, the Completed page, the Simple list screen, All projects and the project pages to
+ * [repository]. Auto clear runs each time Tasks opens.
+ * Nothing but an empty box is drawn until the tab, the projects, the tasks, the calendar and the auto clear setting are
+ * loaded, so there is no flash of the empty state, of the wrong tab or of the wrong auto clear box. Tasks opens on the
+ * first To-do project (the first project when none is To-do, All projects when there are no projects); the last one
+ * open is not remembered across visits, but within a visit the project chosen in the title's pop-up (or All projects)
+ * stays, and one that is deleted falls back to the first To-do project. Choosing another project ends an edit and a
+ * move, stops following the task just added, closes the Completed page and starts its list on the first page. The tab
+ * chosen during
  * this visit wins over the stored one (and is stored), and a value that is not a Tasks tab shows All. A task added on a tab is due on that tab's
  * last day: today on Today, the last day of the week (by the phone's week rule) on This week, and no date on All;
  * after Add the page that holds the new task is shown until the user taps a tab, a row or a menu, opens the
@@ -45,6 +54,17 @@ import java.util.Locale
  * left-to-right swipe there is Android's Back, so it closes the Completed or month page and leaves the list to the
  * caller; on the list's first page a swipe down puts the cursor in the Add field (`resolveSwipe` holds these rules
  * for every screen).
+ *
+ * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
+ * deletes only its done tasks). Every other type shows the Simple list screen for now (Shopping, Checklist, Habit
+ * tracker and Development get their own screens later): its items only, in their manual order, checked ones below,
+ * added with no date to that project, a tap checking or unchecking one, and a long-press menu of Edit and Delete.
+ * All projects lists every open item with its project's name, a tap marks one done, and it has no add field.
+ *
+ * The title opens the project pop-up (All projects, each project with its open count, + New project). New project and
+ * Rename open a full-screen page, which Back or the system Back closes without a change; Create opens the new project.
+ * The ⋯ menu holds Rename, Change type (data kept; a simpler type hides the extra fields) and Delete, which asks
+ * first and then shows the first To-do project. The name and the picked type live here, so they survive a rotation.
  *
  * Long-pressing an open task opens its menu (screen C) in the shell's pop-up, so the route must sit inside a
  * PopUpHost. Edit puts the task's text in the field and Add reads Save; the text typed before comes back after
@@ -58,7 +78,7 @@ import java.util.Locale
  * opens the Tasks field with the task's text and returns to the Completed page, on the page it was on, after Save
  * or Back, unless the Completed page was opened and left again during the edit. At the bottom of the Completed
  * page the auto clear box turns auto clear on or off, the text next to it opens the delay pop-up (screen G, which
- * also turns it on), and Clear list asks before deleting every done task (screen F1). Ticking the box, or picking a
+ * also turns it on), and Clear list asks before deleting every done task of the project (screen F1). Ticking the box, or picking a
  * delay, clears at once the done tasks older than the delay; unticking deletes nothing. Auto clear also still runs when
  * the app starts and when Tasks opens.
  */
@@ -74,9 +94,16 @@ fun TasksRoute(
     LaunchedEffect(repository) { repository.runAutoClear() }
     val storedTab by repository.lastTab.collectAsState(initial = null)
     val allTasks by repository.tasks.collectAsState(initial = null)
+    val allProjects by repository.projects.collectAsState(initial = null)
     val currentCalendar by repository.calendars.collectAsState(initial = null)
     val currentAutoClear by repository.autoClear.collectAsState(initial = null)
     var chosenTab by rememberSaveable { mutableStateOf<String?>(null) }
+    // The project chosen this visit: null until one is, ALL_PROJECTS_ID for All projects.
+    var chosenProject by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The New project or Rename page, and what it holds; here so they outlive the page.
+    var projectPage by rememberSaveable { mutableIntStateOf(PROJECT_PAGE_NONE) }
+    var projectName by rememberSaveable { mutableStateOf("") }
+    var pickedType by rememberSaveable { mutableIntStateOf(ProjectType.SIMPLE_LIST.ordinal) }
     // Lives here, not in TasksScreen, so unsent text survives a visit to the Completed page.
     var fieldText by rememberSaveable { mutableStateOf("") }
     var showingCompleted by rememberSaveable { mutableStateOf(false) }
@@ -114,70 +141,144 @@ fun TasksRoute(
         editReturnsToCompleted = fromCompleted
         if (fromCompleted) showingCompleted = false
     }
+    // What a project switch or a new project page clears: the screen below it starts again from its first page.
+    fun resetTransient() {
+        if (editingId != null) endEdit()
+        movingId = null
+        addedId = null
+        datePageFor = null
+        completedPage = 0
+        leaveCompleted()
+    }
     // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit.
     BackHandler(enabled = editingId != null) { endEdit() }
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
+    BackHandler(enabled = projectPage != PROJECT_PAGE_NONE) { projectPage = PROJECT_PAGE_NONE }
 
     val stored = storedTab
     val all = allTasks
+    val projects = allProjects
     val calendar = currentCalendar
     val autoClear = currentAutoClear
-    if (stored == null || all == null || calendar == null || autoClear == null) {
+    if (stored == null || all == null || projects == null || calendar == null || autoClear == null) {
         Box(modifier.fillMaxSize())
         return
     }
+    // Null is All projects: chosen, or the only thing left to show when there are no projects.
+    val project = if (chosenProject == ALL_PROJECTS_ID) {
+        null
+    } else {
+        projects.firstOrNull { it.id == chosenProject } ?: ProjectRules.firstToOpen(projects)
+    }
+    val isToDo = project?.type == ProjectType.TO_DO
     val tab = (chosenTab?.let(TaskFilter::fromStorageId) ?: stored).takeIf { it in TASK_TABS } ?: TaskFilter.ALL
-    val doneTasks = remember(all) { TaskRules.sortedDone(all) }
-    val doneCount = remember(all) { all.count { it.isDone } }
-    val openTasks = remember(all, tab, calendar) { calendar.openTasks(all, tab) }
+    val projectTasks = remember(all, project?.id) {
+        if (project == null) emptyList() else all.filter { it.projectId == project.id }
+    }
+    val doneTasks = remember(projectTasks) { TaskRules.sortedDone(projectTasks) }
+    val doneCount = doneTasks.size
+    val openTasks = remember(projectTasks, tab, calendar, isToDo) {
+        if (isToDo) calendar.openTasks(projectTasks, tab) else TaskRules.simpleList(projectTasks)
+    }
+    val everyOpenTask = remember(all, projects) { TaskRules.allProjectsOpen(all, projects) }
     val movingTask = movingId?.let { id -> openTasks.firstOrNull { it.id == id } }
     val datePageTask = datePageFor?.let { id -> all.firstOrNull { it.id == id } }
     val editingGone = editingId != null && all.none { it.id == editingId }
     val movingGone = movingId != null && movingTask == null
     val datePageGone = datePageFor != null && datePageTask == null
-    LaunchedEffect(editingGone, movingGone, datePageGone) {
+    val renameGone = projectPage == PROJECT_PAGE_RENAME && project == null
+    LaunchedEffect(editingGone, movingGone, datePageGone, renameGone) {
         if (editingGone) endEdit()
         if (movingGone) movingId = null
         if (datePageGone) datePageFor = null
+        if (renameGone) projectPage = PROJECT_PAGE_NONE
     }
     // Looked up among every open task, not only the tab's, so the check below can see a task the tab hides.
     val addedTask = addedId?.let { id -> all.firstOrNull { it.id == id && !it.isDone } }
     // Safety net, once per new task: if the tab does not show it (the date changed since Add), show All, as a tab
-    // tap would, but keep following it so its page is shown there.
+    // tap would, but keep following it so its page is shown there. Only a To-do project has tabs.
     LaunchedEffect(addedTask?.id) {
         val added = addedTask ?: return@LaunchedEffect
+        if (!isToDo) return@LaunchedEffect
         val next = tabShowingNewTask(added, tab, calendar)
         if (next != tab) {
             chosenTab = next.storageId
             scope.launchWrite { repository.setLastTab(next) }
         }
     }
+    fun showProject(id: Long) {
+        if (id != (project?.id ?: ALL_PROJECTS_ID)) {
+            chosenProject = id
+            resetTransient()
+        }
+    }
+    val openSwitcher: () -> Unit = {
+        popUps.showProjectSwitcher(
+            projects = projects,
+            tasks = all,
+            currentId = project?.id,
+            onAll = { showProject(ALL_PROJECTS_ID) },
+            onProject = { showProject(it.id) },
+            onNew = {
+                resetTransient()
+                projectName = ""
+                pickedType = ProjectType.SIMPLE_LIST.ordinal
+                projectPage = PROJECT_PAGE_NEW
+            },
+        )
+    }
+    val openProjectMenu: (() -> Unit)? = project?.let { current ->
+        {
+            popUps.showProjectMenu(
+                project = current,
+                itemCount = projectTasks.size,
+                onRename = {
+                    projectName = current.name
+                    projectPage = PROJECT_PAGE_RENAME
+                },
+                onType = { type ->
+                    resetTransient()
+                    scope.launchWrite { repository.setProjectType(current.id, type) }
+                },
+                onDelete = {
+                    // Back to the first To-do project once the project is gone.
+                    chosenProject = null
+                    resetTransient()
+                    scope.launchWrite { repository.deleteProject(current.id) }
+                },
+            )
+        }
+    }
     val openMenu: (Task) -> Unit = { task ->
         addedId = null
         popUps.showTaskMenu(
             title = task.text,
-            items = listOf(
-                TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) },
-                TaskMenuItem("Move") { movingId = task.id },
-                TaskMenuItem("Set date") {
-                    popUps.showDueDateChoice(
-                        task = task,
-                        today = calendar.today,
-                        onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
-                        onPick = { datePageFor = task.id },
+            items = buildList {
+                add(TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) })
+                if (isToDo) {
+                    add(TaskMenuItem("Move") { movingId = task.id })
+                    add(
+                        TaskMenuItem("Set date") {
+                            popUps.showDueDateChoice(
+                                task = task,
+                                today = calendar.today,
+                                onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
+                                onPick = { datePageFor = task.id },
+                            )
+                        },
                     )
-                },
-                TaskMenuItem("Priority") {
-                    popUps.showPriorityChoice(task) { priority ->
-                        scope.launchWrite { repository.setPriority(task.id, priority) }
-                    }
-                },
-                TaskMenuItem("Delete") {
-                    popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } }
-                },
-            ),
+                    add(
+                        TaskMenuItem("Priority") {
+                            popUps.showPriorityChoice(task) { priority ->
+                                scope.launchWrite { repository.setPriority(task.id, priority) }
+                            }
+                        },
+                    )
+                }
+                add(TaskMenuItem("Delete") { popUps.showDeleteTask(task) { scope.launchWrite { repository.delete(task.id) } } })
+            },
         )
     }
     val openCompletedMenu: (Task) -> Unit = { task ->
@@ -195,7 +296,31 @@ fun TasksRoute(
     }
     // Completed and the due date page are Tasks' sub-pages: their gestures are the list's, without its Add field.
     ProvideScreenGestures(ScreenGestures(GestureScreen.TaskSubPage, onGoHome = onGoHome)) {
-        if (showingCompleted) {
+        if (projectPage == PROJECT_PAGE_NEW || (projectPage == PROJECT_PAGE_RENAME && project != null)) {
+            val creating = projectPage == PROJECT_PAGE_NEW
+            ProjectPage(
+                title = if (creating) "New project" else "Rename project",
+                name = projectName,
+                onNameChange = { projectName = it },
+                type = if (creating) ProjectType.entries[pickedType] else null,
+                onTypeChange = { pickedType = it.ordinal },
+                actionLabel = if (creating) "Create" else "Save",
+                onSubmit = {
+                    if (projectName.isNotBlank()) {
+                        val name = projectName
+                        projectPage = PROJECT_PAGE_NONE
+                        if (creating) {
+                            val type = ProjectType.entries[pickedType]
+                            scope.launchWrite { repository.createProject(name, type)?.let { chosenProject = it } }
+                        } else if (project != null) {
+                            scope.launchWrite { repository.renameProject(project.id, name) }
+                        }
+                    }
+                },
+                onBack = { projectPage = PROJECT_PAGE_NONE },
+                modifier = modifier,
+            )
+        } else if (showingCompleted && isToDo && project != null) {
             CompletedTasksScreen(
                 tasks = doneTasks,
                 today = calendar.today,
@@ -213,7 +338,7 @@ fun TasksRoute(
                     }
                 },
                 onClearList = {
-                    popUps.showClearList(doneTasks.size) { scope.launchWrite { repository.clearDone() } }
+                    popUps.showClearList(doneTasks.size) { scope.launchWrite { repository.clearDone(project.id) } }
                 },
                 onBack = { leaveCompleted() },
                 modifier = modifier,
@@ -234,59 +359,85 @@ fun TasksRoute(
                 onBack = { datePageFor = null },
                 modifier = modifier,
             )
-        } else {
-            TasksScreen(
-                tab = tab,
-                onTabChange = { next ->
-                    addedId = null
-                    chosenTab = next.storageId
-                    scope.launchWrite { repository.setLastTab(next) }
-                },
-                text = fieldText,
-                onTextChange = { fieldText = it },
-                tasks = openTasks,
-                doneCount = doneCount,
-                calendar = calendar,
-                locale = locale,
-                onSubmit = { text ->
-                    val id = editingId
-                    if (id != null) {
-                        scope.launchWrite { repository.setText(id, text) }
-                        endEdit()
-                    } else {
-                        scope.launchWrite { repository.add(text, calendar.lastDueDate(tab))?.let { addedId = it } }
-                        fieldText = ""
-                    }
-                },
-                onToggleDone = { task ->
-                    addedId = null
-                    scope.launchWrite { repository.setDone(task.id, true) }
-                },
-                onOpenCompleted = {
-                    addedId = null
-                    completedPage = 0
-                    showingCompleted = true
-                },
+        } else if (project == null) {
+            AllProjectsScreen(
+                tasks = everyOpenTask,
+                projects = projects,
+                onToggleDone = { task -> scope.launchWrite { repository.setDone(task.id, true) } },
+                onTitleClick = openSwitcher,
                 onClose = onClose,
                 modifier = modifier,
                 onGoHome = onGoHome,
-                onTaskLongPress = openMenu,
-                editingId = editingId,
-                followId = addedId,
-                // Starting another add stops keeping the last new task in view.
-                onAddingStart = { addedId = null },
-                move = movingTask?.let { task ->
-                    TaskMove(
-                        task = task,
-                        onUp = { scope.launchWrite { repository.moveUp(task.id, tab) } },
-                        onDown = { scope.launchWrite { repository.moveDown(task.id, tab) } },
-                        onDone = { movingId = null },
-                    )
-                },
             )
+        } else {
+            // Another project, or another type of it, starts the screen over: first page, nothing carried across.
+            key(project.id, project.type) {
+                TasksScreen(
+                    tab = tab.takeIf { isToDo },
+                    onTabChange = { next ->
+                        addedId = null
+                        chosenTab = next.storageId
+                        scope.launchWrite { repository.setLastTab(next) }
+                    },
+                    text = fieldText,
+                    onTextChange = { fieldText = it },
+                    tasks = openTasks,
+                    doneCount = doneCount.takeIf { isToDo },
+                    calendar = calendar,
+                    locale = locale,
+                    onSubmit = { text ->
+                        val id = editingId
+                        if (id != null) {
+                            scope.launchWrite { repository.setText(id, text) }
+                            endEdit()
+                        } else {
+                            val due = if (isToDo) calendar.lastDueDate(tab) else null
+                            scope.launchWrite { repository.add(text, due, project.id)?.let { addedId = it } }
+                            fieldText = ""
+                        }
+                    },
+                    onToggleDone = { task ->
+                        addedId = null
+                        scope.launchWrite { repository.setDone(task.id, if (isToDo) true else !task.isDone) }
+                    },
+                    onOpenCompleted = {
+                        addedId = null
+                        completedPage = 0
+                        showingCompleted = true
+                    },
+                    onClose = onClose,
+                    modifier = modifier,
+                    onGoHome = onGoHome,
+                    onTaskLongPress = openMenu,
+                    editingId = editingId,
+                    followId = addedId,
+                    // Starting another add stops keeping the last new task in view.
+                    onAddingStart = { addedId = null },
+                    move = movingTask?.let { task ->
+                        TaskMove(
+                            task = task,
+                            onUp = { scope.launchWrite { repository.moveUp(task.id, tab) } },
+                            onDown = { scope.launchWrite { repository.moveDown(task.id, tab) } },
+                            onDone = { movingId = null },
+                        )
+                    },
+                    title = projectTitle(project.name),
+                    onTitleClick = openSwitcher.takeIf { movingTask == null },
+                    onMenu = openProjectMenu,
+                    hint = if (isToDo) "Add a task" else "Add to ${project.name}",
+                    simple = !isToDo,
+                )
+            }
         }
     }
 }
+
+/** The id [TasksRoute] keeps for "All projects" in its chosen project: no project has it. */
+private const val ALL_PROJECTS_ID = 0L
+
+private const val PROJECT_PAGE_NONE = 0
+private const val PROJECT_PAGE_NEW = 1
+private const val PROJECT_PAGE_RENAME = 2
 
 /**
  * Launches a repository [write] that survives the screen leaving composition. It starts at once, even on a

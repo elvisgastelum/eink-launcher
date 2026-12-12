@@ -298,7 +298,7 @@ class NavigationTest {
         show()
         swipeRightOn(HOME_SCREEN_TAG)
         waitForTasksLoaded()
-        compose.onNodeWithText("Tasks").assertIsDisplayed()
+        compose.onNodeWithText("Inbox ▾").assertIsDisplayed()
         assertEquals(Destination.TASKS, navigator.destination.value)
         assertFalse(tagExists(HOME_SCREEN_TAG))
     }

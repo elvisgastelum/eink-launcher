@@ -91,6 +91,14 @@ Pass for a screen when:
 | A licence text | About > "E-Ink Launcher · Apache-2.0" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Notification access page | Settings > "Notification access: …" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Tasks (All, Today, This week) | Swipe left to right on home; look at each tab | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Project pop-up | Tasks > tap the title "Inbox ▾" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| New project page | Project pop-up > "+ New project" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Project menu | Tasks > "⋯" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Rename project page | Project menu > "Rename" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Type pop-up | Project menu > "Change type" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Delete project confirmation | Project menu > "Delete" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Simple list | Project pop-up > a Simple list project | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| All projects | Project pop-up > "All projects" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Task menu | Tasks > long-press a task | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Due date pop-up | Task menu > "Set date" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Pick a date page | Due date pop-up > "Pick a date…" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
@@ -301,7 +309,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 14.1 | On home, swipe left to right. | Tasks opens with the title "Tasks" and "Close", a field with the hint "Add a task" and a button "Add", and the tabs "All", "Today" and "This week". | ☐ Pass ☐ Fail |
+| 14.1 | On home, swipe left to right. | Tasks opens on Inbox, with the title "Inbox ▾", "⋯" and "Close", a field with the hint "Add a task" and a button "Add", and the tabs "All", "Today" and "This week". | ☐ Pass ☐ Fail |
 | 14.2 | Look at "Add" with an empty field, then type only spaces, then type some text. | "Add" is grey while the field is empty or has only spaces, and black once there is text. | ☐ Pass ☐ Fail |
 | 14.3 | On "All", tap the field and add "Call dentist" with "Add". Add "Water plants" with the keyboard's Done key. Then tap the field, type a few letters and press Back (on the phone the first Back closes the keyboard, the next one ends adding). | While the field is in use, the tabs, "Close" and the "Completed · N ›" bar are hidden and the list sits right under the field. "Add" or Done adds the task, clears the field, closes the keyboard and brings the tabs, "Close" and the bar back. The list shows the page that holds the new task. The tasks have no due date line. Back also brings them back and keeps the typed text in the field. | ☐ Pass ☐ Fail |
 | 14.4 | On "Today", add "Pay rent". Then on "This week", add "Book trip". | "Pay rent" has the due line "Today". "Book trip" is due on the last day of the week, by the phone's first day of the week (for example "Sat, Dec 12" when weeks start on Sunday, "Sun, Dec 13" when they start on Monday). It stays on "This week" and shows on "Today" only on that day. | ☐ Pass ☐ Fail |
@@ -330,6 +338,16 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 14.27 | Tap the task count on home with "Tasks on home: Today", then "This week", then "This month". | Tasks opens on "Today", on "This week", and on "All". Any other period also opens "All". | ☐ Pass ☐ Fail |
 | 14.29 | Force stop the launcher, press Home and open Tasks. | Every open task and every done task is still there, in the same order, with the same priority and date. | ☐ Pass ☐ Fail |
 | 14.30 | With a hardware keyboard (or `adb shell input keyevent 66`), tap the field, type "Buy milk" and press Enter. Tap the field again and press Enter with it empty. Then long-press a task, tap "Edit", change the text and press Enter. | Enter does what the keyboard's Done key does: "Buy milk" is added, the field empties and loses the cursor, the keyboard closes and the tabs, "Close" and the "Completed · N ›" bar come back. No line break is typed. With the field empty, Enter does nothing and the keyboard stays up. Enter saves the edit and ends it the same way. | ☐ Pass ☐ Fail |
+| 14.31 | Tap the title "Inbox ▾". | A pop-up headed "PROJECT" lists "All projects", then every project, then "+ New project", and "Cancel". Each row ends with how many of its items are still open, 0 included; "All projects" counts every open item. The current project is underlined. With more projects than fit, "More" shows the next rows and then the first again. "Cancel" or Back closes it without a change. | ☐ Pass ☐ Fail |
+| 14.32 | Tap "+ New project". Look at "Create", type a name, then tap each type in turn. Tap "Back" once; then make one project of each type. | The page "New project" has "Back", a "NAME" field and the "TYPE" rows "Simple list", "Shopping", "Checklist", "Habit tracker", "To-do" and "Development project", with "Simple list" underlined first. The line under them explains the picked type (for example "Shopping: items by aisle, an amount, and Clear checked."). "Create" is grey while the name is empty or only spaces. "Back" makes nothing. "Create" makes the project and opens it: the title reads "<name> ▾". | ☐ Pass ☐ Fail |
+| 14.33 | Open a Simple list project. Add three items, tap one, then tap it again. Long-press an item. | The field reads "Add to <name>". There are no tabs, no due lines and no "Completed · N ›" bar. A tapped item is ticked, struck through and grey, below the open ones; tapping it again unticks it. The menu holds only "Edit" and "Delete". Shopping, Checklist, Habit tracker and Development projects show this same list for now. | ☐ Pass ☐ Fail |
+| 14.34 | Tap "⋯", then "Rename". Change the name and tap "Save". Open it again and tap "Back". | The menu is titled with the project's name and holds "Rename", "Change type" and "Delete". The page "Rename project" shows the current name; "Save" (grey while empty) renames it and the title follows; "Back" changes nothing. | ☐ Pass ☐ Fail |
+| 14.35 | In Inbox, with dated, "! High" and done tasks, tap "⋯" > "Change type" > "Simple list". Then "⋯" > "Change type" > "To-do". | The "Type" pop-up lists the six types with the current one underlined. As a Simple list, Inbox shows its items with boxes only (the done ones ticked below). Back as To-do, every date, priority mark, tab and the Completed page are back exactly as before. | ☐ Pass ☐ Fail |
+| 14.36 | Tap "⋯" > "Delete" on a project with 3 items; tap "Cancel". Then delete it. Then delete an empty project. | It asks "Delete this project?" with `"<name>" and its 3 items are deleted from the phone.` (`"<name>" is deleted from the phone. It holds no items.` for an empty one), "Cancel" and "Delete". "Cancel" keeps everything. "Delete" removes the project and its items only, and Tasks shows the first To-do project. After deleting every project, Tasks shows "All projects ▾" with "No projects yet." | ☐ Pass ☐ Fail |
+| 14.37 | Tap the title > "All projects". Tap one item. | Every open item of every project, each with its project's name under it; done items are not listed. Tapping an item completes it. There is no field and no "⋯". | ☐ Pass ☐ Fail |
+| 14.38 | Open a Simple list, then "Close", then open Tasks again. | Tasks opens on the first To-do project (Inbox), not on the list used last. | ☐ Pass ☐ Fail |
+| 14.39 | Add a task due today to a Simple list project and to Inbox. Look at the count on home ("Tasks on home: Today") and at the LAN hub's Tasks line. | Only the Inbox task counts on home and on the LAN hub. Change the Simple list's type to To-do: its task counts too. | ☐ Pass ☐ Fail |
+| 14.40 | With auto clear on, tick an item in a Simple list and leave it done for longer than the delay, then open Tasks. | The ticked item is still there: auto clear only clears To-do projects. | ☐ Pass ☐ Fail |
 
 ## 15. LAN sharing on the phone
 

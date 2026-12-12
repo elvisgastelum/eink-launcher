@@ -163,7 +163,7 @@ class TasksRouteTest {
                 }
             }
         }
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         if (touch) enterTouchMode()
     }
 
@@ -207,7 +207,7 @@ class TasksRouteTest {
     @Test
     fun opensWithTitleCloseTabsAndDisabledMainAdd() {
         show()
-        compose.onNodeWithText("Tasks").assertExists()
+        compose.onNodeWithText("Inbox ▾").assertExists()
         compose.onNodeWithText("Add a task").assertExists()
         tab("All").assertIsSelected()
         tab("Today").assertIsNotSelected()
@@ -566,7 +566,7 @@ class TasksRouteTest {
         visible = false
         compose.waitForIdle()
         visible = true
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         tab("Today").assertIsSelected()
         tab("All").assertIsNotSelected()
     }
@@ -613,7 +613,7 @@ class TasksRouteTest {
         compose.onNodeWithText("Buy milk").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { !stored().single().isDone }
         action("Back").performClick()
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         waitForText("Buy milk")
         compose.onNodeWithTag(TASKS_SCREEN_TAG).assertExists()
     }
@@ -627,7 +627,7 @@ class TasksRouteTest {
         compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
         waitForText("Back")
         action("Back").performClick()
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         compose.onNodeWithTag(TASK_FIELD_TAG).assert(hasText("Half written"))
         action("Add").assertIsEnabled()
     }
@@ -639,7 +639,7 @@ class TasksRouteTest {
         compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
         waitForText("Back")
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        waitForText("Tasks")
+        waitForText("Inbox ▾")
         compose.onNodeWithTag(TASKS_SCREEN_TAG).assertExists()
         assertEquals(0, closes)
     }
