@@ -11,14 +11,16 @@ import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import com.elvisgastelum.einklauncher.lan.http.UrlCoding
 import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flow
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.WeekFields
+import java.util.Base64
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -244,6 +246,27 @@ class LanHubTest {
         assertTrue(files.indexOf(filesLine) in 0 until trail)
         assertFalse(files.contains("Live"))
         assertFalse(tasks.contains("Live"))
+    }
+
+    /** The Tasks pages add their own style; the others keep theirs. Both are allowed by hash, and nothing else. */
+    @Test
+    fun tasksPageStyleIsAllowedByTheContentSecurityPolicyAndTheOtherPagesKeepTheirs() {
+        val cookie = signIn()
+        fun style(target: String): Pair<String, String> {
+            val response = get(target, cookie)
+            val css = Regex("<style>(.*?)</style>", RegexOption.DOT_MATCHES_ALL).find(response.bodyText())!!.groupValues[1]
+            val hash = "'sha256-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(css.toByteArray())) + "'"
+            return css to hash
+        }
+        val (hubCss, hubHash) = style("/")
+        val (filesCss, _) = style("/files")
+        val (tasksCss, tasksHash) = style("/tasks")
+        assertEquals(hubCss, filesCss)
+        assertTrue(tasksCss.startsWith(hubCss))
+        assertFalse(hubCss.contains(".tasks-page"))
+        assertTrue(tasksCss.contains(".tasks-page"))
+        val csp = get("/tasks", cookie).header("Content-Security-Policy")!!
+        assertTrue(csp, csp.contains("style-src $hubHash $tasksHash;"))
     }
 
     @Test

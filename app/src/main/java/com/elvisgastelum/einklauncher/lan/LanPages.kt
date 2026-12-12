@@ -85,9 +85,12 @@ sealed interface Dialog {
 class LanPages(private val title: String, private val clock: Clock) {
     private val taskPages = LanTaskPages(title)
 
-    /** Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. */
+    /**
+     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Two styles: every
+     * page's, and the Tasks pages', which add [LanAssets.TASKS_STYLE] so the other pages stay as they were.
+     */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(STYLE + LanAssets.FILES_STYLE + LanAssets.TASKS_STYLE)}; " +
+        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)}; " +
             "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
@@ -143,7 +146,7 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
      * over it when one is open.
      */
     internal fun tasksPage(view: TasksView, dialog: TasksDialog? = null): String =
-        layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.body(view, dialog))
+        layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.body(view, dialog), style = TASKS_PAGE_STYLE)
 
     /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
@@ -442,14 +445,14 @@ $link
     private fun deleteTitle(items: List<String>): String =
         if (items.size == 1) "Delete ${items.single()}?" else "Delete ${items.size} items?"
 
-    private fun layout(pageTitle: String, body: String): String = """<!doctype html>
+    private fun layout(pageTitle: String, body: String, style: String = PAGE_STYLE): String = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>$pageTitle</title>
-<style>$STYLE${LanAssets.FILES_STYLE}${LanAssets.TASKS_STYLE}</style>
+<style>$style</style>
 </head>
 <body>$body
 </body>
@@ -638,5 +641,9 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
 :focus-visible{outline:3px solid #000;outline-offset:3px}
 @media (max-width:640px){.files-page{padding:24px 16px}.trail{font-size:24px;line-height:32px}.files td.d{display:none}.hub{padding:48px 16px}.choices{flex-direction:column;align-items:center;margin-top:48px}}
 """
+
+        /** The style of every page; the Tasks pages add theirs ([TASKS_PAGE_STYLE]). */
+        private const val PAGE_STYLE = STYLE + LanAssets.FILES_STYLE
+        private const val TASKS_PAGE_STYLE = PAGE_STYLE + LanAssets.TASKS_STYLE
     }
 }
