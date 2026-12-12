@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
@@ -77,7 +78,7 @@ internal fun TaskPagedList(
         }
     }
     val headers = tasks.map(header)
-    val headerHeights = headers.map { text -> text?.let { settingsHeaderHeightPx(measurer, it, area.width) } ?: 0 }
+    val headerHeights = rememberHeaderHeights(measurer, headers, area.width)
     val pages = taskPages(heights.mapIndexed { index, height -> height + headerHeights[index] }, area.height)
     val followIndex = followId?.let { id -> tasks.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
     val followPage = followIndex?.let { index -> pages.indexOfFirst { index in it }.takeIf { it >= 0 } }
@@ -124,4 +125,27 @@ internal fun TaskPagedList(
             }
         }
     }
+}
+
+/**
+ * The heights [settingsHeaderHeightPx] gives [headers] at [widthPx], 0 where a task has none. That function measures in
+ * composition, so it cannot run inside remember: the last heights are kept instead and measured again only when the
+ * headers, the width, the measurer, the density or the theme's type and text size change, as the rows' heights are.
+ */
+@Composable
+private fun rememberHeaderHeights(measurer: TextMeasurer, headers: List<String?>, widthPx: Int): List<Int> {
+    // The whole typography and the text size (which sets the gaps), so a header style or gap it reads is never missed.
+    val inputs = listOf(headers, widthPx, measurer, LocalDensity.current, EInkTheme.typography, EInkTheme.spacing.textSize)
+    val last = remember { MeasuredHeaders() }
+    if (last.inputs != inputs) {
+        last.heights = headers.map { text -> text?.let { settingsHeaderHeightPx(measurer, it, widthPx) } ?: 0 }
+        last.inputs = inputs
+    }
+    return last.heights
+}
+
+/** The header heights [rememberHeaderHeights] measured last, with the inputs they were measured for. */
+private class MeasuredHeaders {
+    var inputs: List<Any?>? = null
+    var heights: List<Int> = emptyList()
 }
