@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,11 +86,11 @@ class TasksStoredNamesTest {
         return job to CoroutineScope(Dispatchers.IO + job)
     }
 
+    // Opens the store as production does, with its default migrations, so a missing Inbox move fails here.
     private fun open(): Handle {
         val (job, scope) = scope()
+        val store = TasksDataStore.create(scope, context.preferencesDataStoreFile(TasksDataStore.FILE_NAME))
         val clock = Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC)
-        val file = context.preferencesDataStoreFile(TasksDataStore.FILE_NAME)
-        val store = TasksDataStore.create(scope, file, migrations = listOf(InboxMove(clock)))
         return Handle(job, TasksRepository(store, clock, { ZoneOffset.UTC }, { Locale.UK }))
     }
 
@@ -148,8 +150,27 @@ class TasksStoredNamesTest {
     }
 
     @Test
+    fun theStoreAsProductionOpensItMovesTodaysTasksIntoInbox() = test {
+        writeFixture()
+        val startedAt = Instant.now()
+
+        val repo = open().repo
+
+        assertEquals(listOf(3L, 7L), repo.tasks.first().map { it.id })
+        assertEquals(listOf(1L, 1L), repo.tasks.first().map { it.projectId })
+        val inbox = repo.projects.first().single()
+        assertEquals(1L, inbox.id)
+        assertEquals("Inbox", inbox.name)
+        assertEquals(ProjectType.TO_DO, inbox.type)
+        assertEquals(1L, inbox.order)
+        assertFalse(inbox.createdAt.isBefore(startedAt))
+        assertFalse(inbox.createdAt.isAfter(Instant.now()))
+    }
+
+    @Test
     fun writesUseTheSameStoredNames() = test {
         writeFixture()
+        val startedAt = Instant.now()
 
         val handle = open()
         handle.repo.tasks.first()
@@ -191,7 +212,8 @@ class TasksStoredNamesTest {
         assertEquals("Inbox", inbox.getString("name"))
         assertEquals("to_do", inbox.getString("type"))
         assertEquals(1L, inbox.getLong("order"))
-        assertEquals("2026-12-10T10:00:00Z", inbox.getString("createdAt"))
+        // The move stamps Inbox with the real clock, as production does.
+        assertFalse(Instant.parse(inbox.getString("createdAt")).isBefore(startedAt))
 
         val tasks = JSONArray(raw[projectTasksKey])
         assertEquals(3, tasks.length())
