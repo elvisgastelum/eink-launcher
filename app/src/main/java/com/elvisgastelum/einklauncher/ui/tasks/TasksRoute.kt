@@ -142,7 +142,8 @@ fun TasksRoute(
     // The task whose text is in the field, and the text the field held before the edit started.
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var draft by rememberSaveable { mutableStateOf("") }
-    // The task just added, whose page the list keeps shown until the user does something else.
+    // The task to keep in view: the one just added, or the one whose task page just closed (MVP-128); the list keeps its
+    // page shown until the user does something else.
     var addedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var movingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var datePageFor by rememberSaveable { mutableStateOf<Long?>(null) }
