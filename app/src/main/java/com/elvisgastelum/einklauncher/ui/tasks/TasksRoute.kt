@@ -246,8 +246,10 @@ fun TasksRoute(
                     scope.launchWrite { repository.setProjectType(current.id, type) }
                 },
                 onDelete = {
-                    // Back to the first To-do project once the project is gone.
-                    chosenProject = null
+                    // Straight to the project that is first once this one is gone, before the delete is stored, so the
+                    // deleted project's screen and add field never show in between.
+                    chosenProject = ProjectRules.firstToOpen(projects.filter { it.id != current.id })?.id
+                        ?: ALL_PROJECTS_ID
                     resetTransient()
                     scope.launchWrite { repository.deleteProject(current.id) }
                 },
