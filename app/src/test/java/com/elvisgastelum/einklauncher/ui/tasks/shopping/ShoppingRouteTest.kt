@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -493,6 +495,37 @@ class ShoppingRouteTest {
         waitForText("Dog food")
         assertEquals(listOf("DAIRY", "OTHER"), headings())
         assertAbove("#OTHER", "Dog food")
+    }
+
+    @Test
+    fun anAisleNameAlreadyListedGreysAddAndSave() {
+        val id = makeProject("Groceries", ProjectType.SHOPPING)
+        item("Milk", id, aisle = "Dairy")
+        show()
+        switchTo("Groceries")
+        waitForText("Milk")
+        openMenu("Aisles")
+        waitForText("Add aisle")
+        action("Add aisle").performClick()
+        waitForText("New aisle")
+        compose.onNodeWithTag("projectNameField").performTextInput(" dairy ")
+        action("Add").assertIsNotEnabled()
+        compose.onNodeWithTag("projectNameField").performTextReplacement("Deli")
+        action("Add").assertIsEnabled()
+        action("Back").performClick()
+        waitForText("Add aisle")
+        // Rename: another aisle's name greys Save; the aisle's own name in another case does not.
+        action("Dairy").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+        popUpAction("Rename").performClick()
+        waitForText("Rename aisle")
+        compose.onNodeWithTag("projectNameField").performTextReplacement("PRODUCE")
+        action("Save").assertIsNotEnabled()
+        action("Save").performClick()
+        assertTrue(exists("Rename aisle"))
+        compose.onNodeWithTag("projectNameField").performTextReplacement("DAIRY")
+        action("Save").assertIsEnabled()
+        assertEquals(null, aislesOf("Groceries"))
     }
 
     @Test

@@ -199,13 +199,15 @@ internal fun ShoppingPages(
             onTypeChange = {},
             actionLabel = "Add",
             onSubmit = {
-                if (state.name.isNotBlank()) {
+                if (state.name.isNotBlank() && !ShoppingRules.aisleTaken(aisles, state.name)) {
                     onAddAisle(state.name)
                     state.back()
                 }
             },
             onBack = state::back,
             modifier = modifier,
+            // A name already listed, case ignored, would add nothing.
+            actionEnabled = !ShoppingRules.aisleTaken(aisles, state.name),
         )
         ShoppingPage.RENAME_AISLE -> ProjectPage(
             title = "Rename aisle",
@@ -215,13 +217,15 @@ internal fun ShoppingPages(
             onTypeChange = {},
             actionLabel = "Save",
             onSubmit = {
-                if (state.name.isNotBlank()) {
+                if (state.name.isNotBlank() && !ShoppingRules.aisleTaken(aisles, state.name, except = state.renaming)) {
                     onRenameAisle(state.renaming, state.name)
                     state.back()
                 }
             },
             onBack = state::back,
             modifier = modifier,
+            // Another aisle's name would rename nothing; the aisle's own name in another case is a rename.
+            actionEnabled = !ShoppingRules.aisleTaken(aisles, state.name, except = state.renaming),
         )
         ShoppingPage.ITEM_AISLE -> if (item != null) {
             ItemAislePage(state, item, aisles, onSetAisle, modifier)
