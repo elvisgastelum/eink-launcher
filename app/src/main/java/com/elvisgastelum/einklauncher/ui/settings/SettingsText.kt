@@ -153,14 +153,18 @@ private fun nameValueRowMinHeight(value: String?): Dp =
 
 /**
  * The padding above and below a [SettingsNameValueRow]: for a row with only its name, what the pitch adds to one line,
- * so a name that wraps keeps a gap to its neighbours; for a row with a [value], the S gap. Both scale with the text size.
+ * so a name that wraps sits as far from its neighbours as one-line rows do, and it is 0 where the line height sets the
+ * pitch; for a row with a [value], the S gap. Both scale with the text size.
  */
 @Composable
 @ReadOnlyComposable
 private fun nameValueRowPadding(value: String?): Dp =
     if (value == null) EInkTheme.rowPadding(EInkTheme.typography.settingName) else EInkTheme.spacing.S
 
-/** Pixel height [SettingsNameValueRow] lays out in a row [widthPx] wide: both texts plus padding, at least the touch target. */
+/**
+ * Pixel height [SettingsNameValueRow] lays out in a row [widthPx] wide: both texts plus padding, at least
+ * [nameValueRowMinHeight].
+ */
 @Composable
 internal fun settingsNameValueRowHeightPx(measurer: TextMeasurer, name: String, value: String?, widthPx: Int): Int {
     val typography = EInkTheme.typography

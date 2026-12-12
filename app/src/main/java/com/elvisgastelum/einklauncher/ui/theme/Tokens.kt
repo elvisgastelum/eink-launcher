@@ -45,7 +45,8 @@ class EInkSpacing private constructor(val textSize: TextSize) {
 
     /**
      * The padding above and below a row of [style] text that can wrap: what [rowPitch] adds to one line of it, so a row
-     * that wraps keeps a gap to its neighbours. A one-line row is [rowPitch] tall with or without it.
+     * that wraps sits as far from its neighbours as one-line rows do; it is 0 where the line height sets the pitch.
+     * A one-line row is [rowPitch] tall with or without it.
      */
     fun rowPadding(style: TextStyle, density: Density): Dp = with(density) {
         (rowPitch(style, density) - lineHeightDp(style)) / 2

@@ -334,8 +334,8 @@ private fun MoveControls(move: FavoriteMove, canUp: Boolean, canDown: Boolean) {
 
 /**
  * The favorite being moved: laid out as [LauncherAppRow] lays out a home favorite (same height, so the rows per page
- * hold, and a target only as wide as the label), with a heavy bar under its label in the space the pitch leaves and
- * `selected` for accessibility. A tap calls [onClick].
+ * hold, and a target only as wide as the label), with a heavy bar just under its label, reaching a few dp into the gap
+ * below the row but clear of the next row's text, and `selected` for accessibility. A tap calls [onClick].
  */
 @Composable
 private fun MovingFavoriteRow(
