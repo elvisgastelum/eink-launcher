@@ -137,7 +137,7 @@ class LanFileServer(
     private val nanoTime: () -> Long = System::nanoTime,
     private val sleep: (nanos: Long) -> Unit = { Thread.sleep(it / 1_000_000, (it % 1_000_000).toInt()) },
     private val timeouts: LanTimeouts = LanTimeouts(),
-    private val name: () -> String = { LanName.DEFAULT },
+    private val name: () -> String = { LanName.FALLBACK },
     private val announcer: LanNameAnnouncer = LanNameAnnouncer.None,
     val activity: LanActivity = LanActivity { TimeUnit.NANOSECONDS.toMillis(nanoTime()) },
     private val taskCounts: () -> TaskCounts? = { null },

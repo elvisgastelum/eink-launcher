@@ -8,8 +8,42 @@ import org.junit.Test
 
 class LanNameTest {
     @Test
-    fun defaultIsHibreak() {
-        assertEquals("hibreak", LanName.DEFAULT)
+    fun fallbackIsEinkLauncherAndValid() {
+        assertEquals("eink-launcher", LanName.FALLBACK)
+        assertNull(LanName.problem(LanName.FALLBACK))
+    }
+
+    @Test
+    fun aPhoneNameBecomesItsLocalName() {
+        mapOf(
+            "HiBreak" to "hibreak",
+            "Hibreak S" to "hibreak-s",
+            "Elvis's Phone" to "elviss-phone",
+            "Mi Tel\u00e9fono 13" to "mi-telfono-13",
+            "  Pixel 8 Pro  " to "pixel-8-pro",
+            "-Kitchen Tablet-" to "kitchen-tablet",
+        ).forEach { (phone, expected) ->
+            val name = LanName.fromDeviceName(phone)
+            assertEquals(phone, expected, name)
+            assertNull(name, LanName.problem(name))
+        }
+    }
+
+    @Test
+    fun aPhoneWithNoUsableNameFallsBackToEinkLauncher() {
+        listOf(null, "", "   ", "!!!", "\u65e5\u672c\u8a9e", " - ", "\u2019\u2019").forEach {
+            assertEquals(it, "eink-launcher", LanName.fromDeviceName(it))
+        }
+    }
+
+    @Test
+    fun aLongPhoneNameIsCutTo63WithNoHyphenAtTheEnd() {
+        assertEquals("a".repeat(63), LanName.fromDeviceName("a".repeat(70)))
+        assertEquals("a".repeat(62), LanName.fromDeviceName("a".repeat(62) + " b"))
+        val name = LanName.fromDeviceName("Ab ".repeat(30))
+        assertTrue(name, name.length <= 63)
+        assertNull(name, LanName.problem(name))
+        assertFalse(name, name.endsWith('-'))
     }
 
     @Test

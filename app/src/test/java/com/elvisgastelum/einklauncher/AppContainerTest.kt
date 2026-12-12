@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.os.Process
+import android.provider.Settings
 import android.os.UserManager
 import com.elvisgastelum.einklauncher.notifications.NotificationListenerSource
 import com.elvisgastelum.einklauncher.notifications.NotificationStatus
@@ -36,6 +37,18 @@ class AppContainerTest {
     fun settingsRepositoryIsASingleInstance() {
         val container = AppContainer(context)
         assertSame(container.settingsRepository, container.settingsRepository)
+    }
+
+    @Test
+    fun lanServerAnswersToTheNameSettingsShow() {
+        Settings.Global.putString(context.contentResolver, Settings.Global.DEVICE_NAME, "Hibreak S")
+        val container = AppContainer(context)
+        assertEquals("hibreak-s", container.lanServerName())
+        assertEquals("hibreak-s", container.settingsRepository.defaultLanName())
+        assertEquals(
+            container.lanServerName(),
+            runBlocking { container.settingsRepository.settings.first().lanName },
+        )
     }
 
     @Test

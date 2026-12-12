@@ -50,7 +50,7 @@ class LanNameUpgradeTest {
         val job = Job()
         jobs += job
         val scope = CoroutineScope(Dispatchers.IO + job)
-        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file)))
+        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file), DeviceNameSource { "Hibreak S" }))
     }
 
     private suspend fun readRaw(file: File): Map<Preferences.Key<*>, Any> {
@@ -122,7 +122,7 @@ class LanNameUpgradeTest {
     private fun storeFile(): File = File(tmp.root, "before_lan_name.preferences_pb")
 
     @Test
-    fun storeWrittenBeforeTheKeyLoadsWithHibreakAndKeepsEveryOtherValue() = test {
+    fun storeWrittenBeforeTheKeyLoadsWithThePhonesNameAndKeepsEveryOtherValue() = test {
         val file = storeFile()
         writeStoreBeforeLanName(file)
         assertFalse(readRaw(file).keys.any { it.name == "lan_name" })
@@ -130,10 +130,11 @@ class LanNameUpgradeTest {
         val handle = open(file)
         val repo = handle.repo
 
-        assertEquals("hibreak", repo.settings.first().lanName)
+        assertEquals("hibreak-s", repo.settings.first().lanName)
         assertEveryOtherValueIsKept(repo)
         handle.job.cancelAndJoin()
         assertGestureBindingsStayInTheStore(file)
+        assertFalse(readRaw(file).keys.any { it.name == "lan_name" })
     }
 
     @Test

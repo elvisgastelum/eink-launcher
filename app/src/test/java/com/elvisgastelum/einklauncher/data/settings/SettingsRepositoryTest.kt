@@ -53,15 +53,23 @@ class SettingsRepositoryTest {
 
     private class Handle(val job: Job, val repo: SettingsRepository)
 
-    private fun open(file: File): Handle {
+    private fun open(file: File, deviceName: String? = null): Handle {
         val job = Job()
         jobs += job
         val scope = CoroutineScope(Dispatchers.IO + job)
-        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file)))
+        return Handle(job, SettingsRepository(SettingsDataStore.create(scope, file), DeviceNameSource { deviceName }))
     }
 
-    private fun newRepo(file: File = File(tmp.root, "settings.preferences_pb")): SettingsRepository =
-        open(file).repo
+    private fun newRepo(
+        file: File = File(tmp.root, "settings.preferences_pb"),
+        deviceName: String? = null,
+    ): SettingsRepository = open(file, deviceName).repo
+
+    private suspend fun readRaw(file: File): Preferences {
+        val job = Job()
+        jobs += job
+        return SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).data.first()
+    }
 
     private fun key(n: Int, serial: Long = 0L): AppKey =
         AppKey.of(ComponentName("com.example.app$n", "com.example.app$n.Main"), serial)
@@ -713,9 +721,40 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun lanNameDefaultsToHibreak() = test {
-        val repo = newRepo()
-        assertEquals("hibreak", repo.current().lanName)
+    fun lanNameDefaultsToThePhonesNameAndIsNeverStored() = test {
+        val file = File(tmp.root, "lan_name_default.preferences_pb")
+        val handle = open(file, "Hibreak S")
+        assertEquals("hibreak-s", handle.repo.current().lanName)
+        handle.job.cancelAndJoin()
+        assertNull(readRaw(file)[stringPreferencesKey("lan_name")])
+    }
+
+    @Test
+    fun lanNameFallsBackToEinkLauncherWithoutAUsablePhoneName() = test {
+        assertEquals("eink-launcher", newRepo(deviceName = null).current().lanName)
+        val other = File(tmp.root, "lan_name_unusable.preferences_pb")
+        assertEquals("eink-launcher", newRepo(other, "!!!").current().lanName)
+    }
+
+    @Test
+    fun aStoredLanNameWinsOverThePhonesName() = test {
+        val file = File(tmp.root, "lan_name_wins.preferences_pb")
+        val handle = open(file, "Hibreak S")
+        assertTrue(handle.repo.setLanName("kitchen"))
+        assertEquals("kitchen", handle.repo.current().lanName)
+        handle.job.cancelAndJoin()
+        val reader = open(file, "Hibreak S")
+        assertEquals("kitchen", reader.repo.current().lanName)
+        reader.job.cancelAndJoin()
+        assertEquals("kitchen", readRaw(file)[stringPreferencesKey("lan_name")])
+    }
+
+    @Test
+    fun defaultLanNameIsThePhonesNameEvenWithANameStored() = test {
+        val repo = newRepo(deviceName = "Elvis's Phone")
+        assertTrue(repo.setLanName("kitchen"))
+        assertEquals("elviss-phone", repo.defaultLanName())
+        assertEquals("kitchen", repo.current().lanName)
     }
 
     @Test
@@ -750,14 +789,17 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun invalidStoredLanNameLoadsAsHibreak() = test {
+    fun invalidStoredLanNameLoadsAsThePhonesNameAndStaysAsStored() = test {
         val file = File(tmp.root, "lan_name_bogus.preferences_pb")
         val job = Job()
         jobs += job
         SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
             .edit { it[stringPreferencesKey("lan_name")] = "bad name" }
         job.cancelAndJoin()
-        assertEquals("hibreak", open(file).repo.current().lanName)
+        val handle = open(file, "Hibreak S")
+        assertEquals("hibreak-s", handle.repo.current().lanName)
+        handle.job.cancelAndJoin()
+        assertEquals("bad name", readRaw(file)[stringPreferencesKey("lan_name")])
     }
 
     @Test

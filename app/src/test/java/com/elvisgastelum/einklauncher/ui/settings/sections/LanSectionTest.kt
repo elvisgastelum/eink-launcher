@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.DeviceNameSource
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
@@ -58,12 +59,14 @@ class LanSectionTest {
     private val job = Job()
     private lateinit var repository: SettingsRepository
     private val lan = FakeLanSharing()
+    private var phoneName: String? = "Hibreak S"
 
     @Before
     fun setUp() {
         compose.mainClock.autoAdvance = false
         repository = SettingsRepository(
             SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
+            DeviceNameSource { phoneName },
         )
     }
 
@@ -227,10 +230,18 @@ class LanSectionTest {
     }
 
     @Test
-    fun nameRowReadsHibreakLocalByDefault() {
+    fun nameRowReadsThePhonesNameByDefault() {
         show()
         reveal("Name")
-        compose.onNode(shows("Name", "hibreak.local")).assertIsDisplayed()
+        compose.onNode(shows("Name", "hibreak-s.local")).assertIsDisplayed()
+    }
+
+    @Test
+    fun nameRowReadsEinkLauncherWhenThePhoneHasNoUsableName() {
+        phoneName = null
+        show()
+        reveal("Name")
+        compose.onNode(shows("Name", "eink-launcher.local")).assertIsDisplayed()
     }
 
     @Test
