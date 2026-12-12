@@ -54,7 +54,10 @@ internal const val EFFORT_TITLE = "Effort"
 /** Planned effort as the Effort pop-up and accessibility services say it: "1 pt", "3 pts". */
 internal fun effortLabel(points: Int): String = if (points == 1) "1 pt" else "$points pts"
 
-/** A state's name under its box on the task page, short enough for the five boxes to share one row. */
+/**
+ * A state's name under its box on the task page: short, so the five boxes share one row at most text sizes. Where one
+ * would be cut, the page puts them in rows of three, or of two or one when three would cut a label ([taskPageLayout]).
+ */
 internal fun DevelopmentState.shortLabel(): String = when (this) {
     DevelopmentState.BACKLOG -> "Backlog"
     DevelopmentState.TO_DO -> "To do"

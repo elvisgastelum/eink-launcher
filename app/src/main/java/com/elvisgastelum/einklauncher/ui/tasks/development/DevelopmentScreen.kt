@@ -303,7 +303,7 @@ internal fun DevelopmentScreen(
 
 /** The Undo bar: what changed ([label], on one line) and the Undo action. */
 @Composable
-private fun UndoBar(label: String, onUndo: () -> Unit) {
+internal fun UndoBar(label: String, onUndo: () -> Unit) {
     val space = EInkTheme.sizes.Margin
     Row(
         Modifier
