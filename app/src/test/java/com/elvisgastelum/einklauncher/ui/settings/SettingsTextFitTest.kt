@@ -52,7 +52,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Settings text is never cut off (no ellipsis, no visual overflow) and every tap target is at least 48 dp tall. */
+/**
+ * Settings text is never cut off (no ellipsis, no visual overflow) and every tap target is at least 48 dp tall, except
+ * rows with only a name, which are at least their row pitch.
+ */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

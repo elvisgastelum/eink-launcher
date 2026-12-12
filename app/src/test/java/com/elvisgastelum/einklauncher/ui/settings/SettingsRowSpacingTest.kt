@@ -41,7 +41,7 @@ import java.io.File
 
 /**
  * Rows with only a name are 1.3 × the name's size, never under its 32 sp-at-M line height, so the line height sets
- * them at S and M (28 and 32 dp) and they grow with the text from L; row padding is the S gap.
+ * them at S and M (28 and 32 dp) and they grow with the text from L; rows with a value pad by the S gap.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
