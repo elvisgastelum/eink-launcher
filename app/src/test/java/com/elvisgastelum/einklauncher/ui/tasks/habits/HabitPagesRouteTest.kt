@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -157,6 +158,14 @@ class HabitPagesRouteTest {
 
     private fun history() = runBlocking { repository.habitHistory.first() }
 
+    /** Waits until [node] is on: the store is written before the screen redraws, so a stored change is not yet shown. */
+    private fun waitUntilOn(node: SemanticsNodeInteraction) =
+        compose.waitUntil(timeoutMillis = 5_000) { runCatching { node.assertIsOn() }.isSuccess }
+
+    /** Waits until [node] is off, as [waitUntilOn]. */
+    private fun waitUntilOff(node: SemanticsNodeInteraction) =
+        compose.waitUntil(timeoutMillis = 5_000) { runCatching { node.assertIsOff() }.isSuccess }
+
     private fun at(date: LocalDate) {
         clock.now = date.atTime(10, 0).toInstant(ZoneOffset.UTC)
     }
@@ -241,6 +250,7 @@ class HabitPagesRouteTest {
         waitForText("Read")
         box("Read").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(id, today) == 1 }
+        waitUntilOn(box("Read"))
         box("Read").assertIsOn()
         compose.waitForIdle()
         assertTrue(!existsTag(HABIT_PAGE_TAG))
@@ -485,10 +495,12 @@ class HabitPagesRouteTest {
         day(past).assertIsOff()
         day(past).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(id, past) == 1 }
+        waitUntilOn(day(past))
         day(past).assertIsOn()
         assertEquals(mapOf(past to 1), history().of(id))
         day(past).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { !history().of(id).containsKey(past) }
+        waitUntilOff(day(past))
         day(past).assertIsOff()
         assertTrue(history().of(id).isEmpty())
     }
@@ -502,6 +514,7 @@ class HabitPagesRouteTest {
         openMonth()
         day(today).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(id, today) == 1 }
+        waitUntilOn(day(today))
         day(today).assertIsOn()
     }
 
@@ -537,10 +550,12 @@ class HabitPagesRouteTest {
         openMonth()
         day(past).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(water, past) == 8 }
+        waitUntilOn(day(past))
         day(past).assertIsOn()
         assertEquals(mapOf(past to 8), history().of(water))
         day(past).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { !history().of(water).containsKey(past) }
+        waitUntilOff(day(past))
         day(past).assertIsOff()
         assertTrue(history().of(water).isEmpty())
     }
@@ -556,6 +571,7 @@ class HabitPagesRouteTest {
         openMonth()
         day(past).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(water, past) == 8 }
+        waitUntilOn(day(past))
         day(past).assertIsOn()
     }
 
@@ -805,6 +821,24 @@ class HabitPagesRouteTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun backFromTheNewHabitPageKeepsTheListsPage() {
+        (1..12).forEach { makeHabit("Habit %02d".format(it)) }
+        show()
+        waitForText("Habit 01")
+        repeat(12) { if (!exists("Habit 12")) compose.tapPageDots(compose::waitForIdle) }
+        assertTrue(!exists("Habit 01"))
+        compose.onNodeWithTag("taskField").performTextInput("Walk")
+        action("Add").performClick()
+        waitForText("New habit")
+        action("Back").performClick()
+        waitForGone("New habit")
+        waitForText("Habit 12")
+        compose.waitForIdle()
+        assertTrue("the list stays on its last page", !exists("Habit 01"))
+    }
+
+    @Test
     fun untickingTheOnlyDayBeforeTheHabitWasMadeKeepsItsMonthShown() {
         val id = makeHabit("Read")
         val early = LocalDate.of(2026, 11, 20)
@@ -818,7 +852,7 @@ class HabitPagesRouteTest {
         waitForText("November 2026")
         day(early).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { history().count(id, early) == 0 }
-        compose.waitForIdle()
+        waitUntilOff(day(early))
         // The habit now starts on 12 December, but November stays on screen, so the tap can be undone.
         assertTrue(exists("November 2026"))
         day(early).assertIsOff()
