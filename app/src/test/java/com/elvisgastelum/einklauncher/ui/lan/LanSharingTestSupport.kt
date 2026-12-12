@@ -107,6 +107,24 @@ internal class FakeNotificationAccess : NotificationAccess {
 }
 
 /**
+ * The local network access the test sets: [allowed] is the permission (true, the default, is also Android 16 and lower,
+ * where there is none), [asks] is whether Android still lets Start sharing ask.
+ */
+internal class FakeLocalNetworkAccess : LocalNetworkAccess {
+    var allowed = true
+    var asks = false
+    val answers = mutableListOf<Boolean>()
+
+    override fun granted() = allowed
+
+    override fun shouldAsk() = asks && !allowed
+
+    override fun answered(askAgain: Boolean) {
+        answers += askAgain
+    }
+}
+
+/**
  * Stands in for Android's permission dialog: a launch is recorded in [requests] and stays unanswered until the test
  * calls [answer]. Provide it through LocalActivityResultRegistryOwner. Main thread only. It does not pause the
  * activity, so a test that needs Android's real order moves the activity to STARTED after the launch and back to
@@ -153,6 +171,10 @@ internal class FakeLanSharing(
     val wifi = FakeWifiWatcher(wifi)
     val wifiNameAccess = FakeWifiNameAccess()
     val notificationAccess = FakeNotificationAccess()
+    val localNetworkAccess = FakeLocalNetworkAccess()
+    var appSettingsAvailable = true
+    var appSettingsOpened = 0
+        private set
     var keepSucceeds = true
     var keeps = 0
         private set
@@ -188,6 +210,11 @@ internal class FakeLanSharing(
         keepSharing = {
             keeps++
             keepSucceeds
+        },
+        localNetworkAccess = localNetworkAccess,
+        openAppSettings = {
+            appSettingsOpened++
+            appSettingsAvailable
         },
     )
 

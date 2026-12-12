@@ -44,7 +44,8 @@ import kotlinx.coroutines.flow.map
  * [now] is a monotonic clock in milliseconds; [lanName] is the stored name sharing announces as `<name>.local`.
  * [notificationAccess] is the permission Start sharing asks for so the notification shows. [keepSharing] starts the
  * foreground service that keeps sharing running after the screen is left ([LanSharingService]); false when Android
- * refused it.
+ * refused it. [localNetworkAccess] is the permission Android 17 needs before computers can reach the phone, and
+ * [openAppSettings] opens Android's settings page for the launcher, where it can be allowed after a refusal.
  */
 class LanSharingDeps(
     val controller: LanSharingController,
@@ -56,6 +57,8 @@ class LanSharingDeps(
     val lanName: Flow<String> = flowOf(LanName.DEFAULT),
     val notificationAccess: NotificationAccess,
     val keepSharing: () -> Boolean,
+    val localNetworkAccess: LocalNetworkAccess,
+    val openAppSettings: () -> Boolean,
 )
 
 /** Overrides [LanSharingDeps] for everything below; null (the default) uses the app's. */
@@ -80,6 +83,8 @@ private fun appLanSharingDeps(context: Context): LanSharingDeps {
         lanName = container.settingsRepository.settings.map { it.lanName }.distinctUntilChanged(),
         notificationAccess = container.notificationAccess,
         keepSharing = { LanSharingService.start(context) },
+        localNetworkAccess = AndroidLocalNetworkAccess(context),
+        openAppSettings = { openAppSettings(context) },
     )
 }
 
@@ -91,9 +96,14 @@ const val LAN_BUTTON_SETTLE_MILLIS = 500L
 
 /**
  * The LAN sharing screen with everything that keeps sharing safe:
- * - Nothing listens until Start sharing. Start sharing asks once with Android's own dialog for permission to post
- *   notifications (unless it is allowed or Android no longer asks), then, whatever the answer, starts sharing and the
- *   foreground service that keeps it running ([LanSharingService]); if Android refuses the service, sharing stops.
+ * - Nothing listens until Start sharing. On Android 17 and later, Ready says why local network access is needed until it
+ *   is allowed, and Start sharing asks for it with Android's own dialog, in the same request as the permission to post
+ *   notifications (each unless it is allowed or Android no longer asks). Sharing then starts, with the foreground
+ *   service that keeps it running ([LanSharingService]), only when local network access is allowed; the notification
+ *   answer does not matter. If Android refuses the service, sharing stops.
+ * - Local network access refused (in the dialog, or for good so Android no longer asks) shows a state that says
+ *   sharing needs it, with a button to Android's settings for the launcher; sharing does not start. Starting always
+ *   reads the permission again, however Start sharing got there. Android 16 and lower have no such permission.
  * - Sharing keeps running when the phone locks or the owner leaves this screen or the launcher: Back, Home, swipes,
  *   another app and the screen turning off leave it on, and the screen is not kept awake. Coming back shows the same
  *   address and PIN. It stops on Stop sharing (here or in the notification), when the Wi-Fi goes or changes,
@@ -116,8 +126,13 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // Whether Android gives the Wi-Fi name: read again on every resume (it may be allowed in Android's settings) and
     // after the dialog answers.
     var wifiNameAllowed by remember { mutableStateOf(deps.wifiNameAccess.granted()) }
-    // From the launch of one of Android's dialogs (location or notifications) until its answer, Start is ignored. The
-    // next resume after a pause clears it too, so a lost answer never keeps Start off.
+    // Whether computers may reach the phone (always on Android 16 and lower): read again on every resume (it may be
+    // allowed in Android's settings), after the dialog answers and before every start.
+    var localNetworkAllowed by remember { mutableStateOf(deps.localNetworkAccess.granted()) }
+    // Local network access was refused: the refused state shows until it is allowed.
+    var localNetworkRefused by rememberSaveable { mutableStateOf(false) }
+    // From the launch of one of Android's dialogs (location, or local network and notifications) until its answer,
+    // Start is ignored. The next resume after a pause clears it too, so a lost answer never keeps Start off.
     var permissionDialogOpen by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -131,6 +146,8 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     paused = false
                     hasAccess = latestDeps.hasAllFilesAccess()
                     wifiNameAllowed = latestDeps.wifiNameAccess.granted()
+                    localNetworkAllowed = latestDeps.localNetworkAccess.granted()
+                    if (localNetworkAllowed) localNetworkRefused = false
                 }
                 // Another app, Recents or the screen turning off: sharing keeps running.
                 Lifecycle.Event.ON_PAUSE -> paused = true
@@ -156,7 +173,16 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val busy by controller.busy.collectAsState()
     // Null until read, so a renamed phone never shows the default name for a moment.
     val lanName by remember(deps) { deps.lanName }.collectAsState(initial = null)
-    val state = lanScreenState(hasAccess, wifi, server, reason, busy, lanName?.let { it + LanName.SUFFIX })
+    val state = lanScreenState(
+        hasAccess,
+        wifi,
+        server,
+        reason,
+        busy,
+        lanName?.let { it + LanName.SUFFIX },
+        needsLocalNetwork = !localNetworkAllowed,
+        localNetworkRefused = localNetworkRefused && !localNetworkAllowed,
+    )
 
     val activity = LocalActivity.current
     val askForWifiName = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -179,21 +205,36 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         askForWifiName.launch(WIFI_NAME_PERMISSIONS)
     }
 
-    // Starts sharing, then the service that keeps it running; sharing never runs without that service.
+    // Starts sharing, then the service that keeps it running; sharing never runs without that service. Every start
+    // comes through here, so the permission checks below cannot be passed by.
     fun startSharing() {
         // Read again: access may have been turned off since the last resume.
         hasAccess = latestDeps.hasAllFilesAccess()
         if (!hasAccess) return
+        // Read again too: without local network access no computer reaches the phone, so sharing does not start.
+        localNetworkAllowed = latestDeps.localNetworkAccess.granted()
+        if (!localNetworkAllowed) {
+            localNetworkRefused = true
+            return
+        }
         controller.start()
         if (!latestDeps.keepSharing()) controller.stopBecause(LanStopReason.ServerError)
     }
 
-    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    // One request for what Start sharing still needs: local network access first, then notifications.
+    val askBeforeStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         permissionDialogOpen = false
-        latestDeps.notificationAccess.answered(
+        val current = latestDeps
+        // Each answer is passed on even when it was not asked: answering while allowed, or after a refusal Android
+        // keeps, changes nothing.
+        current.localNetworkAccess.answered(
+            askAgain = activity?.shouldShowRequestPermissionRationale(ACCESS_LOCAL_NETWORK) == true,
+        )
+        current.notificationAccess.answered(
             askAgain = activity?.shouldShowRequestPermissionRationale(POST_NOTIFICATIONS) == true,
         )
-        // Whatever the answer: without the permission sharing runs too, only its notification stays hidden.
+        // Whatever the notification answer: without that permission sharing runs too, only its notification stays
+        // hidden. Without local network access it does not start (startSharing checks).
         startSharing()
     }
 
@@ -207,6 +248,7 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     var accessUnavailable by rememberSaveable { mutableStateOf(false) }
     var wifiUnavailable by rememberSaveable { mutableStateOf(false) }
+    var appSettingsUnavailable by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 
@@ -217,20 +259,30 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onAllowAccess = { accessUnavailable = !deps.openAllFilesAccess() },
         onStart = {
             if (!permissionDialogOpen && doubleTap.counts(deps.now())) {
-                if (!deps.hasAllFilesAccess()) {
-                    hasAccess = false
-                } else if (deps.notificationAccess.shouldAsk()) {
-                    permissionDialogOpen = true
-                    askForNotifications.launch(NOTIFICATION_PERMISSIONS)
-                } else {
-                    startSharing()
+                val localNetwork = deps.localNetworkAccess
+                val ask = buildList {
+                    if (localNetwork.shouldAsk()) addAll(LOCAL_NETWORK_PERMISSIONS)
+                    if (deps.notificationAccess.shouldAsk()) addAll(NOTIFICATION_PERMISSIONS)
+                }
+                when {
+                    !deps.hasAllFilesAccess() -> hasAccess = false
+                    // Refused, and Android no longer asks: no dialog; startSharing finds it refused and shows the way
+                    // to Android's settings, the only place left to allow it.
+                    !localNetwork.granted() && !localNetwork.shouldAsk() -> startSharing()
+                    ask.isNotEmpty() -> {
+                        permissionDialogOpen = true
+                        askBeforeStart.launch(ask.toTypedArray())
+                    }
+                    else -> startSharing()
                 }
             }
         },
         onStop = { if (doubleTap.counts(deps.now())) controller.stop() },
         onOpenWifiSettings = { wifiUnavailable = !deps.openWifiSettings() },
+        onOpenAppSettings = { appSettingsUnavailable = !deps.openAppSettings() },
         accessUnavailable = accessUnavailable,
         wifiUnavailable = wifiUnavailable,
+        appSettingsUnavailable = appSettingsUnavailable,
         modifier = modifier.fillMaxSize().launcherGestures(),
     )
 }

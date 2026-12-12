@@ -142,6 +142,23 @@ class ManifestPermissionsTest {
         assertTrue(requestedPermissions().contains("android.permission.POST_NOTIFICATIONS"))
     }
 
+    /**
+     * On Android 17 (API 37) apps that target it may accept connections from the Wi-Fi and send or receive multicast
+     * (the `<name>.local` answers) only with ACCESS_LOCAL_NETWORK, a runtime permission Start sharing asks for. Android
+     * 16 and lower have no such permission, so the declaration is limited to API 37 and later; this deliberately
+     * extends the allowlist.
+     */
+    @Test
+    fun requestsLocalNetworkAccessOnlyFromAndroid17() {
+        // PackageManager does not report a permission's minSdkVersion, so read the declaration from the manifest source.
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        assertTrue("ACCESS_LOCAL_NETWORK is not declared", manifest.contains("android.permission.ACCESS_LOCAL_NETWORK"))
+        val before = manifest.substringBefore("android.permission.ACCESS_LOCAL_NETWORK")
+        val element = manifest.substring(before.lastIndexOf("<uses-permission")).substringBefore("/>")
+        assertTrue(element.contains("android:minSdkVersion=\"37\""))
+        assertFalse(element.contains("maxSdkVersion"))
+    }
+
     @Test
     fun lanSharingServiceIsNotExportedAndIsASpecialUseForegroundService() {
         val info = serviceInfo(LanSharingService::class.java)
@@ -192,6 +209,7 @@ class ManifestPermissionsTest {
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
             "android.permission.WAKE_LOCK",
             "android.permission.POST_NOTIFICATIONS",
+            "android.permission.ACCESS_LOCAL_NETWORK",
             "com.elvisgastelum.einklauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
         )
     }

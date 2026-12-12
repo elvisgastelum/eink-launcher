@@ -46,8 +46,8 @@ const val LAN_PIN_TAG = "lan_pin"
 /**
  * The LAN sharing screen as drawn for [state] (screens 21 to 24): the title with Back at its right, the state's text,
  * and its one main action at the bottom centre. The main action is off while [LanScreenState.Ready.busy] or
- * [LanScreenState.Sharing.busy]. [accessUnavailable] and [wifiUnavailable] add a line when Android had no page to open.
- * Nothing moves or scrolls; everything fits one page.
+ * [LanScreenState.Sharing.busy]. [accessUnavailable], [wifiUnavailable] and [appSettingsUnavailable] add a line when
+ * Android had no page to open. Nothing moves or scrolls; everything fits one page.
  */
 @Composable
 fun LanSharingScreen(
@@ -57,9 +57,11 @@ fun LanSharingScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenWifiSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier,
     accessUnavailable: Boolean = false,
     wifiUnavailable: Boolean = false,
+    appSettingsUnavailable: Boolean = false,
 ) {
     Column(
         modifier
@@ -77,6 +79,7 @@ fun LanSharingScreen(
         ) {
             when (state) {
                 LanScreenState.NeedsAccess -> NeedsAccess(accessUnavailable)
+                LanScreenState.LocalNetworkRefused -> LocalNetworkRefused(appSettingsUnavailable)
                 is LanScreenState.Ready -> Ready(state)
                 is LanScreenState.Sharing -> Sharing(state)
                 is LanScreenState.NoWifi -> NoWifi(state, wifiUnavailable)
@@ -84,6 +87,7 @@ fun LanSharingScreen(
         }
         val (label, action, enabled) = when (state) {
             LanScreenState.NeedsAccess -> Triple("Allow access", onAllowAccess, true)
+            LanScreenState.LocalNetworkRefused -> Triple("Open settings", onOpenAppSettings, true)
             is LanScreenState.Ready -> Triple("Start sharing", onStart, !state.busy)
             is LanScreenState.Sharing -> Triple("Stop sharing", onStop, !state.busy)
             is LanScreenState.NoWifi -> Triple("Open Wi-Fi settings", onOpenWifiSettings, true)
@@ -112,13 +116,30 @@ private fun NeedsAccess(unavailable: Boolean) {
 }
 
 @Composable
+private fun LocalNetworkRefused(unavailable: Boolean) {
+    Body(
+        buildAnnotatedString {
+            append("Sharing needs the ")
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Nearby devices") }
+            append(" permission so computers on your Wi-Fi can reach this phone.")
+        },
+    )
+    Note("Android opens the launcher's settings. Under Permissions, allow Nearby devices, then come back.")
+    if (unavailable) Note("This phone has no settings page to open.")
+}
+
+@Composable
 private fun Ready(state: LanScreenState.Ready) {
     Body("Share this phone's storage with a computer on the same Wi-Fi.")
     Field(header = "Wi-Fi", value = state.wifiName ?: "Connected")
     state.localHost?.let { Field(header = "Name", value = it) }
     state.reason?.let { Note(it.message()) }
+    if (state.needsLocalNetwork) Note(LOCAL_NETWORK_REASON)
     Note("Nothing listens on the network until you tap Start sharing.")
 }
+
+/** Why Start sharing asks for local network access, shown before Android's dialog. */
+const val LOCAL_NETWORK_REASON = "To share over Wi-Fi, allow nearby devices on your network to reach this phone."
 
 @Composable
 private fun Sharing(state: LanScreenState.Sharing) {

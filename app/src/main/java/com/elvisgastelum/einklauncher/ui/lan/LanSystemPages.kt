@@ -30,6 +30,15 @@ fun openAllFilesAccess(context: Context): Boolean = startFirst(
 /** Opens Android's Wi-Fi settings; false (never an exception) when the phone cannot show them. */
 fun openWifiSettings(context: Context): Boolean = startFirst(context, Intent(Settings.ACTION_WIFI_SETTINGS))
 
+/**
+ * Opens Android's settings page for the launcher (App info), where its permissions are allowed or refused; false (never
+ * an exception) when the phone cannot show it.
+ */
+fun openAppSettings(context: Context): Boolean = startFirst(
+    context,
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+)
+
 private fun startFirst(context: Context, vararg intents: Intent): Boolean {
     for (intent in intents) {
         try {

@@ -11,14 +11,22 @@ sealed interface LanScreenState {
     data object NeedsAccess : LanScreenState
 
     /**
+     * Local network access (Android 17 and later) was refused, so sharing cannot start until it is allowed in
+     * Android's settings.
+     */
+    data object LocalNetworkRefused : LanScreenState
+
+    /**
      * 22: on Wi-Fi and not sharing. [wifiName] is null when Android hides it; [reason] says why sharing last stopped.
      * [localHost] is the `<name>.local` sharing will announce, or null until the stored name is read.
+     * [needsLocalNetwork] is true while local network access is not allowed yet: Start sharing asks for it first.
      */
     data class Ready(
         val wifiName: String?,
         val reason: LanStopReason?,
         val busy: Boolean,
         val localHost: String? = null,
+        val needsLocalNetwork: Boolean = false,
     ) : LanScreenState
 
     /**
@@ -40,8 +48,10 @@ sealed interface LanScreenState {
 
 /**
  * The screen for the current inputs. Access comes first: without it nothing may be shared. A running server always
- * shows its address and PIN (the controller stops it when its Wi-Fi goes), then no Wi-Fi, then ready. [localHost] is
- * the stored `<name>.local`, which Ready shows.
+ * shows its address and PIN (the controller stops it when its Wi-Fi goes), then a refused local network access
+ * ([localNetworkRefused]: only Android's settings can allow it now), then no Wi-Fi, then ready. [localHost] is the
+ * stored `<name>.local`, which Ready shows; [needsLocalNetwork] is whether Ready says why Start sharing will ask for
+ * local network access.
  */
 fun lanScreenState(
     hasAccess: Boolean,
@@ -50,11 +60,14 @@ fun lanScreenState(
     reason: LanStopReason?,
     busy: Boolean,
     localHost: String? = null,
+    needsLocalNetwork: Boolean = false,
+    localNetworkRefused: Boolean = false,
 ): LanScreenState = when {
     !hasAccess -> LanScreenState.NeedsAccess
     server is LanServerState.Running -> sharing(server, busy)
+    localNetworkRefused -> LanScreenState.LocalNetworkRefused
     wifi == null -> LanScreenState.NoWifi(reason)
-    else -> LanScreenState.Ready(wifi.name, reason, busy, localHost)
+    else -> LanScreenState.Ready(wifi.name, reason, busy, localHost, needsLocalNetwork)
 }
 
 private fun sharing(server: LanServerState.Running, busy: Boolean): LanScreenState.Sharing {
