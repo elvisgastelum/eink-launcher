@@ -17,8 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
@@ -274,23 +272,6 @@ class HomeMoveTest {
         assertEquals(0, host.position().first)
         assertTrue(selected("App a"))
         assertTrue(isMoving())
-    }
-
-    @Test
-    fun doneKeepsTheMovedFavoriteShownWhenTheMoveFitFewerRows() {
-        // No footer note and no home button: the normal bottom row is empty, so the move's Up, Down and Done row
-        // leaves fewer rows per page than home has once the move ends.
-        host.show {
-            names.forEach { addFavorite(key(it)) }
-            setAction(ActionBinding.HOME_BUTTON, LauncherAction.DoNothing)
-        }
-        val firstPage = host.appLabels()
-        val last = firstPage.last()
-        startMoving(last)
-        host.click("Done")
-        assertFalse(isMoving())
-        assertEquals(0, host.position().first)
-        assertEquals(firstPage, host.appLabels())
     }
 
     @Test

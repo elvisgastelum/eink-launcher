@@ -7,8 +7,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,13 +105,18 @@ class LanNameUpgradeTest {
         assertEquals(TasksOnHome.THIS_MONTH, s.tasksOnHome)
         assertEquals(false, s.showNotificationCount)
         assertEquals(false, s.showNotificationBadges)
-        assertEquals(LauncherAction.DoNothing, s.action(ActionBinding.DOUBLE_TAP))
-        assertEquals(LauncherAction.Search, s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
-        assertEquals(LauncherAction.Settings, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
-        assertEquals(LauncherAction.DoNothing, s.action(ActionBinding.HOME_BUTTON))
         assertEquals(EXPECTED_FAVORITES, repo.favorites.first())
         assertEquals(EXPECTED_HIDDEN, repo.hiddenApps.first())
         assertEquals(EXPECTED_LABELS, repo.customLabels.first())
+    }
+
+    /** The old `action:*` strings are no longer read, but the upgrade load must leave them as they were. */
+    private suspend fun assertGestureBindingsStayInTheStore(file: File) {
+        val raw = readRaw(file)
+        assertEquals("nothing", raw[stringPreferencesKey("action:double_tap")])
+        assertEquals("search", raw[stringPreferencesKey("action:swipe_right_to_left")])
+        assertEquals("settings", raw[stringPreferencesKey("action:swipe_left_to_right")])
+        assertEquals("nothing", raw[stringPreferencesKey("action:home_button")])
     }
 
     private fun storeFile(): File = File(tmp.root, "before_lan_name.preferences_pb")
@@ -124,10 +127,13 @@ class LanNameUpgradeTest {
         writeStoreBeforeLanName(file)
         assertFalse(readRaw(file).keys.any { it.name == "lan_name" })
 
-        val repo = open(file).repo
+        val handle = open(file)
+        val repo = handle.repo
 
         assertEquals("hibreak", repo.settings.first().lanName)
         assertEveryOtherValueIsKept(repo)
+        handle.job.cancelAndJoin()
+        assertGestureBindingsStayInTheStore(file)
     }
 
     @Test
@@ -144,6 +150,7 @@ class LanNameUpgradeTest {
         assertEquals("kitchen", fresh.repo.settings.first().lanName)
         assertEveryOtherValueIsKept(fresh.repo)
         fresh.job.cancelAndJoin()
+        assertGestureBindingsStayInTheStore(file)
         val after = readRaw(file)
         snapshot.forEach { (key, value) -> assertEquals(key.name, value, after[key]) }
     }

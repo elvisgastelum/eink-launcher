@@ -2,6 +2,10 @@ package com.elvisgastelum.einklauncher.ui.navigation
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -33,8 +37,6 @@ import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
@@ -46,9 +48,7 @@ import com.elvisgastelum.einklauncher.ui.lan.LAN_SHARING_TAG
 import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
-import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
-import com.elvisgastelum.einklauncher.ui.settings.actions.ACTION_PICKER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
@@ -93,6 +93,7 @@ class FixedGesturesTest {
     val tmp = TemporaryFolder()
 
     private val job = Job()
+    private lateinit var store: DataStore<Preferences>
     private lateinit var repository: SettingsRepository
     private lateinit var tasksRepository: TasksRepository
 
@@ -112,9 +113,8 @@ class FixedGesturesTest {
     @Before
     fun setUp() {
         compose.mainClock.autoAdvance = false
-        repository = SettingsRepository(
-            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb")),
-        )
+        store = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), File(tmp.root, "settings.preferences_pb"))
+        repository = SettingsRepository(store)
         tasksRepository = testTasksRepository(job, tmp.root)
         navigator = LauncherNavigator(SavedStateHandle(), onScreenSwap = {})
     }
@@ -691,66 +691,6 @@ class FixedGesturesTest {
         compose.onNodeWithTag(LAN_SHARING_TAG).assertIsDisplayed()
     }
 
-    /**
-     * Reaches the permission page the only real way: Settings > Gestures > "Double tap" > "Recent apps" with the accessibility
-     * service off. The stack is then home, Settings (with the "Double tap" picker open) and the permission page.
-     */
-    private fun showPermissionPage() {
-        show()
-        navigator.openSettings()
-        settle()
-        openSection("Gestures")
-        reveal("Double tap")
-        compose.onNode(hasText("Double tap") and hasClickAction()).performClick()
-        settle()
-        settle()
-        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
-        reveal("Recent apps")
-        compose.onNode(hasText("Recent apps") and hasClickAction()).performClick()
-        var guard = 0
-        while (!tagExists(PERMISSION_EXPLANATION_TAG) && guard++ < 250) {
-            Thread.sleep(20)
-            settle()
-        }
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-    }
-
-    private fun assertOnDoubleTapPicker() {
-        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
-        assertTrue(isDisplayed(hasText("Double tap")))
-        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
-    }
-
-    @Test
-    fun permissionPageLeftToRightReturnsToTheDoubleTapPicker() {
-        showPermissionPage()
-        swipeRightOn(PERMISSION_EXPLANATION_TAG)
-        assertOnDoubleTapPicker()
-    }
-
-    @Test
-    fun permissionPageRightToLeftStays() {
-        showPermissionPage()
-        swipeLeftOn(PERMISSION_EXPLANATION_TAG)
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-        assertFalse(tagExists(APP_LIST_SCREEN_TAG))
-    }
-
-    @Test
-    fun permissionPageLongPressOnEmptySpaceShowsSettingsWhereItWasLeft() {
-        showPermissionPage()
-        longPressOn(PERMISSION_EXPLANATION_TAG, edge = true)
-        assertOnDoubleTapPicker()
-    }
-
-    @Test
-    fun permissionPageDoubleTapFlashesOnce() {
-        showPermissionPage()
-        doubleTapOn(PERMISSION_EXPLANATION_TAG, edge = true)
-        assertEquals(1, flashes)
-        compose.onNodeWithTag(PERMISSION_EXPLANATION_TAG).assertIsDisplayed()
-    }
-
     @Test
     fun systemBackOnASettingsSectionReturnsToTheSectionList() {
         show()
@@ -766,14 +706,14 @@ class FixedGesturesTest {
     @Test
     fun savedGestureBindingsAreIgnoredAndKeptInStorage() {
         val saved = mapOf(
-            ActionBinding.DOUBLE_TAP to LauncherAction.Settings,
-            ActionBinding.SWIPE_LEFT_TO_RIGHT to LauncherAction.Search,
-            ActionBinding.SWIPE_RIGHT_TO_LEFT to LauncherAction.Settings,
-            ActionBinding.HOME_BUTTON to LauncherAction.Search,
+            "action:double_tap" to "settings",
+            "action:swipe_left_to_right" to "search",
+            "action:swipe_right_to_left" to "settings",
+            "action:home_button" to "search",
         )
         runBlocking {
             repository.setFirstRunDone(true)
-            saved.forEach { (binding, action) -> repository.setAction(binding, action) }
+            store.edit { prefs -> saved.forEach { (k, v) -> prefs[stringPreferencesKey(k)] = v } }
         }
         show(settings = runBlocking { repository.settings.first() })
 
@@ -797,7 +737,21 @@ class FixedGesturesTest {
         assertOnAppList()
         assertSearchNotFocused()
 
-        val stored = runBlocking { repository.settings.first() }.actionBindings
-        saved.forEach { (binding, action) -> assertEquals(binding.name, action, stored[binding]) }
+        val stored = runBlocking { store.data.first() }.asMap().mapKeys { it.key.name }
+        saved.forEach { (key, value) -> assertEquals(key, value, stored[key]) }
+    }
+
+    @Test
+    fun homeButtonOpensTheAppListEvenWithASavedNothingBinding() {
+        runBlocking {
+            repository.setFirstRunDone(true)
+            store.edit { it[stringPreferencesKey("action:home_button")] = "nothing" }
+        }
+        show(settings = runBlocking { repository.settings.first() })
+
+        compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).performClick()
+        settle()
+        assertOnAppList()
     }
 }

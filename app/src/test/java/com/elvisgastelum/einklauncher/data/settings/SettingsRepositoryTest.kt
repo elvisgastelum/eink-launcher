@@ -10,8 +10,6 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -511,10 +509,6 @@ class SettingsRepositoryTest {
         assertEquals("", s.footerNote)
         assertEquals(true, s.showNotificationCount)
         assertEquals(true, s.showNotificationBadges)
-        assertEquals(LauncherAction.RefreshScreen, s.action(ActionBinding.DOUBLE_TAP))
-        assertEquals(LauncherAction.AppList, s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
-        assertEquals(LauncherAction.Tasks, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
-        assertEquals(LauncherAction.AppList, s.action(ActionBinding.HOME_BUTTON))
     }
 
     @Test
@@ -526,10 +520,6 @@ class SettingsRepositoryTest {
             setFooterNote("Hello")
             setShowNotificationCount(false)
             setShowNotificationBadges(false)
-            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.LockScreen)
-            setAction(ActionBinding.SWIPE_RIGHT_TO_LEFT, LauncherAction.OpenApp(key(1)))
-            setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.DoNothing)
-            setAction(ActionBinding.HOME_BUTTON, LauncherAction.Settings)
         }
         first.job.cancelAndJoin()
 
@@ -539,13 +529,6 @@ class SettingsRepositoryTest {
         assertEquals("Hello", s.footerNote)
         assertEquals(false, s.showNotificationCount)
         assertEquals(false, s.showNotificationBadges)
-        assertEquals(LauncherAction.LockScreen, s.action(ActionBinding.DOUBLE_TAP))
-        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.SWIPE_RIGHT_TO_LEFT))
-        assertEquals(LauncherAction.DoNothing, s.action(ActionBinding.SWIPE_LEFT_TO_RIGHT))
-        assertEquals(LauncherAction.Settings, s.action(ActionBinding.HOME_BUTTON))
-
-        second.repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.RefreshScreen)
-        assertEquals(LauncherAction.RefreshScreen, second.repo.current().action(ActionBinding.DOUBLE_TAP))
     }
 
     @Test
@@ -555,22 +538,6 @@ class SettingsRepositoryTest {
         assertEquals("a b c d", repo.current().footerNote)
         repo.setFooterNote("")
         assertEquals("", repo.current().footerNote)
-    }
-
-    @Test
-    fun unknownStoredActionDecodesToBindingDefault() = test {
-        val file = File(tmp.root, "bogus-actions.preferences_pb")
-        val job = Job()
-        val store = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
-        store.edit {
-            it[stringPreferencesKey("action:double_tap")] = "bogus"
-            it[stringPreferencesKey("action:home_button")] = "open_app:broken"
-        }
-        job.cancelAndJoin()
-
-        val s = newRepo(file).current()
-        assertEquals(ActionBinding.DOUBLE_TAP.default, s.action(ActionBinding.DOUBLE_TAP))
-        assertEquals(ActionBinding.HOME_BUTTON.default, s.action(ActionBinding.HOME_BUTTON))
     }
 
     @Test
@@ -614,20 +581,32 @@ class SettingsRepositoryTest {
         assertEquals("", s.footerNote)
         assertEquals(true, s.showNotificationCount)
         assertEquals(true, s.showNotificationBadges)
-        assertEquals(LauncherSettings.DEFAULT_ACTION_BINDINGS, s.actionBindings)
     }
 
     @Test
-    fun removeAppDataForPackageKeepsActionBindings() = test {
-        val repo = newRepo()
-        repo.addFavorite(key(1))
-        repo.setAction(ActionBinding.DOUBLE_TAP, LauncherAction.OpenApp(key(1)))
-        repo.setAction(ActionBinding.HOME_BUTTON, LauncherAction.OpenApp(key(1)))
-        repo.removeAppDataForPackage("com.example.app1", 0L)
-        assertTrue(repo.favorites.first().isEmpty())
-        val s = repo.current()
-        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.DOUBLE_TAP))
-        assertEquals(LauncherAction.OpenApp(key(1)), s.action(ActionBinding.HOME_BUTTON))
+    fun removingAnAppsDataLeavesSavedGestureBindingsUntouched() = test {
+        val file = File(tmp.root, "removal-bindings.preferences_pb")
+        val openApp = "open_app:" + key(1).serialized
+        val setup = Job()
+        jobs += setup
+        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + setup), file).edit {
+            it[stringPreferencesKey("action:double_tap")] = openApp
+            it[stringPreferencesKey("action:home_button")] = "lock_screen"
+        }
+        setup.cancelAndJoin()
+
+        val handle = open(file)
+        handle.repo.addFavorite(key(1))
+        handle.repo.removeAppDataForPackage("com.example.app1", 0L)
+        assertTrue(handle.repo.favorites.first().isEmpty())
+        handle.job.cancelAndJoin()
+
+        val read = Job()
+        jobs += read
+        val raw = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + read), file).data.first()
+        read.cancelAndJoin()
+        assertEquals(openApp, raw[stringPreferencesKey("action:double_tap")])
+        assertEquals("lock_screen", raw[stringPreferencesKey("action:home_button")])
     }
 
     @Test
@@ -730,5 +709,46 @@ class SettingsRepositoryTest {
             .edit { it[stringPreferencesKey("lan_name")] = "bad name" }
         job.cancelAndJoin()
         assertEquals("hibreak", open(file).repo.current().lanName)
+    }
+
+    @Test
+    fun savedGestureBindingsNamingRemovedOrUnknownActionsLoadAndStayByteForByte() = test {
+        val file = File(tmp.root, "bindings.preferences_pb")
+        val saved = mapOf(
+            "action:double_tap" to "lock_screen",
+            "action:swipe_left_to_right" to "recent_apps",
+            "action:swipe_right_to_left" to "notifications_panel",
+            "action:home_button" to "nothing",
+            "action:home_button_x" to "not-an-action",
+        )
+        suspend fun editRaw(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+            val job = Job()
+            jobs += job
+            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).edit { block(it) }
+            job.cancelAndJoin()
+        }
+        suspend fun readRaw(): Map<String, Any> {
+            val job = Job()
+            jobs += job
+            val data = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).data.first()
+            job.cancelAndJoin()
+            return data.asMap().mapKeys { it.key.name }
+        }
+        editRaw { prefs ->
+            saved.forEach { (k, v) -> prefs[stringPreferencesKey(k)] = v }
+            prefs[stringPreferencesKey("theme")] = "dark"
+        }
+        val before = file.readBytes()
+
+        val handle = open(file)
+        handle.repo.settings.first()
+        assertTrue("loading changed the file", before.contentEquals(file.readBytes()))
+
+        handle.repo.setFooterNote("A note")
+        assertEquals("A note", handle.repo.settings.first().footerNote)
+        handle.job.cancelAndJoin()
+
+        val after = readRaw()
+        saved.forEach { (k, v) -> assertEquals(k, v, after[k]) }
     }
 }

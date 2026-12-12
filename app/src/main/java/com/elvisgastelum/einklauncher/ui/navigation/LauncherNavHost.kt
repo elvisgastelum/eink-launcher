@@ -48,7 +48,6 @@ import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunn
 import com.elvisgastelum.einklauncher.ui.launcheractions.NavigatingActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
 import com.elvisgastelum.einklauncher.ui.launcheractions.launcherGestureActions
-import com.elvisgastelum.einklauncher.ui.launcheractions.withFixedGestures
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
 import com.elvisgastelum.einklauncher.ui.nomotion.safeAreaAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
@@ -113,14 +112,11 @@ fun LauncherNavHost(
     val homeTaskCounts = remember { mutableStateOf<TaskCounts?>(null) }
 
     val latestApps by rememberUpdatedState(apps.orEmpty())
-    val latestOnLaunch by rememberUpdatedState(onLaunch)
     val latestOnFlash by rememberUpdatedState(onFlash)
     val systemActions = LocalOptInServices.current.systemActions
     val runner = remember(navigator, systemActions) {
         NavigatingActionRunner(
             navigator = navigator,
-            apps = { latestApps },
-            launch = { latestOnLaunch(it) },
             flash = { latestOnFlash() },
             systemActions = systemActions,
         )
@@ -182,8 +178,7 @@ fun LauncherNavHost(
                                         )
                                         HomeScreen(
                                             favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                                            // Home's button runs its fixed default, the app list, whatever binding is saved.
-                                            settings = remember(settings) { settings.withFixedGestures() },
+                                            settings = settings,
                                             onLaunch = onLaunch,
                                             onLongPress = { navigator.openActions(it.key) },
                                             onOpenSettings = navigator::openSettings,

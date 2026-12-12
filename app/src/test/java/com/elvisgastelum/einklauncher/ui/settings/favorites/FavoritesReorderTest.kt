@@ -24,8 +24,6 @@ import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
@@ -321,11 +319,8 @@ class FavoritesReorderTest {
     }
 
     @Test
-    fun doubleTapIgnoresASavedBinding() {
-        host.show {
-            addFavorite(key("a"))
-            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
-        }
+    fun doubleTapDoesNothing() {
+        host.show { addFavorite(key("a")) }
         host.openSettingsScreen("Favorites order")
         compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
         host.doubleTapOn(FAVORITES_ORDER_SCREEN_TAG)

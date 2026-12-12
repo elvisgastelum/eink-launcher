@@ -34,10 +34,10 @@ private val UnderlineGap = EInkSpacing.XS
 private val NoteGap = UnderlineGap + UnderlineBar
 
 /**
- * One row of a settings sub-page list (screens 11, 12 and 16): [label] in the app-row role, wrapping onto as many
+ * One row of a settings sub-page list (screens 14 and 16): [label] in the app-row role, wrapping onto as many
  * lines as it needs so it is never cut off, and an optional grey [note] below it. The [selected] row is the current
  * choice: its label is underlined with a heavy bar and it reports `selected` to accessibility. Rows of a list that is
- * not a choice (About, the app picker) leave [selected] null, so accessibility announces no selection state. The
+ * not a choice (About) leave [selected] null, so accessibility announces no selection state. The
  * underline sits in the space every row already keeps below its label (the row padding, or the gap above the note), so
  * marking a row never moves the others. Tappable when [onClick] is set. Its height is [pickerRowHeightPx], which the
  * paging uses.

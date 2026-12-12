@@ -45,8 +45,6 @@ import com.elvisgastelum.einklauncher.ui.tasks.TASK_ROW_TAG
 import kotlinx.coroutines.flow.first
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
 import com.elvisgastelum.einklauncher.ui.actions.ACTION_SHEET_TAG
 import com.elvisgastelum.einklauncher.ui.firstrun.FIRST_RUN_SCREEN_TAG
@@ -186,12 +184,6 @@ class NavigationTest {
         compose.onNodeWithTag(tag).performTouchInput { doubleClick(Offset(5f, centerY)) }
         settle()
     }
-
-    private fun withBinding(binding: ActionBinding, action: LauncherAction) =
-        LauncherSettings(
-            firstRunDone = true,
-            actionBindings = LauncherSettings().actionBindings + (binding to action),
-        )
 
     private fun tagExists(tag: String) =
         compose.onAllNodesWithTagCount(tag) > 0
@@ -477,17 +469,6 @@ class NavigationTest {
     }
 
     @Test
-    fun aBindingChangedWhileRunningIsIgnored() {
-        show()
-        compose.runOnIdle { currentSettings = withBinding(ActionBinding.DOUBLE_TAP, LauncherAction.Settings) }
-        settle()
-        doubleTapOn(HOME_SCREEN_TAG)
-        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
-        assertFalse(tagExists(SETTINGS_SCREEN_TAG))
-        assertEquals(1, flashes)
-    }
-
-    @Test
     fun rightToLeftOnTasksOpenedFromSettingsGoesHome() {
         show()
         navigator.openSettings()
@@ -567,7 +548,7 @@ class NavigationTest {
 
     @Test
     fun firstRunDoubleTapFlashesAndSwipesDoNothing() {
-        show(settings = LauncherSettings(firstRunDone = false, actionBindings = mapOf(ActionBinding.DOUBLE_TAP to LauncherAction.DoNothing)))
+        show(settings = LauncherSettings(firstRunDone = false))
         doubleTapOn(FIRST_RUN_SCREEN_TAG)
         assertEquals(1, flashes)
 

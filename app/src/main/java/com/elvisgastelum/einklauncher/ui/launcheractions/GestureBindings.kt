@@ -1,6 +1,5 @@
 package com.elvisgastelum.einklauncher.ui.launcheractions
 
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 
@@ -26,10 +25,3 @@ fun firstRunGestureActions(runner: LauncherActionRunner): LauncherGestureActions
         onDoubleTap = { runner.run(LauncherAction.RefreshScreen) },
         onBack = {},
     )
-
-/**
- * These settings with every saved gesture binding ignored, so each binding reads its fixed default (the home button
- * opens the app list). Only what screens are shown changes: the saved bindings stay in storage untouched.
- */
-fun LauncherSettings.withFixedGestures(): LauncherSettings =
-    copy(actionBindings = LauncherSettings.DEFAULT_ACTION_BINDINGS)

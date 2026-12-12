@@ -9,8 +9,6 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -27,8 +25,8 @@ import java.io.IOException
  * - favorites are one string of [AppKey.serialized] values joined by '\n', in display order;
  * - hidden apps are a string set of [AppKey.serialized];
  * - each custom label is its own string key `label:<AppKey.serialized>`.
- * - each action binding is its own string key `action:<binding storageId>` holding the action's
- *   `storageId`; unknown values decode to that binding's default.
+ * - `action:<gesture>` keys hold the gesture bindings of earlier versions. Gestures are fixed now, so nothing
+ *   reads or writes them; they stay in the store exactly as saved (no migration, no deletion).
  * Unknown or malformed stored values decode to defaults and are dropped on the next write.
  */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -80,9 +78,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (line.isEmpty()) it.remove(Keys.FOOTER_NOTE) else it[Keys.FOOTER_NOTE] = line
     }
 
-    suspend fun setAction(binding: ActionBinding, action: LauncherAction) =
-        edit { it[Keys.action(binding)] = action.storageId }
-
     suspend fun addFavorite(key: AppKey): AddFavoriteResult {
         var result = AddFavoriteResult.ADDED
         edit { prefs ->
@@ -105,8 +100,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     /**
      * Forgets an uninstalled package in one profile: drops every favorite, hidden flag and custom
      * label whose component belongs to [packageName] and whose profile is [userSerial], in one
-     * atomic edit. The same package in other profiles keeps its data. Action bindings are left
-     * alone, so an `OpenApp` binding to the removed app is kept. Call it only for a real
+     * atomic edit. The same package in other profiles keeps its data. Saved `action:` keys of
+     * earlier versions are left alone, even one naming the removed app. Call it only for a real
      * package-removed event, never for an app that is merely missing, unavailable or suspended.
      */
     suspend fun removeAppDataForPackage(packageName: String, userSerial: Long) = edit { prefs ->
@@ -186,7 +181,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         tasksOnHome = TasksOnHome.fromStorageId(prefs[Keys.TASKS_ON_HOME]),
         // Added with MVP-80; stores written before it, or holding a name that is not valid, load as hibreak.
         lanName = prefs[Keys.LAN_NAME]?.let(LanName::validOrNull) ?: LanName.DEFAULT,
-        actionBindings = ActionBinding.entries.associateWith { it.decode(prefs[Keys.action(it)]) },
     )
 
     private fun readFavorites(prefs: Preferences): List<AppKey> =
@@ -234,8 +228,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
         val TASKS_ON_HOME = stringPreferencesKey("tasks_on_home")
         val LAN_NAME = stringPreferencesKey("lan_name")
-
-        fun action(binding: ActionBinding) = stringPreferencesKey("action:" + binding.storageId)
     }
 
     companion object {

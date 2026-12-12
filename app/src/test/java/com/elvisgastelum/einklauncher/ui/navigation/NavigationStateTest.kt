@@ -32,11 +32,9 @@ import com.elvisgastelum.einklauncher.ui.list.APP_LIST_PAGE_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
 import com.elvisgastelum.einklauncher.ui.permissions.OptInServices
-import com.elvisgastelum.einklauncher.ui.permissions.PERMISSION_EXPLANATION_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
-import com.elvisgastelum.einklauncher.ui.settings.actions.ACTION_PICKER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.actions.FakeSystemActions
 import com.elvisgastelum.einklauncher.ui.settings.pagePosition
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
@@ -223,28 +221,6 @@ class NavigationStateTest {
         compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SETTINGS_SCREEN_TAG).assertDoesNotExist()
         compose.onNode(hasText(title)).assertIsDisplayed()
-    }
-
-    @Test
-    fun backFromTheAccessibilityPageReturnsToTheGesturePickerItWasOpenedFrom() {
-        show()
-        openSettings()
-        click("Gestures")
-        click("Double tap")
-        click("Lock screen")
-        awaitUi { tagExists(PERMISSION_EXPLANATION_TAG) }
-
-        pressBack()
-        assertFalse(tagExists(PERMISSION_EXPLANATION_TAG))
-        assertFalse("the list of sections", tagExists(SETTINGS_SCREEN_TAG))
-        assertFalse("Close on the picker", textExists("Close"))
-        compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
-
-        pressBack()
-        assertOnSection("Gestures")
-
-        pressBack()
-        assertOnMain()
     }
 
     @Test

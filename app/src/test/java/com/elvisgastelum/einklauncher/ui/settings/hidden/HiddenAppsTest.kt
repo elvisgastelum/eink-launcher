@@ -27,8 +27,6 @@ import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
-import com.elvisgastelum.einklauncher.domain.action.ActionBinding
-import com.elvisgastelum.einklauncher.domain.action.LauncherAction
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
@@ -318,11 +316,8 @@ class HiddenAppsTest {
     }
 
     @Test
-    fun doubleTapIgnoresASavedBinding() {
-        host.show {
-            setHidden(key("a"), true)
-            setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
-        }
+    fun doubleTapDoesNothing() {
+        host.show { setHidden(key("a"), true) }
         host.openSettingsScreen("Hidden apps")
         compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
         host.doubleTapOn(HIDDEN_APPS_SCREEN_TAG)
