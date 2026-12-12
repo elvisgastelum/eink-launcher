@@ -263,7 +263,7 @@ class TasksProjectsTest {
     }
 
     @Test
-    fun countsForHomeAndTheHubLeaveOutTasksOfEveryOtherType() = test {
+    fun countsForHomeAndTheHubLeaveOutTasksOfEveryTypeButToDoAndDevelopment() = test {
         val repo = open().repo
         repo.add("Inbox today", today)
         repo.add("Inbox undated")
@@ -272,14 +272,14 @@ class TasksProjectsTest {
             repo.add("$type today", today, projectId = id)
             repo.add("$type undated", projectId = id)
         }
-        assertEquals(TaskCounts(all = 2, today = 1, thisWeek = 1, thisSprint = 1, thisMonth = 1), repo.counts.first())
+        assertEquals(TaskCounts(all = 4, today = 2, thisWeek = 2, thisSprint = 2, thisMonth = 2), repo.counts.first())
 
         val errands = repo.createProject("Errands", ProjectType.TO_DO)!!
         repo.add("Errand today", today, projectId = errands)
-        assertEquals(TaskCounts(all = 3, today = 2, thisWeek = 2, thisSprint = 2, thisMonth = 2), repo.counts.first())
+        assertEquals(TaskCounts(all = 5, today = 3, thisWeek = 3, thisSprint = 3, thisMonth = 3), repo.counts.first())
 
         repo.setProjectType(errands, ProjectType.SIMPLE_LIST)
-        assertEquals(TaskCounts(all = 2, today = 1, thisWeek = 1, thisSprint = 1, thisMonth = 1), repo.counts.first())
+        assertEquals(TaskCounts(all = 4, today = 2, thisWeek = 2, thisSprint = 2, thisMonth = 2), repo.counts.first())
     }
 
     @Test

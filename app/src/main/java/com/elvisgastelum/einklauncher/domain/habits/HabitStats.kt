@@ -128,6 +128,10 @@ object HabitStats {
         return DoneToday(done = done, due = due.size)
     }
 
+    /** How many of [habits] are left today: due today ([isDueToday]) and today's count below the target. */
+    fun leftToday(habits: List<Habit>, history: HabitHistory, calendar: TaskCalendar): Int =
+        doneToday(habits, history, calendar).let { it.due - it.done }
+
     private enum class WeekResult { MET, OPEN, BROKEN }
 
     /**

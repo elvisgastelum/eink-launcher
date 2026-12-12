@@ -70,20 +70,38 @@ object TaskRules {
     }
 
     /**
-     * The tasks home and the LAN hub count and auto clear clears: those of To-do projects, and those whose project is
-     * not stored at all (a damaged list), which count as every task did before projects. [storedProjectIds] holds the
-     * id of every stored project entry, readable or not. Tasks of every other type, and of a stored project this build
-     * cannot read (a type from a newer build), stay out until their own rules come (MVP-136).
+     * The tasks auto clear clears: those of To-do projects, and those whose project is not stored at all (a damaged
+     * list), which count as every task did before projects. [storedProjectIds] holds the id of every stored project
+     * entry, readable or not. Tasks of every other type, and of a stored project this build cannot read (a type from a
+     * newer build), stay out. Home and the LAN hub use [countedTasks], which adds Development projects.
      */
     fun toDoTasks(
         tasks: List<Task>,
         projects: List<Project>,
         storedProjectIds: Set<Long> = projects.mapTo(HashSet()) { it.id },
+    ): List<Task> = tasksOfTypes(tasks, projects, storedProjectIds, setOf(ProjectType.TO_DO))
+
+    /**
+     * The tasks home and the LAN hub count: those of To-do and Development projects, and, as in [toDoTasks], those
+     * whose project is not stored at all. Tasks of every other type, and of a stored project this build cannot read,
+     * stay out. A task is open until it is done, in every Development state.
+     */
+    fun countedTasks(
+        tasks: List<Task>,
+        projects: List<Project>,
+        storedProjectIds: Set<Long> = projects.mapTo(HashSet()) { it.id },
+    ): List<Task> = tasksOfTypes(tasks, projects, storedProjectIds, setOf(ProjectType.TO_DO, ProjectType.DEVELOPMENT))
+
+    private fun tasksOfTypes(
+        tasks: List<Task>,
+        projects: List<Project>,
+        storedProjectIds: Set<Long>,
+        counted: Set<ProjectType>,
     ): List<Task> {
         val types = projects.associate { it.id to it.type }
         return tasks.filter { task ->
             val type = types[task.projectId]
-            if (type != null) type == ProjectType.TO_DO else task.projectId !in storedProjectIds
+            if (type != null) type in counted else task.projectId !in storedProjectIds
         }
     }
 

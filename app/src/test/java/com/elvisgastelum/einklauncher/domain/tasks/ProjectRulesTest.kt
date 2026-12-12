@@ -90,4 +90,22 @@ class ProjectRulesTest {
         val toDo = projects.single { it.type == ProjectType.TO_DO }.id
         assertEquals(listOf(toDo, 99L), TaskRules.toDoTasks(tasks, projects).map { it.id })
     }
+
+    @Test
+    fun countedTasksAreThoseOfToDoAndDevelopmentProjectsAndThoseWhoseProjectIsMissing() {
+        val projects = ProjectType.entries.mapIndexed { index, type -> project(index + 1L, type) }
+        val tasks = projects.map { task(it.id, projectId = it.id) } + task(99, projectId = 99) + task(98, projectId = 98)
+        val counted = projects.filter { it.type == ProjectType.TO_DO || it.type == ProjectType.DEVELOPMENT }.map { it.id }
+        // Project 98 is stored but unreadable by this build: its id is in the stored ids, not in the projects.
+        val stored = projects.mapTo(HashSet()) { it.id } + 98L
+        assertEquals(counted + 99L, TaskRules.countedTasks(tasks, projects, stored).map { it.id })
+        assertEquals(counted + listOf(99L, 98L), TaskRules.countedTasks(tasks, projects).map { it.id })
+    }
+
+    @Test
+    fun autoClearsToDoTasksStillLeaveDevelopmentOut() {
+        val projects = listOf(project(1, ProjectType.TO_DO), project(2, ProjectType.DEVELOPMENT))
+        val tasks = listOf(task(1, projectId = 1), task(2, projectId = 2), task(3, projectId = 99))
+        assertEquals(listOf(1L, 3L), TaskRules.toDoTasks(tasks, projects).map { it.id })
+    }
 }

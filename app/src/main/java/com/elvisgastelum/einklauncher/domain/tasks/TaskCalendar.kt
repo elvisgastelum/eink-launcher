@@ -62,13 +62,15 @@ class TaskCalendar(val today: LocalDate, val weekFields: WeekFields) {
     }
 }
 
-/** Open task count per filter, for the home indicator. */
+/** Open task count per filter, and the habits left today, for home and the LAN hub. */
 data class TaskCounts(
     val all: Int,
     val today: Int,
     val thisWeek: Int,
     val thisSprint: Int,
     val thisMonth: Int,
+    /** Habits of Habit tracker projects left today (due and not done); not a task count, so [get] leaves it out. */
+    val habitsLeft: Int = 0,
 ) {
     operator fun get(filter: TaskFilter): Int = when (filter) {
         TaskFilter.ALL -> all
