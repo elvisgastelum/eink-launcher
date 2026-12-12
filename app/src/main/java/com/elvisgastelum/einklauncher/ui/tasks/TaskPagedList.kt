@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
+import com.elvisgastelum.einklauncher.ui.settings.settingsHeaderHeightPx
 import com.elvisgastelum.einklauncher.ui.paging.PagedTextEndInset
 import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -35,7 +37,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * a list that shrinks never leaves the screen on a page that no longer exists. When the task [followId]
  * changes place or lands on another page (it was moved, or the area changed size and the rows split again),
  * the page that now holds it is shown at once and reported through [onPageChange]; otherwise the pages turn
- * as usual.
+ * as usual. A task for which [header] gives a text has that section header (a Checklist's group) drawn over its
+ * row; the two are measured and paged as one, so a header never ends a page apart from its first row.
  */
 @Composable
 internal fun TaskPagedList(
@@ -47,6 +50,7 @@ internal fun TaskPagedList(
     modifier: Modifier = Modifier,
     followId: Long? = null,
     empty: @Composable ColumnScope.() -> Unit = {},
+    header: (Task) -> String? = { null },
     row: @Composable (Task) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
@@ -71,7 +75,9 @@ internal fun TaskPagedList(
             )
         }
     }
-    val pages = taskPages(heights, area.height)
+    val headers = tasks.map(header)
+    val headerHeights = headers.map { text -> text?.let { settingsHeaderHeightPx(measurer, it, area.width) } ?: 0 }
+    val pages = taskPages(heights.mapIndexed { index, height -> height + headerHeights[index] }, area.height)
     val followIndex = followId?.let { id -> tasks.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
     val followPage = followIndex?.let { index -> pages.indexOfFirst { index in it }.takeIf { it >= 0 } }
     // Where the followed task was when its page was last shown: a new place or page means it has to be shown again.
@@ -102,7 +108,10 @@ internal fun TaskPagedList(
                 ) { empty() }
             } else {
                 Column {
-                    pages.getOrNull(shown).orEmpty().forEach { row(tasks[it]) }
+                    pages.getOrNull(shown).orEmpty().forEach { index ->
+                        headers[index]?.let { SettingsHeader(it) }
+                        row(tasks[index])
+                    }
                 }
             }
         }

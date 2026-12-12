@@ -125,12 +125,25 @@ internal fun PopUpState.showClearList(count: Int, onClear: () -> Unit) = showCon
  * Screen C2: the due date choices for [task], counted from [today], with its current one underlined. A fixed choice
  * calls [onDate] with its date (null for No date); Pick a date… calls [onPick] to open the month page.
  */
-internal fun PopUpState.showDueDateChoice(task: Task, today: LocalDate, onDate: (LocalDate?) -> Unit, onPick: () -> Unit) {
+internal fun PopUpState.showDueDateChoice(task: Task, today: LocalDate, onDate: (LocalDate?) -> Unit, onPick: () -> Unit) =
+    showDateChoice("Due date", task.dueDate, today, onDate, onPick)
+
+/**
+ * The screen C2 choices titled [title] for [date] (null for none), counted from [today], with the current one
+ * underlined. A fixed choice calls [onDate] with its date (null for No date); Pick a date… calls [onPick].
+ */
+internal fun PopUpState.showDateChoice(
+    title: String,
+    date: LocalDate?,
+    today: LocalDate,
+    onDate: (LocalDate?) -> Unit,
+    onPick: () -> Unit,
+) {
     val choices = DueDateChoice.entries
     showChoice(
-        title = "Due date",
+        title = title,
         options = choices.map { it.label },
-        current = currentDueDateChoice(task.dueDate, today).ordinal,
+        current = currentDueDateChoice(date, today).ordinal,
         onChoose = { index ->
             when (val choice = choices[index]) {
                 DueDateChoice.PICK -> onPick()

@@ -154,8 +154,9 @@ private fun Modifier.underline(color: Color?): Modifier {
 }
 
 /**
- * Shows a project's ⋯ menu as the task menu sheet titled with the project's name: Rename ([onRename]), Change type and
- * Delete, in that order. Change type opens the Type choice pop-up with the project's type underlined and calls [onType]
+ * Shows a project's ⋯ menu as the task menu sheet titled with the project's name: Rename ([onRename]), Change type,
+ * the type's own [typeItems] (a Checklist's Set date, Groups and Reset) and Delete, in that order. Change type opens
+ * the Type choice pop-up with the project's type underlined and calls [onType]
  * with the one picked. Delete asks first ([showDeleteProject], naming [itemCount] items) and calls [onDelete] only
  * after its Delete.
  */
@@ -165,14 +166,14 @@ internal fun PopUpState.showProjectMenu(
     onRename: () -> Unit,
     onType: (ProjectType) -> Unit,
     onDelete: () -> Unit,
+    typeItems: List<TaskMenuItem> = emptyList(),
 ) {
     showTaskMenu(
         title = project.name,
         items = listOf(
             TaskMenuItem("Rename", onRename),
             TaskMenuItem("Change type") { showProjectTypeChoice(project.type, onType) },
-            TaskMenuItem("Delete") { showDeleteProject(project, itemCount, onDelete) },
-        ),
+        ) + typeItems + TaskMenuItem("Delete") { showDeleteProject(project, itemCount, onDelete) },
     )
 }
 
