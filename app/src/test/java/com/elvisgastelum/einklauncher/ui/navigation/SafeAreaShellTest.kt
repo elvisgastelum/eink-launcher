@@ -3,9 +3,15 @@ package com.elvisgastelum.einklauncher.ui.navigation
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,6 +38,7 @@ import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
@@ -167,6 +174,23 @@ class SafeAreaShellTest {
         return with(compose.density) { listOf((node.left - root.left).roundToPx(), (node.top - root.top).roundToPx()) }
     }
 
+    /** Home's page dots as (description, current), such as ("Page 2 of 3", true). */
+    private fun homePageDots(): List<Pair<String, Boolean>> =
+        compose.onAllNodes(
+            SemanticsMatcher("is a page dot on home") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("pageDot:") == true
+            } and hasAnyAncestor(hasTestTag(HOME_SCREEN_TAG)),
+        ).fetchSemanticsNodes().map { node ->
+            node.config[SemanticsProperties.ContentDescription].single() to
+                (node.config.getOrNull(SemanticsProperties.Selected) == true)
+        }
+
+    /** The favorites home shows on its current page, top to bottom. */
+    private fun homeFavorites(): List<String> =
+        compose.onAllNodes(hasText("Fav ", substring = true) and hasAnyAncestor(hasTestTag(HOME_SCREEN_TAG)))
+            .fetchSemanticsNodes()
+            .map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+
     private fun showHome() = show(listOf(app("a"), app("b"), app("c")), listOf(key("a"), key("b")))
 
     @Test
@@ -215,12 +239,49 @@ class SafeAreaShellTest {
     }
 
     @Test
-    fun `the keyboard pads once by its final inset`() {
+    fun `the app list and its search field sit above the keyboard`() {
         showHome()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeLeft() }
+        settle()
         hiBreak(imeBottom = 300)
-        val offsets = offsets(HOME_SCREEN_TAG)
-        assertEquals(60, offsets[1])
-        assertEquals(300, offsets[3])
+        val list = offsets(APP_LIST_SCREEN_TAG)
+        assertEquals(60, list[1])
+        assertEquals(300, list[3])
+        // The field is the list's first child: the list's bottom padding keeps it and every row above the keyboard.
+        val field = offsets(SEARCH_FIELD_TAG)
+        assertTrue("search field ends ${field[3]} px above the bottom", field[3] >= 300)
+    }
+
+    @Test
+    fun `home keeps its pages and favorites while the rename sheet has the keyboard up`() {
+        val apps = (1..20).map { app("F%02d".format(it), "Fav %02d".format(it)) }
+        show(apps, apps.map { it.key })
+        hiBreak()
+        compose.onNodeWithTag("pageDot:1").performClick()
+        settle()
+        val dots = homePageDots()
+        val shown = homeFavorites()
+        assertTrue("home has more than one page: $dots", dots.size > 1)
+        assertTrue("home shows its second page: $dots", dots[1].second)
+
+        navigator.openActions(apps.first { it.label == shown.first() }.key)
+        settle()
+        compose.onNodeWithText("Rename").performClick()
+        settle()
+        hiBreak(imeBottom = 300)
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val field = compose.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        val fieldGap = with(compose.density) { (root.bottom - field.bottom).roundToPx() }
+        assertTrue("rename field ends $fieldGap px above the bottom", fieldGap >= 300)
+        assertEquals(dots, homePageDots())
+        assertEquals(shown, homeFavorites())
+        assertEquals(55, offsets(HOME_SCREEN_TAG)[3])
+
+        navigator.closeActions()
+        settle()
+        hiBreak()
+        assertEquals(dots, homePageDots())
+        assertEquals(shown, homeFavorites())
     }
 
     @Test

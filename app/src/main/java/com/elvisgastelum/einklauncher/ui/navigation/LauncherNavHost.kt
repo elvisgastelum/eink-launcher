@@ -68,7 +68,8 @@ import kotlinx.coroutines.sync.withLock
  * Close return to the screen, Settings section and page it was left on. A screen opened anew starts fresh.
  *
  * This is the app shell: it pads every screen once by the safe area (status bar, display cutout,
- * navigation bars and bottom gesture strip, with equal sides) and the keyboard's final inset.
+ * navigation bars and bottom gesture strip, with equal sides) and, on every screen but home after first run, the
+ * keyboard's final inset.
  * Screens add no window-inset padding of their own; the action sheet still covers the whole screen, and pop-ups
  * (opened through [com.elvisgastelum.einklauncher.ui.components.LocalPopUps]) are drawn here over the whole screen too.
  *
@@ -151,8 +152,11 @@ fun LauncherNavHost(
     Box(modifier.fillMaxSize().background(EInkTheme.colors.background)) {
         PopUpHost(state = popUps) {
             // The one place that pads screens by window insets: every screen sits inside the safe area. The action sheet
-            // below stays outside it, so overlays still cover the whole screen.
-            Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding()) {
+            // below stays outside it, so overlays still cover the whole screen. Home has no text field of its own, so a
+            // keyboard over home belongs to a sheet over it (Rename): home is not padded by it and keeps its rows per
+            // page and its pages. Every other screen moves its content above the keyboard.
+            val keyboardPadsScreen = settings?.firstRunDone != true || destination != Destination.HOME
+            Box(Modifier.fillMaxSize().safeAreaAndImeFinalPadding(keyboard = keyboardPadsScreen)) {
                 CompositionLocalProvider(LocalLauncherActionRunner provides runner) {
                     ProvideLauncherGestures(gestureActions) {
                         when {

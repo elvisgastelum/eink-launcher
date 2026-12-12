@@ -246,6 +246,7 @@ Android 13 and later can block notification access and accessibility services fo
 | 10.11 | Move a favorite one place, then at once force stop the launcher (`adb shell am force-stop com.elvisgastelum.einklauncher`) and press Home. | The favorite is in its new place: each step is saved when you tap it. | ☐ Pass ☐ Fail |
 | 10.12 | Start a move and tap "Done". Then start another and press Back. Then start another and tap a different app. | Each one ends the move. Home returns to normal, and the tap on the other app launches nothing. | ☐ Pass ☐ Fail |
 | 10.13 | Settings > "Layout", pick "Left", then "Centered". | The pop-up lists "Left" and "Centered". Rows on home and in the list show just the name: left aligned, or centred. There are no circles. | ☐ Pass ☐ Fail |
+| 10.14 | With enough favorites for 2 pages, go to page 2 of home. Long-press a favorite, tap "Rename" so the keyboard comes up, then tap "Cancel" twice (back to the menu, then closed). | Behind the menu, home keeps the same page dots, stays on page 2 and shows the same favorites, both while the keyboard is up and after the menu closes. | ☐ Pass ☐ Fail |
 
 ## 11. Screen refresh
 

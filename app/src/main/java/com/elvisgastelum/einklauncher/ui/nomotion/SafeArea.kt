@@ -31,13 +31,20 @@ val WindowInsets.Companion.launcherSafeArea: WindowInsets
     )
 
 /**
- * Pads by the [launcherSafeArea] and, at the bottom, by the IME's final inset when that is larger. The app shell
- * applies it once around every screen, so screens never pad by window insets themselves. The keyboard counts only
- * at its end state, never frame by frame.
+ * Pads by the [launcherSafeArea] and, when [keyboard] is true, at the bottom by the IME's final inset when that is
+ * larger. The app shell applies it once around every screen, so screens never pad by window insets themselves; it
+ * leaves the keyboard out for home only, which has no text field of its own. The keyboard counts only at its end
+ * state, never frame by frame.
  */
 @Composable
-fun Modifier.safeAreaAndImeFinalPadding(): Modifier =
-    this.windowInsetsPadding(WindowInsets.launcherSafeArea.union(WindowInsets.imeAnimationTarget))
+fun Modifier.safeAreaAndImeFinalPadding(keyboard: Boolean = true): Modifier {
+    // Both are read outside the `if`: reads inside a branch are replaced when [keyboard] flips, so every inset accessor
+    // is forgotten at once, the window-inset listener detaches and reattaches, and the padding drops to 0 until the
+    // next dispatch.
+    val safeArea = WindowInsets.launcherSafeArea
+    val ime = WindowInsets.imeAnimationTarget
+    return this.windowInsetsPadding(if (keyboard) safeArea.union(ime) else safeArea)
+}
 
 /**
  * Bottom and horizontal padding by the [launcherSafeArea] and the IME's final inset, whichever is larger, for content
