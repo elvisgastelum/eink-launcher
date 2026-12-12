@@ -263,9 +263,10 @@ class TasksHabitsTest {
         val repo = TasksRepository(store, clock, { ZoneOffset.UTC }, { Locale.UK })
         val morning = repo.createProject("Morning", ProjectType.HABIT_TRACKER)!!
         val evening = repo.createProject("Evening", ProjectType.HABIT_TRACKER)!!
+        // The deleted project holds the highest ids, so only the stored next id keeps them from coming back.
+        val stretch = repo.addHabit(evening, draft("Stretch"))!!
         val read = repo.addHabit(morning, draft("Read"))!!
         val water = repo.addHabit(morning, draft("Water", HabitKind.COUNT, target = 8))!!
-        val stretch = repo.addHabit(evening, draft("Stretch"))!!
         listOf(read, water, stretch).forEach { repo.tickHabit(it) }
         repo.add("Old item", projectId = morning)
         val edits = store.edits
