@@ -62,7 +62,8 @@ import org.robolectric.annotation.Config
 
 /**
  * A Development project's own list on the Tasks route: the state sections, the state box, the Move to pop-up, the Undo
- * bar and the Backlog page. A tall screen holds a whole small list.
+ * bar and the Backlog page. A tap on a task's text opens its page and a long press opens its menu (the page itself is in
+ * [DevelopmentTaskPageTest]). A tall screen holds a whole small list.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w400dp-h900dp")
@@ -318,25 +319,34 @@ class DevelopmentRouteTest {
     }
 
     @Test
-    fun theTaskMenuListsMoveToEditSetDatePriorityAndDelete() {
+    fun theTaskMenuListsMoveToEffortEditSetDatePriorityAndDelete() {
         seed("Plan", DevelopmentState.TO_DO)
         show()
         waitForText("Plan")
         longPressText("Plan")
-        val labels = listOf("Move to…", "Edit", "Set date", "Priority", "Delete", "Cancel")
+        val labels = listOf("Move to…", "Effort…", "Edit", "Set date", "Priority", "Delete", "Cancel")
         val tops = labels.map { popUpAction(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         assertEquals(tops.size, tops.toSet().size)
     }
 
     @Test
-    fun tappingATasksTextOpensItsMenuToo() {
+    fun tappingATasksTextOpensItsPageAndLongPressingItOpensItsMenu() {
         seed("Plan", DevelopmentState.TO_DO)
         show()
         waitForText("Plan")
         compose.onNodeWithText("Plan").performClick()
-        compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(TASK_PAGE_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(!popUpOpen())
+        assertEquals(null, stored("Plan").doneAt)
+        assertEquals(DevelopmentState.TO_DO, stored("Plan").state)
+        action("Back").performClick()
+        waitForText("Work ▾")
+        longPressText("Plan")
         popUpAction("Move to…").assertExists()
+        assertTrue(compose.onAllNodesWithTag(TASK_PAGE_TAG).fetchSemanticsNodes().isEmpty())
         assertEquals(null, stored("Plan").doneAt)
         assertEquals(DevelopmentState.TO_DO, stored("Plan").state)
     }

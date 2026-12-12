@@ -36,3 +36,29 @@ internal fun backlogLinkLabel(count: Int): String = "Backlog · $count"
 
 /** The Undo bar's text: the task and the state it moved to. */
 internal fun undoLabel(text: String, state: DevelopmentState): String = "$text → ${state.label()}"
+
+// The task page and planned effort (MVP-128).
+
+/** Test tag of a Development task's page. */
+internal const val TASK_PAGE_TAG = "developmentTaskPage"
+
+/** Test tag of the boxed planned effort at the right of a Development row. */
+internal const val EFFORT_BADGE_TAG = "effortBadge"
+
+/** Test tag of each planned effort chip on the task page; a chip's text is its points. */
+internal const val EFFORT_CHIP_TAG = "effortChip"
+
+/** Title of the Effort pop-up; the task menu's entry is "Effort…". */
+internal const val EFFORT_TITLE = "Effort"
+
+/** Planned effort as the Effort pop-up and accessibility services say it: "1 pt", "3 pts". */
+internal fun effortLabel(points: Int): String = if (points == 1) "1 pt" else "$points pts"
+
+/** A state's name under its box on the task page, short enough for the five boxes to share one row. */
+internal fun DevelopmentState.shortLabel(): String = when (this) {
+    DevelopmentState.BACKLOG -> "Backlog"
+    DevelopmentState.TO_DO -> "To do"
+    DevelopmentState.IN_PROGRESS -> "In prog."
+    DevelopmentState.IN_REVIEW -> "Review"
+    DevelopmentState.DONE -> "Done"
+}

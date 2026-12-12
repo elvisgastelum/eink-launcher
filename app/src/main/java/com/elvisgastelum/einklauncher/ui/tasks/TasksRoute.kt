@@ -150,6 +150,8 @@ fun TasksRoute(
     var editReturnsToCompleted by rememberSaveable { mutableStateOf(false) }
     // A Development project's Backlog page (MVP-127): here so it outlives the due date page opened from it.
     var backlogOpen by rememberSaveable { mutableStateOf(false) }
+    // A Development task's page (MVP-128): here so it outlives the due date page opened from it.
+    var taskPageFor by rememberSaveable { mutableStateOf<Long?>(null) }
     // Checklist (MVP-133): its open page (New group or its date), the checklist it is for and the group name typed.
     var checklistPage by rememberSaveable { mutableStateOf<ChecklistPage?>(null) }
     var checklistPageFor by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -190,12 +192,14 @@ fun TasksRoute(
         completedPage = 0
         leaveCompleted()
         backlogOpen = false
+        taskPageFor = null
     }
     // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit, then leaves the Backlog.
     BackHandler(enabled = backlogOpen) { backlogOpen = false }
     BackHandler(enabled = editingId != null) { endEdit() }
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
+    BackHandler(enabled = taskPageFor != null) { taskPageFor = null }
     BackHandler(enabled = datePageFor != null) { datePageFor = null }
     BackHandler(enabled = checklistPage != null) { checklistPage = null }
     BackHandler(enabled = projectPage != PROJECT_PAGE_NONE) { projectPage = PROJECT_PAGE_NONE }
@@ -256,6 +260,10 @@ fun TasksRoute(
         if (datePageGone) datePageFor = null
         if (renameGone) projectPage = PROJECT_PAGE_NONE
     }
+    // A Development task's page (MVP-128) ends once its task is no longer in the open Development project, so the page
+    // never comes back by itself and its Back handler never holds a Back press for a page that is not shown.
+    val taskPageGone = taskPageFor != null && (!isDevelopment || projectTasks.none { it.id == taskPageFor })
+    LaunchedEffect(taskPageGone) { if (taskPageGone) taskPageFor = null }
     // A checklist page whose checklist was deleted ends by itself.
     val checklistPageProject = checklistPageFor?.let { id -> projects.firstOrNull { it.id == id } }
     val checklistPageGone = checklistPage != null && checklistPageProject == null
@@ -345,28 +353,26 @@ fun TasksRoute(
             )
         }
     }
+    fun chooseDueDate(task: Task) {
+        popUps.showDueDateChoice(
+            task = task,
+            today = calendar.today,
+            onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
+            onPick = { datePageFor = task.id },
+        )
+    }
+    fun choosePriority(task: Task) {
+        popUps.showPriorityChoice(task) { priority ->
+            scope.launchWrite { repository.setPriority(task.id, priority) }
+        }
+    }
     // A Development project puts "Move to…" (its states) first and has no Move: its order is the priority order.
     fun taskMenuItems(task: Task): List<TaskMenuItem> = buildList {
         add(TaskMenuItem("Edit") { startEdit(task, fromCompleted = false) })
         if (isToDo) add(TaskMenuItem("Move") { movingId = task.id })
         if (isToDo || isDevelopment) {
-            add(
-                TaskMenuItem("Set date") {
-                    popUps.showDueDateChoice(
-                        task = task,
-                        today = calendar.today,
-                        onDate = { date -> scope.launchWrite { repository.setDueDate(task.id, date) } },
-                        onPick = { datePageFor = task.id },
-                    )
-                },
-            )
-            add(
-                TaskMenuItem("Priority") {
-                    popUps.showPriorityChoice(task) { priority ->
-                        scope.launchWrite { repository.setPriority(task.id, priority) }
-                    }
-                },
-            )
+            add(TaskMenuItem("Set date") { chooseDueDate(task) })
+            add(TaskMenuItem("Priority") { choosePriority(task) })
         }
         // Shopping (MVP-132). The list comes back on the page that holds the item, as after an add, however its page
         // closes.
@@ -523,6 +529,11 @@ fun TasksRoute(
                         addedId = null
                         backlogOpen = open
                     },
+                    // The task page (MVP-128).
+                    taskPageId = taskPageFor,
+                    onTaskPageChange = { taskPageFor = it },
+                    onPickDueDate = ::chooseDueDate,
+                    onPickPriority = ::choosePriority,
                     calendar = calendar,
                     locale = locale,
                     text = fieldText,

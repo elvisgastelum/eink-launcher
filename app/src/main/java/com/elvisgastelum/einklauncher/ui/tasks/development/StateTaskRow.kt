@@ -1,14 +1,17 @@
 package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,13 +24,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_CHECKBOX_SIZE
 import com.elvisgastelum.einklauncher.ui.tasks.TaskCheckbox
+import com.elvisgastelum.einklauncher.ui.theme.EInkRadii
 import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
@@ -74,8 +82,11 @@ internal fun StateBox(state: DevelopmentState, modifier: Modifier = Modifier) {
 /**
  * One Development task: its [StateBox] in a 48 dp target, then the [title] (wrapping) and an optional [subtitle] line.
  * Tapping the box calls [onTap] (one state forward) and long-pressing it [onPick] (any state); the box is described as
- * [text] and its [state]. A tap or a long-press on the text calls [onOpen] (the task menu). [grey] and [struck] are as in
- * the To-do row. Its height is [com.elvisgastelum.einklauncher.ui.tasks.taskRowHeightPx] with [STATE_BOX_GAP] as the gap.
+ * [text] and its [state]. A tap on the text calls [onOpenPage] (the task's page) and a long-press on it [onOpen] (the
+ * task menu). A task with planned [effort] shows its points boxed at the right end of the row; the title wraps in the
+ * width left of it. [grey] and [struck] are as in the To-do row. Its height is
+ * [com.elvisgastelum.einklauncher.ui.tasks.taskRowHeightPx] with [STATE_BOX_GAP] as the gap, in the width left of the
+ * badge (see [effortBadgeWidthPx]).
  */
 @Composable
 internal fun StateTaskRow(
@@ -86,7 +97,9 @@ internal fun StateTaskRow(
     onTap: () -> Unit,
     onPick: () -> Unit,
     onOpen: () -> Unit,
+    onOpenPage: () -> Unit,
     modifier: Modifier = Modifier,
+    effort: Int? = null,
     grey: Boolean = false,
     struck: Boolean = false,
 ) {
@@ -119,7 +132,7 @@ internal fun StateTaskRow(
         Column(
             Modifier
                 .weight(1f)
-                .noMotionClickable(onClickLabel = "Options", onLongClickLabel = "Options", onLongClick = onOpen, onClick = onOpen)
+                .noMotionClickable(onClickLabel = "Open", onLongClickLabel = "Options", onLongClick = onOpen, onClick = onOpenPage)
                 .padding(vertical = EInkTheme.spacing.S),
         ) {
             Text(
@@ -132,5 +145,38 @@ internal fun StateTaskRow(
                 Text(text = subtitle, style = EInkTheme.typography.value, color = color)
             }
         }
+        if (effort != null) {
+            Spacer(Modifier.width(EInkTheme.spacing.S))
+            Text(
+                text = effort.toString(),
+                style = EInkTheme.typography.label,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .testTag(EFFORT_BADGE_TAG)
+                    .semantics { contentDescription = effortLabel(effort) }
+                    .border(EInkSizes.Hairline, color, RoundedCornerShape(EInkRadii.S))
+                    // Inside the border, so it never touches the digits.
+                    .padding(horizontal = EInkTheme.spacing.XS, vertical = EInkSizes.Hairline),
+            )
+        }
     }
 }
+
+/**
+ * The width a row's effort badge takes: the points' text in [style] (one line), the horizontal [padding] on both sides
+ * and the [gap] before it. [StateTaskRow] draws exactly this, so the measured row height matches the drawn one.
+ */
+internal fun effortBadgeWidthPx(measurer: TextMeasurer, density: Density, style: TextStyle, padding: Dp, gap: Dp, points: Int): Int =
+    with(density) {
+        val text = measurer.measure(
+            text = points.toString(),
+            style = style,
+            constraints = Constraints(),
+            density = density,
+            softWrap = false,
+            maxLines = 1,
+        ).size.width
+        text + 2 * padding.roundToPx() + gap.roundToPx()
+    }
