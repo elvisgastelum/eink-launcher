@@ -130,7 +130,7 @@ Also, at "Text size: XL":
 | 4.9 | With "Layout: Left" and "Text size: M", look at the favorites. | Each favorite is its name only, with no monogram or circle. On the HiBreak S, 10 fit on one page, with no gap between rows. | ☐ Pass ☐ Fail |
 | 4.10 | Tap the icon in the top-right corner of home (a folder with an arc; TalkBack says "LAN sharing"). | The "LAN sharing" screen opens. | ☐ Pass ☐ Fail |
 | 4.11 | Tap the icon in the bottom-right corner (a 3 × 3 grid of dots). | The all-apps list opens. | ☐ Pass ☐ Fail |
-| 4.12 | Start a swipe in the status bar, and another in the bottom gesture strip. | The launcher gets no home gesture from them: no page turn and no bound action. Home gestures start only inside the content area. | ☐ Pass ☐ Fail |
+| 4.12 | Start a swipe in the status bar, and another in the bottom gesture strip. | The launcher gets no home gesture from them: no page turn and no sideways action. Home gestures start only inside the content area. | ☐ Pass ☐ Fail |
 | 4.13 | With "Text size: M" and more favorites than fit on one page, start LAN sharing, go home and page through it, with "Layout: Left" and with "Layout: Centered". | A black bar sits above the footer on every page: "LAN sharing is on" and "Stop" on its first line, and under them the address the LAN sharing screen shows, for example "http://hibreak.local:8080", on one line. Nothing overlaps the bar: on the HiBreak S, 9 favorites fit on a page instead of 10, and the rest move to the next page. The top-right icon is unchanged. | ☐ Pass ☐ Fail |
 | 4.14 | While sharing, tap the bar on home outside "Stop". | "LAN sharing" opens with the same address and PIN. Sharing is still on. | ☐ Pass ☐ Fail |
 | 4.15 | Go home and tap "Stop" on the bar. | Sharing stops at once: the bar goes, the favorites take back its rows, and the computer can no longer reach the phone. "LAN sharing" shows the ready state with "Start sharing". | ☐ Pass ☐ Fail |
@@ -157,11 +157,20 @@ Known limit: app names in non-Latin scripts are all grouped under "#".
 
 ## 6. Gestures and actions
 
-Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe right to left is "App list". Gestures work on empty space on home, the all-apps list, Settings and its pages, About and the permission pages. Up and down turn pages. Each sideways swipe runs its binding, except on the two screens home opens sideways, which lead back home with the opposite swipe whatever the bindings are: left to right on the all-apps list, and right to left on Tasks.
+Every screen has one fixed set of gestures. They work on empty space and do not depend on the choices saved in Settings > "Gestures": those choices stay saved and shown, but change nothing. Long-press on a favorite, an app or a task keeps its own menu. "—" means nothing happens.
+
+| Screen | Swipe up / down | Right to left | Left to right | Double tap | Long-press |
+|---|---|---|---|---|---|
+| Home | Next / previous page | All-apps list | Tasks | Refresh the screen | Settings |
+| All-apps list | Pages (A-Z index on the side); down on page 1: search, keyboard up | — | Home | Refresh the screen | Settings |
+| Tasks (and Completed) | Pages; down on page 1 of Tasks: "Add a task" field, keyboard up | Home | Back | Refresh the screen | Settings |
+| Settings, LAN sharing, About and other pages | Pages | — | Back | Refresh the screen | Settings (on a Settings page: the list of sections) |
+
+The home button always opens the all-apps list. Left to right is Android's Back on that screen, and Android's Back works as before.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 6.1 | On home, swipe right to left. | The all-apps list opens. | ☐ Pass ☐ Fail |
+| 6.1 | On home, swipe right to left. | The all-apps list opens with the "Search apps" field not focused. | ☐ Pass ☐ Fail |
 | 6.2 | On page 1 of the list, swipe down. Press Back to hide the keyboard, then slide a finger down the A–Z letters. | The swipe focuses the "Search apps" field and the keyboard comes up; the list stays on page 1 and home does not open. The slide only jumps between letters: the keyboard stays down and home does not open. | ☐ Pass ☐ Fail |
 | 6.3 | On page 2 of the list, swipe down twice. | First page 1, then the "Search apps" field is focused with the keyboard up. | ☐ Pass ☐ Fail |
 | 6.4 | On home, swipe left to right. | Tasks opens. | ☐ Pass ☐ Fail |
@@ -169,32 +178,33 @@ Defaults: double tap is "Refresh screen", swipe left to right is "Tasks", swipe 
 | 6.6 | Type a few letters, such as "ca". Then type letters that match no app, such as "zzq", then "settings", then "launcher". | The letter index is hidden; matching apps show, with dots in the right margin if they need more than one page. With "ca" and "zzq" there is no "E-Ink Launcher Settings" row; with "zzq", only "No apps match" shows. With "settings", Android's "Settings" app is listed and "E-Ink Launcher Settings" is the last row. With "launcher", "E-Ink Launcher Settings" is the last row, under "No apps match" when no app matches. The message and the row line up with each other: left aligned, or centred with "Layout: Centered". | ☐ Pass ☐ Fail |
 | 6.7 | With letters typed, press Back to hide the keyboard and swipe down on page 1 of the results. Then swipe left to right on the results. | The swipe down brings the keyboard back up in the field with the letters kept. The left-to-right swipe opens home, and opening the list again shows an empty search field. | ☐ Pass ☐ Fail |
 | 6.8 | In the "Search apps" field, type a name that matches one app only and press the keyboard's Go key. Then search "launcher" (when no app matches it) and press Go. | That app opens. With "launcher", "E-Ink Launcher Settings" is the only match, and Go opens the launcher's Settings. | ☐ Pass ☐ Fail |
-| 6.9 | On home, double tap empty space. | The screen flashes once. | ☐ Pass ☐ Fail |
+| 6.9 | Double tap empty space on home, on the all-apps list, on Tasks, on the Completed page, on a Settings section, on the list of sections, on About, on LAN sharing and on a permission page. | One flash each, and the screen stays the same. | ☐ Pass ☐ Fail |
 | 6.10 | Double tap on a favorite row, on the LAN icon and on the home button. | No flash: the row or icon acts on its own tap instead. | ☐ Pass ☐ Fail |
-| 6.11 | Settings > "Gestures" has rows "Double tap: …", "Swipe left to right: …" and "Swipe right to left: …". Open one. | The action picker lists, in this order: Refresh screen, Open app, App list, Search, Settings, Tasks, Recent apps, Notifications panel, Lock screen, Nothing. The current one is underlined. Recent apps, Notifications panel and Lock screen each show "Needs the accessibility service". | ☐ Pass ☐ Fail |
-| 6.12 | Set "Swipe left to right" to "Open app" and pick app A. | The row reads "Swipe left to right: A" (A's name). On home, swiping left to right opens A. | ☐ Pass ☐ Fail |
-| 6.13 | Set "Double tap" to "Settings", then to "Nothing". | Double tap on home opens Settings, then does nothing. | ☐ Pass ☐ Fail |
-| 6.14 | Set "Swipe right to left" to "Search". | Swiping right to left on home opens the all-apps list with the "Search apps" field focused and the keyboard up. | ☐ Pass ☐ Fail |
-| 6.15 | Swipe sideways and double tap on Settings and on About. On the all-apps list, swipe right to left and double tap. | The bound actions run there too. | ☐ Pass ☐ Fail |
-| 6.16 | Open Settings > "Gestures". | Below the three gesture rows, a grey row that cannot be tapped reads "Long-press · Settings · always". Long-press on home always opens Settings, whatever the other bindings are. | ☐ Pass ☐ Fail |
-| 6.17 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from, as you left it: the same Settings section or page, and the same page of home or the list. Back on home does nothing. | ☐ Pass ☐ Fail |
-| 6.18 | With "Swipe left to right" set to "Open app" (6.12), open the all-apps list from home and swipe left to right on the list. | Home opens; app A does not. | ☐ Pass ☐ Fail |
-| 6.19 | Open Tasks from home and swipe right to left on the task list. Repeat on the Completed page and on the "Due date" month page (14.15). Then, with enough tasks for 2 pages, swipe up and down on the list. | Each right-to-left swipe opens home, whatever "Swipe right to left" is set to. Up and down still turn the Tasks pages. | ☐ Pass ☐ Fail |
+| 6.11 | Long-press empty space on home, on the all-apps list, on Tasks, on the Completed page and on LAN sharing. Press Back after each. | Settings opens each time. Pressing Back returns to the screen it was opened from. | ☐ Pass ☐ Fail |
+| 6.12 | In Settings, open a section such as "More" and long-press empty space. Repeat on About and on the list of sections itself. | The list of sections shows each time. | ☐ Pass ☐ Fail |
+| 6.13 | Long-press a favorite on home, an app in the list and a task on Tasks. | Each opens its own menu, not Settings. | ☐ Pass ☐ Fail |
+| 6.14 | Swipe right to left on the all-apps list, on a Settings page, on LAN sharing and on a permission page. | Nothing happens on any of them. | ☐ Pass ☐ Fail |
+| 6.15 | On page 1 of Tasks, swipe down. Then open the Completed page and swipe down on its page 1. | On Tasks the cursor is in the "Add a task" field and the keyboard comes up; the list stays on page 1. On the Completed page nothing happens: no field and no keyboard. | ☐ Pass ☐ Fail |
+| 6.16 | Open Tasks from home and swipe right to left on the task list. Repeat on the Completed page and on the "Due date" month page (14.15). Then, with enough tasks for 2 pages, swipe up and down on the list. | Each right-to-left swipe opens home. Up and down still turn the Tasks pages. | ☐ Pass ☐ Fail |
+| 6.17 | Open a Settings section, such as "Display", and swipe left to right. Then swipe left to right on the list of sections. | The first swipe returns to the list of sections, the second closes Settings and the screen it was opened from shows (home). | ☐ Pass ☐ Fail |
+| 6.18 | Open Tasks, tap "Completed · …", and swipe left to right. Then swipe left to right on the task list. | The first swipe returns to the task list, the second opens home. | ☐ Pass ☐ Fail |
+| 6.19 | Open the "Due date" page from a task (14.15) and swipe left to right. | The task list shows. | ☐ Pass ☐ Fail |
+| 6.20 | Open "LAN sharing" from home (the icon at the top right) and swipe left to right. | Home shows. | ☐ Pass ☐ Fail |
+| 6.21 | Open "More" > "About & licences", open a licence and swipe left to right. | "About & licences" shows again. | ☐ Pass ☐ Fail |
+| 6.22 | Press Back on a screen opened by a gesture. | It returns to the screen you opened it from, as you left it: the same Settings section or page, and the same page of home or the list. Back on home does nothing. | ☐ Pass ☐ Fail |
+| 6.23 | In Settings > "Gestures", set "Double tap" to "Settings", "Swipe left to right" to "Search", "Swipe right to left" to "Settings" and "Home button" to "Search". Look at the rows, then go home. Double tap, swipe left to right (then press Back), swipe right to left (then press Back) and tap the home button. | The rows show the saved choices, and the grey "Long-press · Settings · always" row is there. On home, the double tap flashes, the left-to-right swipe opens Tasks, the right-to-left swipe opens the all-apps list, and the button (still the dot grid) opens the all-apps list without the "Search apps" field focused. | ☐ Pass ☐ Fail |
 
-Put the bindings back to their defaults when done.
+Put the choices back to their defaults when done: "Double tap: Refresh screen", "Swipe left to right: Tasks", "Swipe right to left: App list" and "Home button: App list".
 
 ### Recent apps, Lock screen and notifications panel
 
-These three need the launcher's accessibility service, which is off after install.
+No gesture runs these three any more, whatever is saved. They still need the launcher's accessibility service, which is off after install, and picking one in a picker still checks it.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 6.20 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
-| 6.21 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
-| 6.22 | Come back to the launcher and press Back until home shows. Then double tap empty space. | Back leads from the "Accessibility service" page to the "Double tap" picker it was opened from, then to "Gestures", the list of sections and home. On home, Android's recent apps screen opens. | ☐ Pass ☐ Fail |
-| 6.23 | Set "Double tap" to "Lock screen" and double tap on home. | The screen locks. | ☐ Pass ☐ Fail |
-| 6.24 | Set "Double tap" to "Notifications panel" and double tap on home. | Android's notifications panel opens. | ☐ Pass ☐ Fail |
-| 6.25 | Turn the service off in Android settings, then double tap on home. | The "Accessibility service" page opens instead of the action. | ☐ Pass ☐ Fail |
+| 6.24 | With the service off, set "Double tap" to "Recent apps". | The "Accessibility service" page opens with the sections "Why it is needed", "What it reads", "What it never reads", "Restricted settings" and "Allow it and turn it on", paged with dots, and a main button "Open settings". | ☐ Pass ☐ Fail |
+| 6.25 | Tap "Open settings" and turn on "E-Ink Launcher system actions". | If Android blocks it as a restricted setting, follow section 7, then turn it on. | ☐ Pass ☐ Fail |
+| 6.26 | Come back to the launcher and press Back until home shows. Then double tap empty space. | Back leads from the "Accessibility service" page to the "Double tap" picker it was opened from, then to "Gestures", the list of sections and home. On home, the screen flashes once; Android's recent apps screen does not open. | ☐ Pass ☐ Fail |
 
 ## 7. Android "Allow restricted settings"
 
@@ -226,10 +236,10 @@ Android 13 and later can block notification access and accessibility services fo
 | # | Step | Expected | Result |
 |---|---|---|---|
 | 9.1 | Look at the bottom-right corner of home. | A 3 × 3 grid of dots, with no circle and no outline. | ☐ Pass ☐ Fail |
-| 9.2 | Tap it. | The all-apps list opens ("Home button: App list" is the default). | ☐ Pass ☐ Fail |
+| 9.2 | Tap it. | The all-apps list opens with the "Search apps" field not focused. | ☐ Pass ☐ Fail |
 | 9.3 | Settings > "Home button: App list". | A picker page titled "Home button" opens, with the same actions as the gesture pickers. | ☐ Pass ☐ Fail |
-| 9.4 | Pick "Search", then tap the button on home. | The all-apps list opens with the "Search apps" field focused. The button now shows a magnifying glass instead of the dot grid. | ☐ Pass ☐ Fail |
-| 9.5 | Set "Home button" to "Nothing". | The button is gone and no other control takes its place. Set it back to "App list". | ☐ Pass ☐ Fail |
+| 9.4 | Pick "Search", then tap the button on home. | The button still shows the dot grid, and the tap still opens the all-apps list with the "Search apps" field not focused. | ☐ Pass ☐ Fail |
+| 9.5 | Set "Home button" to "Nothing". | The button stays in place and still opens the all-apps list. Set it back to "App list". | ☐ Pass ☐ Fail |
 | 9.6 | With TalkBack on (optional), touch the button. | It is read as "Home button: App list". | ☐ Pass ☐ Fail ☐ Skipped |
 | 9.7 | Settings > "Footer note: Off". Type a short note and press the keyboard's Done key. | Settings returns, the row shows the note, and home shows it as one line at the bottom. | ☐ Pass ☐ Fail |
 | 9.8 | Set a note far longer than the screen width, with "Save". | Home shows it on one line ending with "…". | ☐ Pass ☐ Fail |
@@ -292,14 +302,14 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 13.11 | Press Back. Open each of the other sections in turn, pressing Back after each. | Each page is titled with its section's name and holds only that section's rows, as listed under Before you start. Every setting appears in exactly one section. Back returns to the list of sections. | ☐ Pass ☐ Fail |
 | 13.12 | In "More", open "Hidden apps" and press Back. In "Gestures", open "Double tap" and press Back. | Each Back returns to the section the page was opened from, not to the list of sections. | ☐ Pass ☐ Fail |
 | 13.13 | On the list of sections, press Back. | Settings closes and the screen it was opened from shows. | ☐ Pass ☐ Fail |
-| 13.14 | Open "More" > "About & licences". Swipe left to right, then tap "Close" on Tasks. Swipe right to left, then press Back on the list. | Each one returns to "About & licences", not to the list of sections. | ☐ Pass ☐ Fail |
-| 13.15 | Press Back until Settings closes and open Settings again. Then open "More", swipe right to left, swipe left to right on the list (home shows) and open Settings again. | Settings opens on the list of sections both times. | ☐ Pass ☐ Fail |
+| 13.14 | Open "More" > "About & licences". Open a licence and swipe left to right. Then swipe left to right on "About & licences" and long-press empty space. | The first swipe returns to "About & licences". The second returns to "More", and the long-press shows the list of sections. | ☐ Pass ☐ Fail |
+| 13.15 | Press Back until Settings closes and open Settings again. Then open "More", long-press empty space (the list of sections shows), swipe left to right (home shows) and open Settings again with a long-press on home. | Settings opens on the list of sections both times. | ☐ Pass ☐ Fail |
 
 ## 14. Tasks
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 14.1 | On home, swipe left to right (the default). | Tasks opens with the title "Tasks" and "Close", a field with the hint "Add a task" and a button "Add", and the tabs "All", "Today" and "This week". | ☐ Pass ☐ Fail |
+| 14.1 | On home, swipe left to right. | Tasks opens with the title "Tasks" and "Close", a field with the hint "Add a task" and a button "Add", and the tabs "All", "Today" and "This week". | ☐ Pass ☐ Fail |
 | 14.2 | Look at "Add" with an empty field, then type only spaces, then type some text. | "Add" is grey while the field is empty or has only spaces, and black once there is text. | ☐ Pass ☐ Fail |
 | 14.3 | On "All", tap the field and add "Call dentist" with "Add". Add "Water plants" with the keyboard's Done key. Then tap the field, type a few letters and press Back (on the phone the first Back closes the keyboard, the next one ends adding). | While the field is in use, the tabs, "Close" and the "Completed · N ›" bar are hidden and the list sits right under the field. "Add" or Done adds the task, clears the field, closes the keyboard and brings the tabs, "Close" and the bar back. The list shows the page that holds the new task. The tasks have no due date line. Back also brings them back and keeps the typed text in the field. | ☐ Pass ☐ Fail |
 | 14.4 | On "Today", add "Pay rent". Then on "This week", add "Book trip". | "Pay rent" has the due line "Today". "Book trip" is due on the last day of the week, by the phone's first day of the week (for example "Sat, Dec 12" when weeks start on Sunday, "Sun, Dec 13" when they start on Monday). It stays on "This week" and shows on "Today" only on that day. | ☐ Pass ☐ Fail |
@@ -326,7 +336,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 14.25 | With auto clear on, complete a task and wait until it has been done for the delay (do this over 2 days with "1 day"). Force stop the launcher, press Home, and open Tasks. | The task is gone from the Completed page: auto clear runs when the app starts and when Tasks opens. | ☐ Pass ☐ Fail |
 | 14.26 | Settings > "Tasks on home": pick each period in turn, with open tasks that match. | The status line ends with "4 tasks" (or "1 task") for "All", "2 today", "3 this week", "4 this sprint" or "9 this month". Overdue tasks always count. At 0 tasks, or with "Off", no count shows. | ☐ Pass ☐ Fail |
 | 14.27 | Tap the task count on home with "Tasks on home: Today", then "This week", then "This month". | Tasks opens on "Today", on "This week", and on "All". Any other period also opens "All". | ☐ Pass ☐ Fail |
-| 14.28 | Set "Swipe left to right" to "Search", force stop the launcher, press Home and swipe left to right. Then set it back to "Tasks". | The changed binding is kept: the swipe opens the all-apps list with the "Search apps" field focused. | ☐ Pass ☐ Fail |
+| 14.28 | Set "Swipe left to right" to "Search", force stop the launcher, press Home and swipe left to right. Then set it back to "Tasks". | The saved choice is kept: the row reads "Swipe left to right: Search", and the swipe on home still opens Tasks. | ☐ Pass ☐ Fail |
 | 14.29 | Force stop the launcher, press Home and open Tasks. | Every open task and every done task is still there, in the same order, with the same priority and date. | ☐ Pass ☐ Fail |
 | 14.30 | With a hardware keyboard (or `adb shell input keyevent 66`), tap the field, type "Buy milk" and press Enter. Tap the field again and press Enter with it empty. Then long-press a task, tap "Edit", change the text and press Enter. | Enter does what the keyboard's Done key does: "Buy milk" is added, the field empties and loses the cursor, the keyboard closes and the tabs, "Close" and the "Completed · N ›" bar come back. No line break is typed. With the field empty, Enter does nothing and the keyboard stays up. Enter saves the edit and ends it the same way. | ☐ Pass ☐ Fail |
 
@@ -344,7 +354,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 15.8 | Tap "Stop sharing", then "Start sharing". | Sharing stops and the ready state shows. The PIN after the new start is different from the last one. | ☐ Pass ☐ Fail |
 | 15.9 | After "Stop sharing", reload the page open on the computer. | The browser can no longer reach the phone. | ☐ Pass ☐ Fail |
 | 15.10 | Start sharing, then press Back. Open "LAN sharing" again, then press Home. | Each one leaves the screen without stopping sharing: the computer still reaches the phone. Opening "LAN sharing" again shows the same address and PIN. | ☐ Pass ☐ Fail |
-| 15.11 | Start sharing, then swipe sideways. | Sharing keeps running, the computer still reaches the phone, and the swipe's bound action runs. | ☐ Pass ☐ Fail |
+| 15.11 | Start sharing, then swipe right to left on LAN sharing. | Sharing keeps running, the computer still reaches the phone, and the swipe on LAN sharing does nothing. | ☐ Pass ☐ Fail |
 | 15.12 | Start sharing, then switch to another app, or open Recents. Then come back to the launcher. | Sharing keeps running and the computer still reaches the phone. Opening "LAN sharing" shows the same address and PIN, and the screen does not say it stopped. | ☐ Pass ☐ Fail |
 | 15.13 | Start sharing, then press the power key to turn the screen off, and unlock. | Sharing keeps running. The computer still reaches the phone after unlock. | ☐ Pass ☐ Fail |
 | 15.14 | Start sharing, then turn Wi-Fi off. | Sharing stops. The screen reads "Sharing stopped because the phone left Wi-Fi." | ☐ Pass ☐ Fail |
@@ -431,7 +441,7 @@ Every setting must keep its value after an app restart and after a device reboot
 
 ### Set the values
 
-1. Tasks: do this first, while "Swipe left to right" still opens Tasks. On "All", add "Call dentist", "Water plants", "Pay rent" and "Old report". Long-press "Pay rent": "Priority" > "! High", then "Set date" > "Today". Long-press "Water plants": "Priority" > "Low". Tap "Old report" to complete it. Tap "Completed · 1 ›", tap "Auto clear after 7 days ›" and pick "2 days" (this turns auto clear on), then "Back". Tap the "Today" tab and "Close".
+1. Tasks: do this first. On "All", add "Call dentist", "Water plants", "Pay rent" and "Old report". Long-press "Pay rent": "Priority" > "! High", then "Set date" > "Today". Long-press "Water plants": "Priority" > "Low". Tap "Old report" to complete it. Tap "Completed · 1 ›", tap "Auto clear after 7 days ›" and pick "2 days" (this turns auto clear on), then "Back". Tap the "Today" tab and "Close".
 2. Text size: tap the row and pick "S" in the pop-up.
 3. Theme: pick "Dark". Do this before Flash every: the default is 10 page turns in Light and 5 in Dark.
 4. Typeface: pick "Atkinson Hyperlegible". The whole value must show; at large text sizes it wraps onto a second line, which is fine.
@@ -462,7 +472,7 @@ Hold power > Restart, unlock the phone, and press Home. Fill in the "After reboo
 
 | Setting | Expected | After app restart | After reboot |
 |---|---|---|---|
-| Remembered tab | A double tap on home opens Tasks on the "Today" tab (it lists "! Pay rent") | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Remembered tab | Swipe left to right on home opens Tasks on the "Today" tab (it lists "! Pay rent") | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Tasks | On "All": "! Pay rent", "Call dentist", "Water plants", in that order, with 3 open tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Task priority and date | "! Pay rent" is High with the due line "Today"; "Water plants" is Low (grey); "Call dentist" has no date | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Completed task | "Completed · 1 ›"; "Old report" is struck through with a "Done …" line | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
@@ -475,11 +485,11 @@ Hold power > Restart, unlock the phone, and press Home. Fill in the "After reboo
 | Refresh flash | "Refresh flash: On"; flips in the list flash now and then | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Flash every | "Flash every: 3 page turns" with no " (default)"; after the first flash, every 3rd flip flashes | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Layout | "Layout: Centered"; rows have no circles | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Home button | "Home button: Search"; the button opens the list with the "Search apps" field focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Home button | "Home button: Search"; the button still opens the list, with the "Search apps" field not focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Footer note | "Footer note: Acceptance"; shown at the bottom of home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Double tap | "Double tap: Tasks"; double tap on home opens Tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe left to right | "Swipe left to right: A"; the swipe opens A | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| Swipe right to left | "Swipe right to left: Search"; the swipe opens the list with the "Search apps" field focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Double tap | "Double tap: Tasks"; double tap on home flashes the screen (the choice is kept, not used) | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe left to right | "Swipe left to right: A"; the swipe on home opens Tasks | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| Swipe right to left | "Swipe right to left: Search"; the swipe on home opens the list with the "Search apps" field not focused | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Notification access | "Notification access: On" | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Count on home | "Count on home: Off"; no bell on home | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | Badges on favorites | "Badges on favorites: Off"; no "*" on favorites | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
