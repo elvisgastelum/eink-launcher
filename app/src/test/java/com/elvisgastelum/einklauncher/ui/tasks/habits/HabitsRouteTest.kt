@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotFocused
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.habits.HabitDraft
@@ -107,10 +111,10 @@ class HabitsRouteTest {
         runBlocking { job.cancelAndJoin() }
     }
 
-    /** Shows the route and opens the Habits project through the title switcher. */
-    private fun show() {
+    /** Shows the route at [textSize] and opens the Habits project through the title switcher. */
+    private fun show(textSize: TextSize = TextSize.DEFAULT) {
         compose.setContent {
-            EInkTheme {
+            EInkTheme(textSize = textSize) {
                 PopUpHost {
                     TasksRoute(repository, onClose = {}, locale = Locale.UK, zone = ZoneOffset.UTC)
                 }
@@ -494,5 +498,27 @@ class HabitsRouteTest {
         popUpAction("Times a week").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { exists("6 times") }
         popUpAction("4 times").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun atTextSizeXlCreateStaysOnScreenWithCountAndDays() {
+        show(TextSize.XL)
+        startNewHabit("Water")
+        choose("Kind", "Count")
+        choose("How often", "Days")
+        compose.onNode(hasContentDescription("Monday") and hasClickAction()).performClick()
+        compose.onNodeWithTag(NEW_HABIT_TARGET_TAG).performTextInput("8")
+        // The keyboard's Done puts the keyboard down.
+        compose.onNodeWithTag(NEW_HABIT_TARGET_TAG).performImeAction()
+        compose.waitForIdle()
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        val create = action("Create").assertIsDisplayed().assertIsEnabled()
+        val bounds = create.getUnclippedBoundsInRoot()
+        assertTrue("Create ends at ${bounds.bottom}, below the screen's ${screen.bottom}", bounds.bottom <= screen.bottom)
+        create.performClick()
+        waitForGone("New habit")
+        compose.waitUntil(timeoutMillis = 5_000) { habits().isNotEmpty() }
+        assertEquals(HabitKind.COUNT, habits().single().kind)
     }
 }
