@@ -39,6 +39,11 @@ data class Task(
     val state: DevelopmentState? = null,
     /** The checklist group the step is in, by name ([Project.groups]); null for none. Kept under every type (MVP-133). */
     val group: String? = null,
+    // Shopping (MVP-132): kept whatever the project's type; null when not set.
+    /** How many to buy, shown as ×2; 1 to ShoppingData.MAX_AMOUNT. */
+    val amount: Int? = null,
+    /** The aisle the item is in, by name. */
+    val aisle: String? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }

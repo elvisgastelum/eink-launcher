@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.domain.tasks
 
+import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingData
 import java.time.Instant
 import java.time.LocalDate
 
@@ -34,6 +35,9 @@ data class Project(
     val groups: List<String> = emptyList(),
     /** The group used last, which Add puts the next step in while [groups] still lists it. */
     val lastGroup: String? = null,
+    // Shopping (MVP-132).
+    /** The Shopping list's aisles and items bought before; null until set. Kept whatever the type. */
+    val shopping: ShoppingData? = null,
 ) {
     companion object {
         /** Inbox, the To-do project that holds every task stored before projects existed. */
