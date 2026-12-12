@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
@@ -32,6 +31,12 @@ import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDot
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
@@ -149,9 +154,9 @@ class AboutScreenTest {
 
     private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
 
-    private fun dotCount(): Int = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().size
+    private fun dotCount(): Int = if (compose.hasPageDots()) 1 else 0
 
-    private fun hasDot(index: Int) = compose.onAllNodesWithTag("pageDot:$index").fetchSemanticsNodes().isNotEmpty()
+    private fun hasDot(index: Int) = compose.hasPageDot(index)
 
     private fun swipeUp() {
         compose.onNodeWithTag("pagedScreen").performTouchInput {
@@ -410,6 +415,57 @@ class AboutScreenTest {
         assertTrue(existsClickable("Privacy"))
     }
 
+    /** Opens [label] from About and walks every page with the dots; on each, no text overlaps the dots. */
+    private fun assertDocumentClearsTheDots(label: String, size: TextSize) {
+        openLicence(label)
+        assertTrue("$label at $size shows page dots", compose.hasPageDots())
+        val pages = compose.pageDotsPosition().second
+        assertTrue("$label at $size has at least two pages, not $pages", pages >= 2)
+        repeat(pages) {
+            compose.assertTextClearsPageDots()
+            compose.tapPageDots(::settle)
+        }
+        click("Back")
+        compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    private fun assertDocumentsClearTheDots(size: TextSize) {
+        show(size)
+        openAbout()
+        assertDocumentClearsTheDots("Privacy", size)
+        assertDocumentClearsTheDots(licences.first().first, size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun privacyAndLicenceTextClearThePageDotsAtSizeS() = assertDocumentsClearTheDots(TextSize.S)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun privacyAndLicenceTextClearThePageDotsAtSizeM() = assertDocumentsClearTheDots(TextSize.M)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun privacyAndLicenceTextClearThePageDotsAtSizeL() = assertDocumentsClearTheDots(TextSize.L)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun privacyAndLicenceTextClearThePageDotsAtSizeXL() = assertDocumentsClearTheDots(TextSize.XL)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    // The HiBreak S, where the phone check found page 3 running to 2 px from the dots.
+    @Config(qualifiers = "w417dp-h762dp-276dpi")
+    fun privacyPage3AtTextSizeMEndsClearOfThePageDots() {
+        show(TextSize.M)
+        openAbout()
+        openLicence("Privacy")
+        assertTrue("privacy shows page dots", compose.hasPageDots())
+        assertTrue("privacy has at least 3 pages", compose.pageDotsPosition().second >= 3)
+        compose.goToPageWithDots(2, ::settle)
+        assertTrue("page 3 has text level with the dots", compose.assertTextClearsPageDots() > 0)
+    }
+
     private fun readAll(label: String, file: String, requirePaging: Boolean) {
         openLicence(label)
         val area = compose.onNodeWithTag(LICENCE_TEXT_AREA_TAG)
@@ -484,23 +540,23 @@ class AboutScreenTest {
         assertEquals(1, dotCount())
         assertTrue(hasDot(0))
         assertTrue(hasDot(1))
-        assertTrue(Regex("""Page 1 of \d+""").matches(dotDescription(0)))
+        assertTrue(compose.pageDotsPosition().second > 1)
+        assertEquals(0, compose.pageDotsPosition().first)
         swipeUp()
         assertNoOldPagingControls()
-        assertTrue(Regex("""Page 2 of \d+""").matches(dotDescription(1)))
+        assertEquals(1, compose.pageDotsPosition().first)
     }
 
     @Test
-    fun tappingADotJumpsToThatPage() {
+    fun tappingTheDotsOpensTheNextPage() {
         show()
         openAbout()
         openLicence("E-Ink Launcher \u00B7 Apache-2.0")
         val first = pageSlice()
-        compose.onNodeWithTag("pageDot:1").performClick()
-        settle()
+        compose.tapPageDots(::settle)
+        assertEquals(1, compose.pageDotsPosition().first)
         assertFalse(first == pageSlice())
-        compose.onNodeWithTag("pageDot:0").performClick()
-        settle()
+        compose.goToPageWithDots(0, ::settle)
         assertEquals(first, pageSlice())
     }
 
@@ -546,8 +602,4 @@ class AboutScreenTest {
         click("Back")
         compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
     }
-
-    private fun dotDescription(index: Int): String =
-        compose.onNodeWithTag("pageDot:$index").fetchSemanticsNode().config
-            .getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull().orEmpty()
 }

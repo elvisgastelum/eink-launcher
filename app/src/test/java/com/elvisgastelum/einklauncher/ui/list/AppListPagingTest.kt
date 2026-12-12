@@ -32,6 +32,13 @@ import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.pageDotTag
+import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -63,6 +70,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp")
@@ -536,22 +544,29 @@ class AppListPagingTest {
     }
 
     @Test
-    fun searchPageDotsSitFourteenDpFromTheRightEdge() {
+    fun searchPageDotsAreAFortyEightDpStripFlushRightWithTheDotsSixteenDpIn() {
         show()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
         settle()
         val screen = compose.onNodeWithTag(APP_LIST_SCREEN_TAG).fetchSemanticsNode().boundsInRoot
-        val dot = compose.onNodeWithTag("pageDot:0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals(
-            "page dot centre x: expected ${screen.right - 14 * density} but was ${dot.center.x}",
-            screen.right - 14 * density,
-            dot.center.x,
-            1f,
-        )
+        val strip = compose.onNodeWithTag(PAGE_DOTS_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("strip width: expected ${48 * density} but was ${strip.width}", 48 * density, strip.width, 1f)
+        assertEquals("strip right edge: expected ${screen.right} but was ${strip.right}", screen.right, strip.right, 1f)
+        val shown = compose.shownPageDots()
+        assertTrue("the search result dots are drawn", shown.isNotEmpty())
+        shown.forEach { page ->
+            val dot = compose.onNodeWithTag(pageDotTag(page), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(
+                "page dot $page right edge: expected ${screen.right - 16 * density} but was ${dot.right}",
+                screen.right - 16 * density,
+                dot.right,
+                1f,
+            )
+        }
     }
 
     @Test
-    fun tappingASearchPageDotTurnsToItsPage() {
+    fun tappingTheSearchPageDotsTurnsToTheNextPage() {
         show()
         compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
         settle()
@@ -561,8 +576,7 @@ class AppListPagingTest {
         swipePage { swipeDown() }
         val flipsBefore = flips
         assertTrue("first page is shown again", exists("App 00"))
-        compose.onNodeWithTag("pageDot:1", useUnmergedTree = true).performClick()
-        settle()
+        compose.tapPageDots(::settle)
         assertEquals(expected, shownLabels().first())
         assertEquals(flipsBefore + 1, flips)
     }
@@ -632,6 +646,27 @@ class AppListPagingTest {
                 assertTrue("$tag top at $current", bounds.top >= 0f)
                 assertTrue("$tag right at $current", bounds.right <= screenWidth)
                 assertTrue("$tag bottom at $current", bounds.bottom <= screenHeight)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun searchResultsEndClearOfThePageDotsOnEveryPageAtEveryTextSize() {
+        var size by mutableStateOf(TextSize.M)
+        compose.setContent { EInkTheme(textSize = size) { list(apps(80).map { it.copy(label = "${it.label} " + "W".repeat(60)) }, LauncherSettings()) } }
+        settle()
+        compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App")
+        settle()
+        for (current in TextSize.entries) {
+            size = current
+            settle()
+            assertTrue("dots are shown at $current", compose.hasPageDots())
+            val pages = compose.pageDotsPosition().second
+            assertTrue("at least two pages at $current, not $pages", pages >= 2)
+            repeat(pages) {
+                compose.assertTextClearsPageDots()
+                compose.tapPageDots(::settle)
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
@@ -121,7 +122,7 @@ class AppPickerLetterIndexTest {
     fun showsTheLetterIndexAndNoPageDots() {
         show()
         compose.onNodeWithTag(APP_PICKER_LETTER_INDEX_TAG).assertIsDisplayed()
-        assertFalse(tagExists("pageDots"))
+        assertFalse(tagExists(PAGE_DOTS_TAG))
     }
 
     @Test

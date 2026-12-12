@@ -26,6 +26,7 @@ import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyleKey
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.favorites.SettingsFlowHarness
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -269,8 +270,7 @@ class HomeMoveTest {
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeUp() }
         host.settle()
         assertEquals(0, host.position().first)
-        compose.onNodeWithTag("pageDot:1").performClick()
-        host.settle()
+        compose.tapPageDots(host::settle)
         assertEquals(0, host.position().first)
         assertTrue(selected("App a"))
         assertTrue(isMoving())

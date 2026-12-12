@@ -36,6 +36,12 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.clock.HOME_CLOCK_TIME_TAG
 import com.elvisgastelum.einklauncher.ui.gestures.LauncherGestureActions
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -51,6 +57,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** One unbreakable word: it wraps by letter, so every line runs to the end of the text area. */
+private const val LONG_NAME = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
 private const val LONG_NOTE = "A footer note that is far too long to fit on one line of a small screen at any text size"
 
 /** Home at 360x640 dp: measured rows per page, paging, no overlap, gestures and row taps. */
@@ -217,7 +225,7 @@ class HomeScreenTest {
         .fetchSemanticsNodes()
         .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") }
 
-    private fun hasDots() = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().isNotEmpty()
+    private fun hasDots() = compose.hasPageDots()
 
     @Test
     fun `sideways swipes and double tap run the saved bindings and swipe down on the first page does nothing`() {
@@ -266,7 +274,7 @@ class HomeScreenTest {
 
     private fun checkPageLayout(size: TextSize) {
         val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
-        val dots = compose.onNodeWithTag("pageDots").getUnclippedBoundsInRoot()
+        val dots = compose.onNodeWithTag(PAGE_DOTS_TAG).getUnclippedBoundsInRoot()
         val boxes = mutableListOf<Pair<String, DpRect>>()
         rowNodes().forEach { n ->
             val b = n.getUnclippedBoundsInRoot()
@@ -298,7 +306,8 @@ class HomeScreenTest {
 
     /**
      * The home button sits in the bottom-right corner of the content below every row; the clock leaves the top right
-     * free. The page dots sit inside the right margin, so the corners line up with the screen edge margin whether or not they show.
+     * free. The page dots stay level with the favorites, away from the corners, so the corners line up with the screen
+     * edge margin whether or not they show.
      */
     private fun checkCorners(size: TextSize, root: DpRect, rows: List<DpRect>) {
         val margin = 16.dp
@@ -409,7 +418,7 @@ class HomeScreenTest {
         assertEquals(2, pageFlips)
         assertEquals(first, visibleLabels())
 
-        val pages = compose.onAllNodesWithTag("pageDots").fetchSemanticsNodes().size
+        val pages = compose.onAllNodesWithTag(PAGE_DOTS_TAG).fetchSemanticsNodes().size
         assertTrue(pages > 0)
         repeat(10) { swipePage(up = true) }
         val flipsAtEnd = pageFlips
@@ -431,7 +440,7 @@ class HomeScreenTest {
         // Empty space: the gap between the clock block and the first row, a strip at the bottom left of the
         // page dots, then the top right corner.
         val root = compose.onNodeWithTag(HOME_SCREEN_TAG).getBoundsInRoot()
-        val dots = compose.onNodeWithTag("pageDots").getBoundsInRoot()
+        val dots = compose.onNodeWithTag(PAGE_DOTS_TAG).getBoundsInRoot()
         val blockTag = if (compose.onAllNodesWithTag(HOME_STATUS_DATE_TAG).fetchSemanticsNodes().isNotEmpty()) HOME_STATUS_DATE_TAG else HOME_CLOCK_TIME_TAG
         val blockBottom = compose.onNodeWithTag(blockTag).getUnclippedBoundsInRoot().bottom
         val firstRowTop = rowNodes().first().getUnclippedBoundsInRoot().top
@@ -518,9 +527,64 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `the dots stay below the clock block and keep their strip and every dot on a short last page`() {
+        // 41 is prime, so whatever the rows per page, the last page holds fewer favorites than the others.
+        show(favorites(41))
+        val count = compose.pageDotsPosition().second
+        assertTrue("41 favorites need several pages", count > 1)
+        val firstRowTop = rowNodes().first().getUnclippedBoundsInRoot().top
+        val shownOnFirstPage = compose.shownPageDots().size
+        repeat(count) { page ->
+            val strip = compose.onNodeWithTag(PAGE_DOTS_TAG).getUnclippedBoundsInRoot()
+            assertTrue("page $page strip is ${strip.bottom - strip.top} tall", strip.bottom - strip.top >= 47.5.dp)
+            assertTrue("page $page strip top ${strip.top} is above the rows at $firstRowTop", strip.top >= firstRowTop - 0.5.dp)
+            assertEquals("page $page dots shown", shownOnFirstPage, compose.shownPageDots().size)
+            compose.tapPageDots(::settle)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `favorites at text size S end clear of the page dots on every page`() = assertFavoritesClearTheDots(TextSize.S)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `favorites at text size M end clear of the page dots on every page`() = assertFavoritesClearTheDots(TextSize.M)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `favorites at text size L end clear of the page dots on every page`() = assertFavoritesClearTheDots(TextSize.L)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `favorites at text size XL end clear of the page dots on every page`() = assertFavoritesClearTheDots(TextSize.XL)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `centred favorites at text size M end clear of the page dots on every page`() =
+        assertFavoritesClearTheDots(TextSize.M, AppRowLayout.CENTERED)
+
+    private fun assertFavoritesClearTheDots(size: TextSize, layout: AppRowLayout = AppRowLayout.LEFT) {
+        // Long names fill each row to the end of its text area, where it must still clear the dots.
+        val longNames = favorites(60).map { it.copy(label = LONG_NAME) }
+        show(longNames, textSize = size, layout = layout)
+        assertTrue("$size: dots are shown", hasDots())
+        val pages = compose.pageDotsPosition().second
+        assertTrue("$size: at least two pages, not $pages", pages >= 2)
+        repeat(pages) {
+            compose.assertTextClearsPageDots()
+            compose.tapPageDots(::settle)
+        }
+    }
+
+    @Test
     fun `empty favorites show the hint without swipe up text or page dots`() {
         show(emptyList())
         compose.onNodeWithText("No favorites yet").assertExists()
+        // Centred on the screen, though the favorites' area ends where the page dots would begin.
+        val screen = compose.onNodeWithTag(HOME_SCREEN_TAG).getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithText("No favorites yet").getUnclippedBoundsInRoot()
+        assertEquals(((screen.left + screen.right) / 2).value, ((note.left + note.right) / 2).value, 0.5f)
         compose.onNodeWithText("Long-press an app in the list to add one.").assertExists()
         assertTrue(compose.onAllNodes(hasText("Swipe up", substring = true, ignoreCase = true)).fetchSemanticsNodes().isEmpty())
         assertFalse(hasDots())

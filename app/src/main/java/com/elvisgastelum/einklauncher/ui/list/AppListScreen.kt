@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.paging.PageEntry
@@ -58,13 +58,6 @@ const val APP_LIST_LETTER_INDEX_TAG = "app_list_letter_index"
 
 /** Test tag of the page dots at the right edge, shown while a query is typed. */
 const val APP_LIST_PAGE_DOTS_TAG = "app_list_page_dots"
-
-/**
- * Where the design draws page dots on every paged screen, search included: centres 20.5 px from the edge of the
- * 600 px sketch of the 720 px phone, 14 dp at the HiBreak's 276 dpi. Each dot's target is twice as wide, so the
- * dot sits in its middle and the whole target stays on the screen.
- */
-private val DOT_CENTRE_FROM_EDGE = 14.dp
 
 private const val ROW_PROBE_SLOT = "rowProbe"
 private const val PAGE_SLOT = "page"
@@ -263,17 +256,16 @@ fun AppListScreen(
                                 firstRowHeight = firstRowHeight,
                             )
                         } else {
-                            // The dots keep the index's 48 dp column, so the rows keep their width; their targets fill
-                            // its outer part, which puts every dot's centre where the design draws it.
+                            // The dots' 48 dp strip takes the index's column, so the rows keep their width and end
+                            // before it; the strip is centred on the rows' height.
                             PageDots(
                                 currentPage,
                                 pageCount,
                                 onPageSelected = { jumpTo(it) },
                                 modifier = Modifier
+                                    .width(EInkTheme.sizes.MinTouchTarget)
                                     .fillMaxHeight()
-                                    .padding(start = EInkTheme.sizes.MinTouchTarget - DOT_CENTRE_FROM_EDGE * 2)
                                     .testTag(APP_LIST_PAGE_DOTS_TAG),
-                                targetWidth = DOT_CENTRE_FROM_EDGE * 2,
                             )
                         }
                     }

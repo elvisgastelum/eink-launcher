@@ -23,6 +23,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import com.elvisgastelum.einklauncher.domain.action.ActionBinding
@@ -287,12 +289,10 @@ class HiddenAppsTest {
         assertEquals(0 to count, host.position())
         assertEquals(firstPage, host.appLabels())
 
-        compose.onNodeWithTag("pageDot:1").performClick()
-        host.settle()
+        compose.tapPageDots(host::settle)
         assertEquals(1 to count, host.position())
         assertFalse(host.exists(firstPage.first()))
-        compose.onNodeWithTag("pageDot:0").performClick()
-        host.settle()
+        compose.goToPageWithDots(0, host::settle)
         assertEquals(0 to count, host.position())
 
         host.swipeUpOnPage()

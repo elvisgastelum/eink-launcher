@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.R
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.settings.SettingsHeader
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
 import com.elvisgastelum.einklauncher.ui.settings.actions.PickerRow
@@ -133,7 +134,7 @@ fun AboutScreen(
     var licencePage by rememberSaveable { mutableIntStateOf(0) }
     var listPage by rememberSaveable { mutableIntStateOf(0) }
     // Measured inside the page content, which lays out the rows and the text, and reported up for the dots. The
-    // content keeps the full width whatever the count: the dots are drawn in its right margin.
+    // text keeps the same width whatever the count: it always ends where the dots' strip begins.
     var listPageCount by remember { mutableIntStateOf(1) }
     var licencePageCount by remember { mutableIntStateOf(1) }
     // Composed after SettingsNavigation's handler, so it wins while a licence is open.
@@ -232,6 +233,7 @@ private fun AboutMain(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
+                .pagedText()
                 .testTag(ABOUT_LIST_AREA_TAG)
                 .onSizeChanged { area = it },
         ) {
@@ -308,6 +310,7 @@ private fun LicenceTextView(
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
+                .pagedText()
                 .testTag(LICENCE_TEXT_AREA_TAG)
                 .onSizeChanged { area = it },
         ) {

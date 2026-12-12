@@ -15,6 +15,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.elvisgastelum.einklauncher.data.settings.TextSize
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
@@ -37,6 +43,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 // A short screen: sixteen one-line favorites need more than one page.
 @RunWith(AndroidJUnit4::class)
@@ -234,12 +241,10 @@ class FavoritesReorderTest {
         assertEquals(0 to count, host.position())
         assertEquals(firstPage, host.appLabels())
 
-        compose.onNodeWithTag("pageDot:1").performClick()
-        host.settle()
+        compose.tapPageDots(host::settle)
         assertEquals(1 to count, host.position())
         assertFalse(host.exists(firstPage.first()))
-        compose.onNodeWithTag("pageDot:0").performClick()
-        host.settle()
+        compose.goToPageWithDots(0, host::settle)
         assertEquals(0 to count, host.position())
         assertEquals(firstPage, host.appLabels())
 
@@ -255,6 +260,39 @@ class FavoritesReorderTest {
         assertFalse(host.exists(firstPage.first()))
         assertNoPagingText()
     }
+
+    private fun assertFavoritesClearTheDots(size: TextSize) {
+        // Long names fill each row to the end of its text area, where it must still clear the dots.
+        host.stop()
+        host = SettingsFlowHarness(compose, tmp.root, names.map { app(it).copy(label = "W".repeat(20)) })
+        host.start()
+        host.show(size) { names.forEach { addFavorite(key(it)) } }
+        host.openSettingsScreen("Favorites order")
+        compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
+        assertTrue("$size: the list shows page dots", compose.hasPageDots())
+        val pages = compose.pageDotsPosition().second
+        assertTrue("$size: at least two pages, not $pages", pages >= 2)
+        repeat(pages) {
+            compose.assertTextClearsPageDots()
+            compose.tapPageDots(host::settle)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesOrderTextEndsClearOfThePageDotsAtSizeS() = assertFavoritesClearTheDots(TextSize.S)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesOrderTextEndsClearOfThePageDotsAtSizeM() = assertFavoritesClearTheDots(TextSize.M)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesOrderTextEndsClearOfThePageDotsAtSizeL() = assertFavoritesClearTheDots(TextSize.L)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesOrderTextEndsClearOfThePageDotsAtSizeXL() = assertFavoritesClearTheDots(TextSize.XL)
 
     @Test
     fun backFromALaterPageReturnsToSettings() {

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.settings.about.pageLineRanges
 import com.elvisgastelum.einklauncher.R
 import com.elvisgastelum.einklauncher.ui.components.TextAction
@@ -175,6 +176,7 @@ fun PermissionExplanationScreen(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .pagedText()
                         .testTag(PERMISSION_SECTION_TAG)
                         .clipToBounds()
                         .onSizeChanged { area = it },

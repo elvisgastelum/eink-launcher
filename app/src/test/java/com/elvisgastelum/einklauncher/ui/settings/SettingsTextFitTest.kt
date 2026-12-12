@@ -28,6 +28,8 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -295,6 +297,30 @@ class SettingsTextFitTest {
         hiddenApps.map { it.label }.filterNot { it in seen }.forEach { failures += "MISSING hidden app \"$it\" @$size" }
         assertTrue(failures.joinToString("\n", prefix = "Hidden apps problems:\n"), failures.isEmpty())
     }
+
+    /** The main list and every section, on a short screen so they page: on each page, no text overlaps the page dots. */
+    private fun textClearsTheDotsAtSize(size: TextSize) {
+        show(size)
+        var pagedScreens = 0
+        val walk = {
+            toFirstPage()
+            if (compose.hasPageDots()) pagedScreens++
+            forEachPage { compose.assertTextClearsPageDots() }
+        }
+        walk()
+        sectionNames.forEach { section ->
+            compose.revealOnPagedScreen(::settle) { existsClickable(section) }
+            click(section)
+            walk()
+            click("Back")
+        }
+        assertTrue("$size: at least one settings screen pages and shows dots", pagedScreens >= 1)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h480dp") fun textClearsThePageDotsAtS() = textClearsTheDotsAtSize(TextSize.S)
+    @Test @Config(qualifiers = "w360dp-h480dp") fun textClearsThePageDotsAtM() = textClearsTheDotsAtSize(TextSize.M)
+    @Test @Config(qualifiers = "w360dp-h480dp") fun textClearsThePageDotsAtL() = textClearsTheDotsAtSize(TextSize.L)
+    @Test @Config(qualifiers = "w360dp-h480dp") fun textClearsThePageDotsAtXL() = textClearsTheDotsAtSize(TextSize.XL)
 
     @Test fun hiddenAppsFitAtS() = hiddenAppsFitAtSize(TextSize.S)
     @Test fun hiddenAppsFitAtM() = hiddenAppsFitAtSize(TextSize.M)

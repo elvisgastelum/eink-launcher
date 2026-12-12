@@ -4,8 +4,6 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -38,6 +36,10 @@ import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_VEIL_TAG
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.list.APP_LIST_SCREEN_TAG
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.shownPageDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.search.SEARCH_FIELD_TAG
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.ui.tasks.testTasksRepository
@@ -174,16 +176,13 @@ class SafeAreaShellTest {
         return with(compose.density) { listOf((node.left - root.left).roundToPx(), (node.top - root.top).roundToPx()) }
     }
 
-    /** Home's page dots as (description, current), such as ("Page 2 of 3", true). */
-    private fun homePageDots(): List<Pair<String, Boolean>> =
-        compose.onAllNodes(
-            SemanticsMatcher("is a page dot on home") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("pageDot:") == true
-            } and hasAnyAncestor(hasTestTag(HOME_SCREEN_TAG)),
-        ).fetchSemanticsNodes().map { node ->
-            node.config[SemanticsProperties.ContentDescription].single() to
-                (node.config.getOrNull(SemanticsProperties.Selected) == true)
-        }
+    /** Home's page dots: what they say, such as "Page 2 of 3", and the pages whose dots are drawn. */
+    private fun homePageDots(): Pair<String, List<Int>> {
+        val strip = compose.onAllNodes(hasTestTag(PAGE_DOTS_TAG) and hasAnyAncestor(hasTestTag(HOME_SCREEN_TAG)))
+            .fetchSemanticsNodes()
+            .single()
+        return strip.config[SemanticsProperties.ContentDescription].single() to compose.shownPageDots()
+    }
 
     /** The favorites home shows on its current page, top to bottom. */
     private fun homeFavorites(): List<String> =
@@ -257,12 +256,12 @@ class SafeAreaShellTest {
         val apps = (1..20).map { app("F%02d".format(it), "Fav %02d".format(it)) }
         show(apps, apps.map { it.key })
         hiBreak()
-        compose.onNodeWithTag("pageDot:1").performClick()
-        settle()
+        compose.tapPageDots(::settle)
         val dots = homePageDots()
         val shown = homeFavorites()
-        assertTrue("home has more than one page: $dots", dots.size > 1)
-        assertTrue("home shows its second page: $dots", dots[1].second)
+        val (page, count) = compose.pageDotsPosition()
+        assertTrue("home has more than one page: $dots", count > 1)
+        assertEquals("home shows its second page: $dots", 1, page)
 
         navigator.openActions(apps.first { it.label == shown.first() }.key)
         settle()
@@ -334,7 +333,7 @@ class SafeAreaShellTest {
         val apps = letters.flatMap { letter -> (1..3).map { app("$letter$it", "$letter app $it") } }
         show(apps, apps.take(20).map { it.key })
         hiBreak()
-        assertEquals(0, offsets("pageDot:0")[2])
+        assertEquals(0, offsets(PAGE_DOTS_TAG)[2])
 
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { swipeLeft() }
         settle()

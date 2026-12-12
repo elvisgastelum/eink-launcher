@@ -41,6 +41,8 @@ import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
+import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.about.ABOUT_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.actions.ACTION_PICKER_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.favorites.FAVORITES_ORDER_SCREEN_TAG
@@ -672,13 +674,11 @@ class SettingsScreenTest {
             if (page > 0) compose.swipeToPreviousPage(::settle)
         }
 
-        // A dot jumps straight to its page.
-        compose.onNodeWithTag("pageDot:1").performClick()
-        settle()
+        // Tapping the dots opens the next page; on the last page it wraps to the first.
+        compose.tapPageDots(::settle)
         assertEquals(1 to count, compose.pagePosition())
         assertNoPagingText("settings page 1 after a dot tap")
-        compose.onNodeWithTag("pageDot:0").performClick()
-        settle()
+        compose.goToPageWithDots(0, ::settle)
         assertEquals(0 to count, compose.pagePosition())
 
         compose.onNode(hasText("Back") and hasClickAction()).performClick()

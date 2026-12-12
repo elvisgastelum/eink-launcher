@@ -29,6 +29,7 @@ import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.textActionSizePx
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 
 /** Test tag of the area a settings page lays its rows out in; rows outside it are clipped. */
@@ -283,6 +284,7 @@ internal fun SettingsPagedLayout(
                         .weight(1f)
                         .fillMaxWidth()
                         .clipToBounds()
+                        .pagedText()
                         .testTag(SETTINGS_ROWS_TAG)
                         .onSizeChanged(onAreaSizeChanged),
                 ) {

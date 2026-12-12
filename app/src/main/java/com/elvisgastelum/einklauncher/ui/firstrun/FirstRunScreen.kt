@@ -56,6 +56,7 @@ import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -237,6 +238,7 @@ private fun FavoritesStep(
                         .weight(1f)
                         .fillMaxWidth()
                         .clipToBounds()
+                        .pagedText()
                         .onSizeChanged { areaHeightPx = it.height },
                 ) {
                     if (apps.isEmpty()) {

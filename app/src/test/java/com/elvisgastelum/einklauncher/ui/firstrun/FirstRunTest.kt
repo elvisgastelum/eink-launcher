@@ -25,7 +25,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -56,6 +55,12 @@ import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
 import com.elvisgastelum.einklauncher.ui.launcheractions.LauncherActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
+import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
+import com.elvisgastelum.einklauncher.ui.paging.assertPageDotsShow
+import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
+import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
+import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +78,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 private class FakeHomeRole(var held: Boolean, var intent: Intent?) : HomeRoleAccess {
@@ -396,8 +402,8 @@ class FirstRunTest {
         val apps = (1..60).map { app("n%02d".format(it)) }
         show(apps)
         click("Skip")
-        compose.onNodeWithTag("pageDots").assertExists()
-        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+        assertTrue(compose.hasPageDots())
+        assertEquals(0, compose.pageDotsPosition().first)
         compose.onNodeWithText("Previous").assertDoesNotExist()
         compose.onNodeWithText("Next").assertDoesNotExist()
         assertFalse(exists(" / "))
@@ -464,7 +470,7 @@ class FirstRunTest {
         }
         click("Skip")
         assertFavoritesStep()
-        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+        assertEquals(0, compose.pageDotsPosition().first)
         // Empty space: the right edge of the title row (rows now start right below the title and status).
         compose.onNodeWithTag("pagedScreen").performTouchInput {
             doubleClick(androidx.compose.ui.geometry.Offset(width * 0.95f, 30.dp.toPx()))
@@ -477,7 +483,7 @@ class FirstRunTest {
         settle()
         assertEquals(listOf<LauncherAction>(LauncherAction.RefreshScreen), ran)
         assertFavoritesStep()
-        compose.onNodeWithTag("pageDot:0").assertIsSelected()
+        assertEquals(0, compose.pageDotsPosition().first)
     }
 
     @Test
@@ -497,6 +503,32 @@ class FirstRunTest {
             click("Skip")
             compose.onNodeWithText("Done").assertIsDisplayed()
             compose.onNodeWithText("Back").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesPickerTextEndsClearOfThePageDotsOnEveryPageAtEveryTextSize() {
+        val apps = (1..40).map { app("n%02d".format(it) + "W".repeat(60)) }
+        var size by mutableStateOf(TextSize.S)
+        compose.setContent {
+            EInkTheme(textSize = size) {
+                key(size) { FirstRunScreen(repository, apps, onDone = { done++ }, homeRole = role) }
+            }
+        }
+        settle()
+        TextSize.entries.forEach {
+            size = it
+            settle()
+            click("Skip")
+            assertFavoritesStep()
+            assertTrue("$it: the picker shows page dots", compose.hasPageDots())
+            val pages = compose.pageDotsPosition().second
+            assertTrue("$it: at least two pages, not $pages", pages >= 2)
+            repeat(pages) {
+                compose.assertTextClearsPageDots()
+                compose.tapPageDots(::settle)
+            }
         }
     }
 
@@ -599,8 +631,7 @@ class FirstRunTest {
         compose.onNodeWithText("App n01").assertDoesNotExist()
         swipeDownOnPages()
         compose.onNodeWithText("App n01").assertIsDisplayed()
-        compose.onNodeWithTag("pageDot:1").performClick()
-        settle()
+        compose.tapPageDots(::settle)
         compose.onNodeWithText("App n01").assertDoesNotExist()
     }
 
@@ -639,7 +670,7 @@ class FirstRunTest {
         click("Skip")
         compose.onNodeWithText("Done").assertIsDisplayed()
         // No row fits, so there is nothing to page through.
-        assertFalse(existsTag("pageDots"))
+        assertFalse(existsTag(PAGE_DOTS_TAG))
         compose.onNodeWithText("Previous").assertDoesNotExist()
         compose.onNodeWithText("Next").assertDoesNotExist()
         click("Done")
@@ -665,7 +696,7 @@ class FirstRunTest {
         repeat(pages - 1) { swipeUpOnPages() }
         compose.onNodeWithText(apps[19].label).assertIsDisplayed()
         compose.onNodeWithText(apps[lastStart].label).assertIsDisplayed()
-        compose.onNodeWithTag("pageDot:${pages - 1}").assertIsSelected()
+        compose.assertPageDotsShow(pages - 1, pages)
     }
 
     @Test

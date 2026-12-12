@@ -22,6 +22,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
@@ -71,8 +72,8 @@ internal class SettingsFlowHarness(
         runBlocking { job.cancelAndJoin() }
     }
 
-    /** Renders the host; [seed] runs first against the repository, firstRunDone is already true. */
-    fun show(seed: suspend SettingsRepository.() -> Unit = {}) {
+    /** Renders the host at [textSize]; [seed] runs first against the repository, firstRunDone is already true. */
+    fun show(textSize: TextSize = TextSize.DEFAULT, seed: suspend SettingsRepository.() -> Unit = {}) {
         runBlocking {
             repository.setFirstRunDone(true)
             repository.seed()
@@ -83,7 +84,7 @@ internal class SettingsFlowHarness(
             val favorites by repository.favorites.collectAsState(initial = emptyList())
             val hidden by repository.hiddenApps.collectAsState(initial = emptySet())
             val apps = remember(hidden) { baseApps.map { it.copy(isHidden = it.key in hidden) } }
-            EInkTheme {
+            EInkTheme(textSize = textSize) {
                 LauncherNavHost(
                     navigator = navigator,
                     settings = settings,

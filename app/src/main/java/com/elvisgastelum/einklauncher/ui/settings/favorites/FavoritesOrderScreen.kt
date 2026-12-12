@@ -31,6 +31,7 @@ import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
+import com.elvisgastelum.einklauncher.ui.paging.pagedText
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsStatus
 import com.elvisgastelum.einklauncher.ui.settings.SettingsTopBar
@@ -113,6 +114,7 @@ fun FavoritesOrderScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .clipToBounds()
+                        .pagedText()
                         .testTag(SETTINGS_ROWS_TAG)
                         .onSizeChanged {
                             areaHeightPx = it.height
