@@ -829,7 +829,7 @@ class LanSharingRouteTest {
     fun readyGivesTheReasonForLocalNetworkAccessBeforeStart() {
         waitingForLocalNetwork()
         show()
-        assertShown(LOCAL_NETWORK_REASON, "Start sharing")
+        assertShown(REASON_LINE, "Start sharing")
         assertTrue(dialog.requests.isEmpty())
         assertEquals(0, fake.server.starts)
     }
@@ -848,7 +848,8 @@ class LanSharingRouteTest {
         compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
         assertEquals(1, fake.server.starts)
         assertEquals(1, fake.keeps)
-        assertEquals(1, fake.localNetworkAccess.answers.size)
+        // Allowed: there is no refusal to remember.
+        assertTrue(fake.localNetworkAccess.answers.isEmpty())
         assertEquals(1, dialog.requests.size)
     }
 
@@ -866,7 +867,7 @@ class LanSharingRouteTest {
         answer(LOCAL_NETWORK)
         compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
         assertEquals(1, fake.server.starts)
-        assertEquals(1, fake.localNetworkAccess.answers.size)
+        assertTrue(fake.localNetworkAccess.answers.isEmpty())
         assertEquals(1, fake.notificationAccess.answers.size)
     }
 
@@ -887,6 +888,8 @@ class LanSharingRouteTest {
         show()
         tap("Start sharing")
         answer()
+        // Android will not ask again (no rationale): the refusal is passed on.
+        assertEquals(listOf(false), fake.localNetworkAccess.answers)
         assertShown(LOCAL_NETWORK_REFUSED, LOCAL_NETWORK_SETTINGS_NOTE, "Open settings")
         assertNotShown("Start sharing")
         assertEquals(0, fake.server.starts)
@@ -950,7 +953,7 @@ class LanSharingRouteTest {
         moveTo(Lifecycle.State.RESUMED)
         assertShown("Start sharing")
         assertNotShown(LOCAL_NETWORK_REFUSED)
-        assertNotShown(LOCAL_NETWORK_REASON)
+        assertNotShown(REASON_LINE)
         assertEquals(0, fake.server.starts)
 
         fake.settle()
@@ -987,7 +990,7 @@ class LanSharingRouteTest {
         compose.waitForIdle()
         shown = true
         compose.waitForIdle()
-        assertShown(LOCAL_NETWORK_REASON, "Start sharing")
+        assertShown(REASON_LINE, "Start sharing")
         assertEquals(0, fake.server.starts)
 
         fake.settle()
@@ -1000,7 +1003,7 @@ class LanSharingRouteTest {
     @Test
     fun noLocalNetworkLineOrDialogWhereAndroidDoesNotNeedIt() {
         show()
-        assertNotShown(LOCAL_NETWORK_REASON)
+        assertNotShown(REASON_LINE)
         tap("Start sharing")
         compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
         assertTrue(dialog.requests.isEmpty())
@@ -1008,8 +1011,24 @@ class LanSharingRouteTest {
         assertEquals(1, fake.keeps)
     }
 
+    /** Android 16 and lower: the notifications dialog alone, as before, and Android is never asked about local network. */
+    @Test
+    fun whereAndroidDoesNotNeedItOnlyNotificationsAreAsked() {
+        fake.notificationAccess.asks = true
+        show()
+        tap("Start sharing")
+        assertEquals(listOf(listOf(NOTIFICATIONS)), dialog.requests)
+
+        answer()
+        compose.onNodeWithTag(LAN_PIN_TAG).assertIsDisplayed()
+        assertEquals(1, fake.server.starts)
+        assertEquals(1, fake.notificationAccess.answers.size)
+        assertTrue(fake.localNetworkAccess.answers.isEmpty())
+    }
+
     private companion object {
         const val LOCAL_NETWORK = ACCESS_LOCAL_NETWORK
+        const val REASON_LINE = "To share over Wi-Fi, allow nearby devices on your network to reach this phone."
         const val LOCAL_NETWORK_REFUSED =
             "Sharing needs the Nearby devices permission so computers on your Wi-Fi can reach this phone."
         const val LOCAL_NETWORK_SETTINGS_NOTE =
