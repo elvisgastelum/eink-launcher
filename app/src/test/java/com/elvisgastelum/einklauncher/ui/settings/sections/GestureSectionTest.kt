@@ -10,17 +10,24 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.data.settings.HapticFeedback
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
+import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
@@ -29,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -127,13 +135,90 @@ class GestureSectionTest {
     }
 
     @Test
-    fun gesturesHasNoChoiceRowsAndNoHomeButtonRow() {
+    fun onlyHapticFeedbackIsTappableAndNoHomeButtonRow() {
+        reveal("Haptic feedback")
+        compose.onAllNodes(hasText("Haptic feedback") and hasClickAction()).assertCountEquals(1)
         // Check every page as it is reached, so a stray row on any page fails.
         FIXED_MAP_ROWS.forEach { row ->
             reveal(row)
             assertNoChoiceRows()
         }
     }
+
+    @Test
+    fun hapticFeedbackRowShowsLightByDefaultAboveTheMap() {
+        reveal("Haptic feedback")
+        assertTrue(shows("Haptic feedback", "Light"))
+        compose.onNode(hasText("Haptic feedback")).assertIsDisplayed()
+        compose.onNode(hasText(FIXED_MAP_ROWS.first())).assertIsDisplayed()
+        val rowTop = compose.onNode(hasText("Haptic feedback")).getBoundsInRoot().top
+        val firstMapTop = compose.onNode(hasText(FIXED_MAP_ROWS.first())).getBoundsInRoot().top
+        assertTrue("Haptic feedback is not above the map", rowTop < firstMapTop)
+    }
+
+    @Test
+    fun hapticFeedbackOpensAPopUpWithOffLightStrong() {
+        openHapticPopUp()
+        val labels = listOf("Off", "Light", "Strong")
+        val tops = labels.map { compose.onNode(popUpOption(it)).assertIsDisplayed().getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(labels.size, tops.toSet().size)
+        compose.onNode(popUpOption("Light")).assertIsSelected()
+    }
+
+    @Test
+    fun choosingStrongStoresItClosesThePopUpAndUpdatesTheRow() {
+        openHapticPopUp()
+        compose.onNode(popUpOption("Strong")).performClick()
+        settle()
+        waitFor { stored().hapticFeedback == HapticFeedback.STRONG }
+        waitFor { compose.onAllNodes(hasTestTag(POP_UP_TAG)).fetchSemanticsNodes().isEmpty() }
+        waitFor { reveal("Haptic feedback"); shows("Haptic feedback", "Strong") }
+    }
+
+    @Test
+    fun choosingOffStoresIt() {
+        openHapticPopUp()
+        compose.onNode(popUpOption("Off")).performClick()
+        settle()
+        waitFor { stored().hapticFeedback == HapticFeedback.OFF }
+        waitFor { compose.onAllNodes(hasTestTag(POP_UP_TAG)).fetchSemanticsNodes().isEmpty() }
+        waitFor { reveal("Haptic feedback"); shows("Haptic feedback", "Off") }
+    }
+
+    @Test
+    fun aStoredChoiceShowsOnTheRow() {
+        runBlocking { repository.setHapticFeedback(HapticFeedback.OFF) }
+        waitFor { reveal("Haptic feedback"); shows("Haptic feedback", "Off") }
+    }
+
+    private fun popUpOption(label: String) =
+        hasClickAction() and hasText(label) and hasAnyAncestor(hasTestTag(POP_UP_TAG))
+
+    private fun openHapticPopUp() {
+        reveal("Haptic feedback")
+        click("Haptic feedback")
+        compose.onNodeWithTag(POP_UP_TAG).assertIsDisplayed()
+    }
+
+    private fun shows(name: String, value: String) =
+        compose.onAllNodes(hasText(name) and hasText(value)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun click(text: String) {
+        compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
+        settle()
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertTrue("expected state not reached within 5s", condition())
+    }
+
+    private fun stored() = runBlocking { repository.settings.first() }
 
     private fun assertNoChoiceRows() {
         listOf("Double tap", "Swipe left to right", "Swipe right to left", "Home button", "Long-press \u00b7 Settings \u00b7 always")

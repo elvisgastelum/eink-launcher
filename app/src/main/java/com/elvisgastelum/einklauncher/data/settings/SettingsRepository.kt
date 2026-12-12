@@ -64,6 +64,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowNotificationCount(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_COUNT] = value }
     suspend fun setShowNotificationBadges(value: Boolean) = edit { it[Keys.SHOW_NOTIFICATION_BADGES] = value }
     suspend fun setTasksOnHome(value: TasksOnHome) = edit { it[Keys.TASKS_ON_HOME] = value.storageId }
+    suspend fun setHapticFeedback(value: HapticFeedback) = edit { it[Keys.HAPTIC_FEEDBACK] = value.storageId }
 
     /** Stores the [LanName.normalize]d [value] and returns true, or stores nothing and returns false when it is not valid. */
     suspend fun setLanName(value: String): Boolean {
@@ -181,6 +182,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         tasksOnHome = TasksOnHome.fromStorageId(prefs[Keys.TASKS_ON_HOME]),
         // Added with MVP-80; stores written before it, or holding a name that is not valid, load as hibreak.
         lanName = prefs[Keys.LAN_NAME]?.let(LanName::validOrNull) ?: LanName.DEFAULT,
+        // Added with MVP-103; stores written before it load as Light.
+        hapticFeedback = HapticFeedback.fromStorageId(prefs[Keys.HAPTIC_FEEDBACK]),
     )
 
     private fun readFavorites(prefs: Preferences): List<AppKey> =
@@ -228,6 +231,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
         val TASKS_ON_HOME = stringPreferencesKey("tasks_on_home")
         val LAN_NAME = stringPreferencesKey("lan_name")
+        val HAPTIC_FEEDBACK = stringPreferencesKey("haptic_feedback")
     }
 
     companion object {

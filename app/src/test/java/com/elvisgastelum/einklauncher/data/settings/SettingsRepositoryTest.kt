@@ -664,6 +664,55 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun hapticFeedbackDefaultsToLight() = test {
+        val repo = newRepo()
+        assertEquals(HapticFeedback.LIGHT, repo.current().hapticFeedback)
+    }
+
+    @Test
+    fun hapticFeedbackRoundTripsAcrossRepositories() = test {
+        val file = File(tmp.root, "haptic_feedback.preferences_pb")
+        listOf(HapticFeedback.OFF, HapticFeedback.STRONG).forEach { choice ->
+            val handle = open(file)
+            handle.repo.setHapticFeedback(choice)
+            handle.job.cancelAndJoin()
+            val reader = open(file)
+            assertEquals(choice, reader.repo.current().hapticFeedback)
+            reader.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun hapticFeedbackIsStoredByItsStorageId() = test {
+        val file = File(tmp.root, "haptic_feedback_key.preferences_pb")
+        listOf(
+            HapticFeedback.OFF to "off",
+            HapticFeedback.LIGHT to "light",
+            HapticFeedback.STRONG to "strong",
+        ).forEach { (choice, storageId) ->
+            val handle = open(file)
+            handle.repo.setHapticFeedback(choice)
+            handle.job.cancelAndJoin()
+            val job = Job()
+            jobs += job
+            val raw = SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file).data.first()
+            job.cancelAndJoin()
+            assertEquals(storageId, raw[stringPreferencesKey("haptic_feedback")])
+        }
+    }
+
+    @Test
+    fun unknownHapticFeedbackLoadsAsLight() = test {
+        val file = File(tmp.root, "haptic_feedback_bogus.preferences_pb")
+        val job = Job()
+        jobs += job
+        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + job), file)
+            .edit { it[stringPreferencesKey("haptic_feedback")] = "bogus" }
+        job.cancelAndJoin()
+        assertEquals(HapticFeedback.LIGHT, open(file).repo.current().hapticFeedback)
+    }
+
+    @Test
     fun lanNameDefaultsToHibreak() = test {
         val repo = newRepo()
         assertEquals("hibreak", repo.current().lanName)

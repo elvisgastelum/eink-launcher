@@ -1,5 +1,8 @@
 package com.elvisgastelum.einklauncher.ui.settings.sections
 
+import com.elvisgastelum.einklauncher.data.settings.HapticFeedback
+import kotlinx.coroutines.launch
+
 /**
  * The owner's fixed gesture map, one line per gesture per screen family, in the map's order, then its two notes. Each
  * line names its screen family, so a line read on its own (after the list pages) still says where it applies.
@@ -32,11 +35,24 @@ private val fixedGestureMap = listOf(
 )
 
 /**
- * The gestures are fixed, so this section only lists them: every line is a grey note row that cannot be tapped. The
- * home section keeps its own "Home button · App list" line.
+ * The one setting here, "Haptic feedback" (the tick each page change the user makes gives: Off, Light or Strong), then
+ * the gestures, which are fixed, so this section only lists them: every map line is a grey note row that cannot be
+ * tapped. The home section keeps its own "Home button · App list" line.
  */
 val gestureSection = SettingsSection(
     id = "gestures",
     header = "Gestures",
-    rows = { fixedGestureMap.map(SettingRow::Note) },
+    rows = {
+        listOf(
+            choiceRow("Haptic feedback", settings.hapticFeedback, { it.display() }) {
+                scope.launch { repository.setHapticFeedback(it) }
+            },
+        ) + fixedGestureMap.map(SettingRow::Note)
+    },
 )
+
+private fun HapticFeedback.display() = when (this) {
+    HapticFeedback.OFF -> "Off"
+    HapticFeedback.LIGHT -> "Light"
+    HapticFeedback.STRONG -> "Strong"
+}
