@@ -267,6 +267,60 @@ class LanTasksListsTest {
         assertEquals(setOf("Milk", "Eggs"), site.project(id).shopping!!.history.map { it.text }.toSet())
     }
 
+    @Test
+    fun shoppingEditChangesTheTextAndKeepsTheAmountAndAisle() {
+        val id = shopping()
+        val milk = site.seed { add(text = "Milk", projectId = id, amount = 2, aisle = "Dairy")!! }
+
+        val response = post("/tasks/edit?project=$id&task=$milk", "text" to "Oat milk")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        val stored = site.task(milk)!!
+        assertEquals("Oat milk", stored.text)
+        assertEquals(2, stored.amount)
+        assertEquals("Dairy", stored.aisle)
+        assertFalse(stored.isDone)
+    }
+
+    @Test
+    fun shoppingRestoreTakesAnItemOutOfTheCartWithItsAmountAndAisle() {
+        val id = shopping()
+        val milk = site.seed { add(text = "Milk", projectId = id, amount = 2, aisle = "Dairy")!! }
+        site.seed { setDone(milk, true) }
+        assertTrue(page("/tasks?project=$id").contains("""scope="colgroup">In the cart</th>"""))
+
+        val response = post("/tasks/done?project=$id&task=$milk", "done" to "0")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        val stored = site.task(milk)!!
+        assertNull(stored.doneAt)
+        assertEquals(2, stored.amount)
+        assertEquals("Dairy", stored.aisle)
+        val html = page("/tasks?project=$id")
+        assertFalse(html.contains("In the cart"))
+        assertTrue(html.contains("""aria-checked="false" aria-label="Milk""""))
+    }
+
+    @Test
+    fun shoppingDeleteRemovesOnlyThatItemAndTheOthersKeepTheirAmountAndAisle() {
+        val id = shopping()
+        val milk = site.seed { add(text = "Milk", projectId = id, amount = 2, aisle = "Dairy")!! }
+        val eggs = site.seed { add(text = "Eggs", projectId = id, amount = 12, aisle = "Dairy")!! }
+        val shown = site.get("/tasks/delete?project=$id&task=$milk", cookie)
+        assertEquals(200, shown.status)
+        assertTrue(shown.bodyText().contains("Delete this task?"))
+        assertEquals(2, site.tasks().size)
+
+        val response = post("/tasks/delete?project=$id&task=$milk")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        assertNull(site.task(milk))
+        val kept = site.task(eggs)!!
+        assertEquals(12, kept.amount)
+        assertEquals("Dairy", kept.aisle)
+        assertEquals(listOf(eggs), site.tasks().map { it.id })
+    }
+
     // Checklist
 
     @Test
@@ -340,6 +394,67 @@ class LanTasksListsTest {
         assertEquals(4, site.tasks().size)
         for (task in listOf(one, two, three)) assertFalse(site.task(task)!!.isDone)
         assertTrue(site.task(elsewhere)!!.isDone)
+    }
+
+    @Test
+    fun checklistTickTicksTheStepAndKeepsItsGroup() {
+        val id = checklist()
+        site.seed { addGroup(id, "Pack") }
+        val passport = site.seed { add(text = "Passport", projectId = id, group = "Pack")!! }
+
+        val response = post("/tasks/done?project=$id&task=$passport", "done" to "1")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        val stored = site.task(passport)!!
+        assertEquals(Instant.parse(TasksSite.NOW), stored.doneAt)
+        assertEquals("Pack", stored.group)
+        assertTrue(page("/tasks?project=$id").contains("""aria-checked="true" aria-label="Passport""""))
+    }
+
+    @Test
+    fun checklistRestoreUntickesTheStepAndKeepsItsGroup() {
+        val id = checklist()
+        site.seed { addGroup(id, "Pack") }
+        val passport = site.seed { add(text = "Passport", projectId = id, group = "Pack")!! }
+        site.seed { setDone(passport, true) }
+
+        val response = post("/tasks/done?project=$id&task=$passport", "done" to "0")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        val stored = site.task(passport)!!
+        assertNull(stored.doneAt)
+        assertEquals("Pack", stored.group)
+        assertTrue(page("/tasks?project=$id").contains("""<p class="sub" id="status">0 of 1 done</p>"""))
+    }
+
+    @Test
+    fun checklistEditChangesTheStepAndKeepsItsGroup() {
+        val id = checklist()
+        site.seed { addGroup(id, "Pack") }
+        val passport = site.seed { add(text = "Passport", projectId = id, group = "Pack")!! }
+
+        val response = post("/tasks/edit?project=$id&task=$passport", "text" to "Passport and visa")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        val stored = site.task(passport)!!
+        assertEquals("Passport and visa", stored.text)
+        assertEquals("Pack", stored.group)
+        assertFalse(stored.isDone)
+    }
+
+    @Test
+    fun checklistDeleteRemovesOnlyThatStepAndTheOthersKeepTheirGroup() {
+        val id = checklist()
+        site.seed { addGroup(id, "Pack") }
+        val passport = site.seed { add(text = "Passport", projectId = id, group = "Pack")!! }
+        val charger = site.seed { add(text = "Charger", projectId = id, group = "Pack")!! }
+
+        val response = post("/tasks/delete?project=$id&task=$passport")
+        assertEquals(303, response.status)
+        assertEquals("/tasks?project=$id", response.header("Location"))
+        assertNull(site.task(passport))
+        assertEquals("Pack", site.task(charger)!!.group)
+        assertEquals(listOf(charger), site.tasks().map { it.id })
     }
 
     // Types and safety
