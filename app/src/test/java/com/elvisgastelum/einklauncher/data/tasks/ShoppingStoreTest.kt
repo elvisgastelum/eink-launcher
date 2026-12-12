@@ -314,6 +314,52 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun aTaskWithEveryOptionalFieldAndAnUnreadableStateSurvivesAnUnrelatedEditByteForByte() = test {
+        val handle = open()
+        val inbox = """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-01T08:00:00Z"}"""
+        val full = """{"id":1,"project":1,"text":"Milk","priority":"medium","order":1,""" +
+            """"state":"in_progress","group":"Pack","amount":2,"aisle":"Dairy"}"""
+        // A state from a newer build, which this build reads as none and keeps.
+        val unreadable = """{"id":2,"project":1,"text":"Rye bread","priority":"medium","order":2,""" +
+            """"state":"someday","group":"Pack","amount":3,"aisle":"Bakery"}"""
+        val rent = """{"id":3,"project":1,"text":"Pay the rent","priority":"high","order":3}"""
+        handle.store.edit {
+            it[storeVersionKey] = 2
+            it[projectsKey] = "[$inbox]"
+            it[projectTasksKey] = "[$full,$unreadable,$rent]"
+            it[nextIdKey] = 4L
+            it[nextProjectIdKey] = 2L
+        }
+
+        handle.repo.setText(3L, "Pay the gas bill")
+
+        assertEquals(
+            "[$full,$unreadable,${rent.replace("Pay the rent", "Pay the gas bill")}]",
+            handle.store.data.first()[projectTasksKey],
+        )
+    }
+
+    @Test
+    fun aProjectWithChecklistFieldsAndShoppingDataSurvivesAnotherProjectsRenameByteForByte() = test {
+        val handle = open()
+        val inbox = """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-01T08:00:00Z"}"""
+        val trip = """{"id":3,"name":"Trip shopping","type":"shopping","order":3,"createdAt":"2026-12-03T08:00:00Z",""" +
+            """"date":"2026-12-19","groups":["Before you go","Pack"],"lastGroup":"Pack",""" +
+            """"shopping":{"aisles":["Produce","Pet food"],"history":[{"text":"Milk","amount":2,"aisle":"Dairy"}]}}"""
+        handle.store.edit {
+            it[storeVersionKey] = 2
+            it[projectsKey] = "[$inbox,$trip]"
+            it[projectTasksKey] = "[]"
+            it[nextIdKey] = 1L
+            it[nextProjectIdKey] = 4L
+        }
+
+        handle.repo.renameProject(1L, "Errands")
+
+        assertEquals("[${inbox.replace("Inbox", "Errands")},$trip]", handle.store.data.first()[projectsKey])
+    }
+
+    @Test
     fun clearCheckedWithNothingTickedStoresNothing() = test {
         val handle = open()
         val repo = handle.repo
