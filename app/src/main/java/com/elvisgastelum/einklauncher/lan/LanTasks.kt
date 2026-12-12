@@ -90,7 +90,7 @@ internal class LanTasks(
         val form = LanFileActions.readForm(request) ?: refuse(message(400, "The form could not be read.", "Open Tasks", TASKS_PATH))
         val place = place(request)
         when (request.path) {
-            ADD_PATH -> add(place, form)
+            ADD_PATH -> add(request, place, form)
             DONE_PATH -> {
                 val task = taskOf(request, place)
                 val done = when (form.single("done")) {
@@ -145,25 +145,35 @@ internal class LanTasks(
         HttpResponse.redirect(place.listHref)
     }
 
-    /** Adds to the end of the list the way the phone's add field does for the project's type. */
-    private fun add(place: Place, form: LanFileActions.Form) {
+    /**
+     * Adds to the end of the list the way the phone's add field does for the project's type. The project is checked
+     * again inside the edit: if the phone deleted it, or made it a type the computer can't change, since this request's
+     * read, nothing is added and the page says how the project is now.
+     */
+    private fun add(request: HttpRequest, place: Place, form: LanFileActions.Form) {
         val text = TaskRules.normalizeText(form.single("text").orEmpty()) ?: refuse(badInput(place, EMPTY_TEXT))
         val project = place.project
-        when (project.type) {
-            ProjectType.SHOPPING -> {
-                val amount = amountOf(place, form.single("amount"))
-                val aisle = aisleOf(place, form.single("aisle"))
-                store(place) { repository.add(text = text, projectId = project.id, amount = amount, aisle = aisle) }
-            }
-            ProjectType.CHECKLIST -> {
-                val group = groupOf(place, form.single("group"))
-                store(place) { repository.add(text = text, projectId = project.id, group = group) }
-            }
-            // As on the phone: Today gives today's date, This week the week's last day, All none.
-            ProjectType.TO_DO -> store(place) {
-                repository.add(text = text, dueDate = place.snapshot.calendar.lastDueDate(place.tab), projectId = project.id)
-            }
-            else -> store(place) { repository.add(text = text, projectId = project.id) }
+        val shopping = project.type == ProjectType.SHOPPING
+        val amount = if (shopping) amountOf(place, form.single("amount")) else null
+        val aisle = if (shopping) aisleOf(place, form.single("aisle")) else null
+        val group = if (project.type == ProjectType.CHECKLIST) groupOf(place, form.single("group")) else null
+        // As on the phone: Today gives today's date, This week the week's last day, All none.
+        val dueDate = if (project.type == ProjectType.TO_DO) place.snapshot.calendar.lastDueDate(place.tab) else null
+        val added = store(place) {
+            repository.addIfProjectIs(
+                types = COMPUTER_TYPES,
+                text = text,
+                projectId = project.id,
+                dueDate = dueDate,
+                group = group,
+                amount = amount,
+                aisle = aisle,
+            )
+        }
+        if (added == null) {
+            // A fresh read refuses with the 404 (gone) or 403 (phone-only type) page; the fallback is the 404.
+            this.place(request)
+            refuse(message(404, "This project is no longer on the phone.", "Open Tasks", TASKS_PATH))
         }
     }
 
@@ -252,12 +262,10 @@ internal class LanTasks(
      * Runs one repository change on this connection's thread. A file that cannot take it (a full disk) changes
      * nothing, and the computer gets a page that says so instead of a dropped connection.
      */
-    private fun store(place: Place, change: suspend () -> Unit) {
-        try {
-            runBlocking { change() }
-        } catch (e: IOException) {
-            refuse(message(503, "Tasks can't be saved on the phone right now. Try again in a moment.", "Open ${place.project.name}", place.listHref))
-        }
+    private fun <T> store(place: Place, change: suspend () -> T): T = try {
+        runBlocking { change() }
+    } catch (e: IOException) {
+        refuse(message(503, "Tasks can't be saved on the phone right now. Try again in a moment.", "Open ${place.project.name}", place.listHref))
     }
 
     /** One project of the request, with its tasks; only types the computer may change. */

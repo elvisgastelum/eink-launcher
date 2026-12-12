@@ -553,7 +553,8 @@ class TasksRepository(
     private fun readHabits(prefs: Preferences): List<Habit> = HabitCodec.decode(prefs[TasksKeys.HABITS])
 
     // The computer's Tasks pages and the LAN hub (MVP-111): one read of the file as it is now. Unlike the flows above,
-    // which show defaults while they retry, it tells a file that cannot be read apart from an empty one.
+    // which show defaults while they retry, it tells a file that cannot be read apart from an empty one. The computer's
+    // add checks its project again inside the edit, since the phone may have saved since that read.
 
     /**
      * Every project and task as stored now, with today's calendar, zone and locale; null when the file cannot be read,
@@ -566,6 +567,29 @@ class TasksRepository(
             return null
         }
         return TasksSnapshot(readProjects(prefs), readTasks(prefs), calendar(), zone(), locale())
+    }
+
+    /**
+     * [add] for the computer: the same write, made only if [projectId] is still stored, and still of one of [types], when
+     * the edit runs. Returns the new task's id, or null when the text is blank or the project is gone or of another type
+     * (nothing stored), so a project the phone deleted in between never gets a task.
+     */
+    suspend fun addIfProjectIs(
+        types: Set<ProjectType>,
+        text: String,
+        projectId: Long,
+        dueDate: LocalDate? = null,
+        group: String? = null,
+        amount: Int? = null,
+        aisle: String? = null,
+    ): Long? {
+        if (TaskRules.normalizeText(text) == null) return null
+        var added: Long? = null
+        dataStore.edit { prefs ->
+            if (readProjects(prefs).none { it.id == projectId && it.type in types }) return@edit
+            added = addIn(prefs, text, dueDate, projectId, state = null, group = group, amount = amount, aisle = aisle)
+        }
+        return added
     }
 
     companion object {
