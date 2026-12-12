@@ -99,7 +99,7 @@ class LanPages(private val title: String, private val clock: Clock) {
         val invalid = if (notice != null) """ aria-invalid="true"""" else ""
         val message = notice?.let { """<p class="msg" id="pin-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
         return layout(
-            pageTitle = escape(title),
+            pageTitle = "Sign in · ${escape(title)}",
             body = """
 <main class="pin">
 <h1>${escape(title)}</h1>
@@ -189,7 +189,8 @@ ${topLine()}
         val tools = if (entries == null) "" else """<div class="tools">${toolbar(segments, freeBytes)}</div>"""
         val drop = if (entries == null) "" else """<div class="drop" id="drop" hidden>Drop files to upload to $folderName</div>"""
         return layout(
-            pageTitle = "$folderName · ${escape(title)}",
+            // The tab names the Files page at the root of storage, and the folder below it.
+            pageTitle = "${if (segments.isEmpty()) "Files" else folderName} · ${escape(title)}",
             body = """
 <main class="${classes.joinToString(" ")}" id="files"$inert>
 ${topLine()}

@@ -397,6 +397,12 @@ class AboutScreenTest {
     fun privacyIsFullyReachableAtLargestSize() = assertPrivacyFullyReachable(TextSize.XL)
 
     @Test
+    fun privacyTextNamesNoDevice() {
+        assertTrue(PRIVACY_TEXT.contains("answers for its name, such as e-ink.local, on that Wi-Fi."))
+        assertFalse(PRIVACY_TEXT.contains("hibreak", ignoreCase = true))
+    }
+
+    @Test
     fun backFromPrivacyReturnsToAboutMainWithNoOldPagingControls() {
         show()
         openAbout()

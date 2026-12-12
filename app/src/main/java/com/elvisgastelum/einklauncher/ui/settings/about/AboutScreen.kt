@@ -80,7 +80,7 @@ internal const val PRIVACY_TEXT =
         "never uses mobile data. It keeps running when the phone locks or you leave its screen, with a " +
         "notification that never shows the PIN. It stops when you tap Stop sharing, after 30 minutes with no " +
         "computer connected, or when the phone loses Wi-Fi. While " +
-        "sharing, the phone also answers for its name, such as hibreak.local, on that Wi-Fi. The connection is " +
+        "sharing, the phone also answers for its name, such as e-ink.local, on that Wi-Fi. The connection is " +
         "not encrypted (plain HTTP), so share only on a Wi-Fi you trust.\n\n" +
         "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
         "anywhere in the phone's shared storage, and see how many tasks are open and due today, and nothing " +
