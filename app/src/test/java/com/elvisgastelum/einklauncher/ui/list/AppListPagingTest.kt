@@ -82,7 +82,6 @@ class AppListPagingTest {
     private var closes = 0
     private val launcherSettings = "E-Ink Launcher Settings"
     private var settingsOpened = 0
-    private var searchFocused = 0
     private var doubleTaps = 0
     private var keyboardShows = 0
     private var keyboardHides = 0
@@ -122,14 +121,13 @@ class AppListPagingTest {
     private fun show(
         apps: List<AppEntry> = apps(),
         settings: LauncherSettings = LauncherSettings(),
-        focusSearch: Boolean = false,
     ) {
-        compose.setContent { EInkTheme { list(apps, settings, focusSearch) } }
+        compose.setContent { EInkTheme { list(apps, settings) } }
         settle()
     }
 
     @androidx.compose.runtime.Composable
-    private fun list(apps: List<AppEntry>, settings: LauncherSettings, focusSearch: Boolean = false) {
+    private fun list(apps: List<AppEntry>, settings: LauncherSettings) {
         CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
             ProvideLauncherGestures(
                 LauncherGestureActions(
@@ -143,8 +141,6 @@ class AppListPagingTest {
                     onLongPress = { longPressed += it },
                     onOpenSettings = { settingsOpened++ },
                     onPageFlip = { flips++ },
-                    focusSearch = focusSearch,
-                    onSearchFocused = { searchFocused++ },
                     onClose = { closes++ },
                 )
             }
@@ -601,13 +597,6 @@ class AppListPagingTest {
         assertTrue(exists("App 00"))
         val (row, label) = rowAndLabel("App 00")
         assertEquals(row.center.x, label.center.x, 1f)
-    }
-
-    @Test
-    fun focusSearchFocusesFieldAndReportsOnce() {
-        show(focusSearch = true)
-        compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsFocused()
-        assertEquals(1, searchFocused)
     }
 
     @Test
