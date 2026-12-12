@@ -42,8 +42,9 @@ class LanRouter(
 
     /**
      * [handle], also calling [onActive] once the request turns out to be a computer using sharing: a signed-in
-     * request, or a PIN form being sent. Nothing else (signed-out pages, unknown hosts, refused methods) counts, so
-     * a device on the Wi-Fi that only probes the port cannot keep sharing from going idle.
+     * request, or a PIN the wrong-PIN lockout counts. Nothing else (signed-out pages, malformed PIN forms, unknown
+     * hosts, refused methods) counts, so a device on the Wi-Fi that only probes the port cannot keep sharing from
+     * going idle.
      */
     fun handle(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse {
         val response = route(request, keepAlive, onActive)
@@ -131,16 +132,21 @@ class LanRouter(
         val contentType = request.header("content-type")?.substringBefore(';')?.trim()
         if (!contentType.equals(FORM_TYPE, ignoreCase = true)) return HttpResponse.text(415, "Send the PIN form.")
         if (request.contentLength > MAX_FORM_BYTES) return HttpResponse.text(413, "The form is too large.")
-        // A PIN form on its way counts, even while its body is still arriving. Wrong PINs are capped by the lockout.
-        onActive()
         val bytes = request.body.readNBytes(request.contentLength.toInt())
         if (bytes.size.toLong() != request.contentLength) return HttpResponse.text(400, "The form was cut off.")
         val form = UrlCoding.parseForm(String(bytes, Charsets.ISO_8859_1))
             ?: return HttpResponse.text(400, "The form could not be read.")
 
         val next = safeNext(form["next"])
-        if (signedIn) return HttpResponse.redirect(next)
-        return when (val check = auth.checkPin(form["pin"].orEmpty())) {
+        if (signedIn) {
+            onActive()
+            return HttpResponse.redirect(next)
+        }
+        val check = auth.checkPin(form["pin"].orEmpty())
+        // Only a PIN the lockout counts is a computer using sharing. A malformed or too-early form costs nothing,
+        // so it must not keep sharing from going idle either.
+        if (check != PinCheck.Malformed && check != PinCheck.TooSoon) onActive()
+        return when (check) {
             is PinCheck.Accepted -> HttpResponse.redirect(next, "Set-Cookie" to sessionCookie(check.sessionToken))
             is PinCheck.Wrong -> withNotice(next, (if (check.stopsSharing) NOTICE_LAST else NOTICE_WRONG) + check.triesLeft)
             PinCheck.PinRenewed -> withNotice(next, NOTICE_RENEWED)
