@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
@@ -16,6 +21,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.haptics.rememberPageTick
 import com.elvisgastelum.einklauncher.ui.theme.EInkSizes
 import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
 
@@ -27,6 +33,11 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
  * the next page and swipe down the previous one, never past either end. A tap on the dots opens the next
  * page, and on the last page the first. A long-press on empty space runs [onLongPress] when it is not null,
  * else the screen's own long-press or Settings, as `launcherGestures` resolves it.
+ *
+ * Each page change the user makes this way gives one haptic tick ([rememberPageTick]) once the screen shows another
+ * page. A swipe past either end asks for nothing, a page the caller refuses (home while a favorite is moving) does not
+ * tick, and neither does a page the screen moves to by itself (the caller's own changes, a clamp), which never comes
+ * through here.
  *
  * The content always fills the whole screen, with one page or several. The dots' strip is drawn over its
  * end edge, centred on its height; the dots add no insets of their own: the app shell keeps every screen
@@ -45,17 +56,18 @@ fun PagedScreen(
     content: @Composable BoxScope.(page: Int) -> Unit,
 ) {
     val page = Paging.clampPage(currentPage, pageCount)
+    val turnTo = rememberPageTurn(page, onPageChange)
     Layout(
         contents = listOf(
             { Box(Modifier.fillMaxSize()) { content(page) } },
-            { if (pageCount > 1) PageDots(page, pageCount, onPageSelected = onPageChange) },
+            { if (pageCount > 1) PageDots(page, pageCount, onPageSelected = turnTo) },
         ),
         modifier = modifier
             .fillMaxSize()
             .testTag("pagedScreen")
             .launcherGestures(
-                onNextPage = { if (page < pageCount - 1) onPageChange(page + 1) },
-                onPreviousPage = { if (page > 0) onPageChange(page - 1) },
+                onNextPage = { if (page < pageCount - 1) turnTo(page + 1) },
+                onPreviousPage = { if (page > 0) turnTo(page - 1) },
                 onLongPress = onLongPress,
                 isFirstPage = { page == 0 },
             ),
@@ -70,6 +82,32 @@ fun PagedScreen(
             // Placed last, so the strip is drawn over the content and takes the taps that land on it. At the end
             // edge, like the text's end inset: the left edge in a right-to-left language.
             dots.forEach { it.placeRelative(width - it.width, (height - it.height) / 2) }
+        }
+    }
+}
+
+/**
+ * Turns from [page] to another page the user chose: asks [onPageChange] for it, and gives one page tick in the next
+ * composition when the screen then shows a page other than [page]. Waiting for that composition is what keeps a refused
+ * page silent; the request is cleared in the same composition, so it can never tick later for a page the screen moves to
+ * by itself.
+ */
+@Composable
+private fun rememberPageTurn(page: Int, onPageChange: (Int) -> Unit): (Int) -> Unit {
+    val tick = rememberPageTick()
+    // The page the user turned from, until the next composition shows whether the screen left it.
+    var turnedFrom by remember { mutableStateOf<Int?>(null) }
+    val from = turnedFrom
+    SideEffect {
+        if (from != null) {
+            if (page != from) tick()
+            turnedFrom = null
+        }
+    }
+    return { target ->
+        if (target != page) {
+            turnedFrom = page
+            onPageChange(target)
         }
     }
 }

@@ -38,6 +38,7 @@ import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
+import com.elvisgastelum.einklauncher.ui.haptics.rememberPageTick
 import com.elvisgastelum.einklauncher.ui.index.LetterIndexBar
 import com.elvisgastelum.einklauncher.ui.paging.PageDots
 import com.elvisgastelum.einklauncher.ui.search.EnterAction
@@ -111,11 +112,14 @@ fun AppListScreen(
         }
     }
 
+    // One haptic tick per page the user turns to: every swipe, dot and letter jump comes through jumpTo.
+    val pageTick = rememberPageTick()
     fun jumpTo(target: Int) {
         val clamped = target.coerceIn(0, (latest[1] - 1).coerceAtLeast(0))
         if (clamped != Paging.clampPage(page, latest[1])) {
             page = clamped
             onPageFlip()
+            pageTick()
         }
     }
 
