@@ -29,12 +29,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -105,11 +114,13 @@ internal class TaskMove(val task: Task, val onUp: () -> Unit, val onDown: () -> 
  * While the field has a focus it got in touch mode (design B, with the on-screen keyboard up) the screen is in adding
  * mode: the tabs, Close and the Completed bar are not composed (the title keeps its height) and the list takes the
  * space under the field; [onAddingStart] is called when it starts. Add, Save, the keyboard's Done and Back end it by
- * clearing the focus, which closes the keyboard; text typed stays in the field when it ends without Add. During an
- * edit Back is left to the caller, which cancels the edit. Outside touch mode (a hardware keyboard or D-pad, with no
- * on-screen keyboard to make room for) nothing hides: there Android hands the focus straight back to the field
- * whenever it is cleared, so focus alone could never end adding mode. A switch between touch and keys while the
- * field keeps the focus changes nothing until the focus leaves.
+ * clearing the focus, which closes the keyboard; text typed stays in the field when it ends without Add. A hardware
+ * Enter does what Done does, except that on blank text it does nothing; while adding it also closes the keyboard and
+ * moves the focus to an invisible parking target, because a hardware key leaves touch mode and Android would hand a
+ * cleared focus straight back to the field. During an edit Back is left to the caller, which cancels the edit.
+ * Outside touch mode (a hardware keyboard or D-pad, with no on-screen keyboard to make room for) nothing hides: there
+ * Android hands the focus straight back to the field whenever it is cleared, so focus alone could never end adding
+ * mode. A switch between touch and keys while the field keeps the focus changes nothing until the focus leaves.
  *
  * During a [move] (screen C1) the field, the tabs, Close and the Completed bar hide; a "Moving" line names the task,
  * its text is underlined and its page stays shown, and Up, Down and Done sit at the bottom. Up and Down are greyed at
@@ -141,6 +152,10 @@ internal fun TasksScreen(
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val inputModes = LocalInputModeManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val parking = remember { FocusRequester() }
+    // True while a hardware Enter that ended adding has parked the focus on the parking target.
+    var parked by remember { mutableStateOf(false) }
     // True while the field has the focus it got in touch mode. Read when the focus arrives, so a later switch between
     // touch and keys leaves the layout as it is, and the focus Android hands back outside touch mode counts as not adding.
     var focusedByTouch by remember { mutableStateOf(false) }
@@ -149,25 +164,50 @@ internal fun TasksScreen(
     // The field is not composed during a move, so the focus waits until it is back.
     LaunchedEffect(editingId, move == null) {
         if (editingId != null && move == null) field.requestFocus()
-        if (editingId == null) focusManager.clearFocus(force = true)
+        // A hardware Enter that saved an edit has parked the focus; clearing it there would hand it back to the field
+        // outside touch mode.
+        if (editingId == null && !parked) focusManager.clearFocus(force = true)
     }
     BackHandler(enabled = adding && editingId == null) { focusManager.clearFocus(force = true) }
+    val submitAndEnd: (String) -> Unit = {
+        onSubmit(it)
+        focusManager.clearFocus(force = true)
+    }
     Column(
         modifier
             .fillMaxSize()
             .testTag(TASKS_SCREEN_TAG)
             .padding(top = space, bottom = space),
     ) {
+        // Where a hardware Enter that ends adding puts the focus; it draws nothing and takes the focus only then.
+        Box(
+            Modifier
+                .focusRequester(parking)
+                .focusProperties { canFocus = parked }
+                .onFocusChanged { if (!it.isFocused) parked = false }
+                .focusTarget(),
+        )
         if (move == null) {
             TasksTitleRow("Tasks", if (adding) null else "Close", onClose)
             AddTaskRow(
                 text = text,
                 onTextChange = onTextChange,
-                onSubmit = {
-                    onSubmit(it)
-                    focusManager.clearFocus(force = true)
-                },
+                onSubmit = submitAndEnd,
                 onBlankDone = { focusManager.clearFocus(force = true) },
+                onEnterKey = { submitted ->
+                    if (adding) {
+                        keyboard?.hide()
+                        onSubmit(submitted)
+                        parked = true
+                        // Should the parking target refuse the focus, end adding as Done does.
+                        if (!parking.requestFocus(FocusDirection.Enter)) {
+                            parked = false
+                            focusManager.clearFocus(force = true)
+                        }
+                    } else {
+                        submitAndEnd(submitted)
+                    }
+                },
                 onFocusChange = { focused -> focusedByTouch = focused && inputModes.inputMode == InputMode.Touch },
                 actionLabel = if (editingId != null) "Save" else "Add",
                 focus = field,
@@ -239,6 +279,8 @@ private fun MoveControls(move: TaskMove, tasks: List<Task>) {
 /**
  * The one-line field with its action ([actionLabel]: Add, or Save while editing); the action and the keyboard's Done
  * share one submit, which passes non-blank text to [onSubmit]; the keyboard's Done on blank text calls [onBlankDone].
+ * A hardware Enter (or the number pad's) passes non-blank text to [onEnterKey] once, however long it is held, does
+ * nothing on blank text, and never types a line break.
  * [focus] focuses the field, and [onFocusChange] reports whether it has the focus (false when it leaves composition).
  */
 @Composable
@@ -247,6 +289,7 @@ private fun AddTaskRow(
     onTextChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onBlankDone: () -> Unit,
+    onEnterKey: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     actionLabel: String,
     focus: FocusRequester,
@@ -264,6 +307,17 @@ private fun AddTaskRow(
                 .weight(1f)
                 .focusRequester(focus)
                 .onFocusChanged { onFocusChange(it.isFocused) }
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                    // A held Enter repeats its KeyDown; only the first one submits.
+                    // Every Enter is consumed, so none types a line break.
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 &&
+                        text.isNotBlank()
+                    ) {
+                        onEnterKey(text)
+                    }
+                    true
+                }
                 .testTag(TASK_FIELD_TAG),
             placeholder = "Add a task",
             keyboardOptions = KeyboardOptions(
