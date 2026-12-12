@@ -413,4 +413,25 @@ class LanTasksListsTest {
         assertFalse(html.contains("<script>"))
         assertFalse(html.contains("<b>Home"))
     }
+
+    @Test
+    fun aisleAndGroupNamesAppearOnlyEscaped() {
+        val shop = shopping()
+        site.seed { addAisle(shop, "<i>Dairy \"A\"</i>") }
+        site.seed { add(text = "Milk", projectId = shop, aisle = "<i>Dairy \"A\"</i>") }
+        val shopHtml = page("/tasks?project=$shop")
+        val aisle = "&lt;i&gt;Dairy &quot;A&quot;&lt;/i&gt;"
+        assertTrue(shopHtml.contains("""<option value="$aisle">$aisle</option>"""))
+        assertTrue(shopHtml.contains("""<th colspan="4" scope="colgroup">$aisle</th>"""))
+        assertFalse(shopHtml.contains("<i>"))
+
+        val trip = checklist()
+        site.seed { addGroup(trip, "<u>Bag's</u>") }
+        site.seed { add(text = "Socks", projectId = trip, group = "<u>Bag's</u>") }
+        val tripHtml = page("/tasks?project=$trip")
+        val group = "&lt;u&gt;Bag&#39;s&lt;/u&gt;"
+        assertTrue(tripHtml.contains("""<option value="$group""""))
+        assertTrue(tripHtml.contains("""<th colspan="4" scope="colgroup">$group</th>"""))
+        assertFalse(tripHtml.contains("<u>"))
+    }
 }

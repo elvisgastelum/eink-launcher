@@ -208,11 +208,12 @@ class LanRouter(
     /**
      * The phone's open-task counts, as home shows them; null when they cannot be read, so the hub still opens.
      * A tasks file that cannot be read gives null too: the counts would then come from the empty defaults the
-     * repository shows while it retries, and say "Nothing to do.". An interrupt (sharing stopping) is not caught:
-     * the server ends the request.
+     * repository shows while it retries, and say "Nothing to do.". That read waits no longer than the counts do
+     * ([HUB_TASKS_READ_TIMEOUT_MS]), so a stalled file keeps the hub waiting as long as before, not longer.
+     * An interrupt (sharing stopping) is not caught: the server ends the request.
      */
     private fun openTaskCounts(): TaskCounts? = try {
-        if (taskRoutes != null && taskRoutes.read() == null) null else taskCounts()
+        if (taskRoutes != null && taskRoutes.read(HUB_TASKS_READ_TIMEOUT_MS) == null) null else taskCounts()
     } catch (e: RuntimeException) {
         null
     }
@@ -321,6 +322,9 @@ class LanRouter(
         private const val NOTICE_FORMAT = "format"
         private const val NOTICE_WAIT = "wait"
         private const val NOTICE_SIGNED_OUT = "signedout"
+
+        /** As long as the hub's counts may take (the app's own 2 s limit on them). */
+        private const val HUB_TASKS_READ_TIMEOUT_MS = 2_000L
 
         /** GET pages that only show a dialog; after sign-in the browser returns to them. */
         private val DIALOG_ROUTES = setOf("/new-folder", "/rename", "/move", "/delete")
