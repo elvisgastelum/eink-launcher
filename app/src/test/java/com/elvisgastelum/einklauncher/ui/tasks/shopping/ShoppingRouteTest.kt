@@ -548,7 +548,7 @@ class ShoppingRouteTest {
     }
 
     @Test
-    fun settingAnAmountOnALaterPageComesBackToThatPage() {
+    fun leavingTheAmountPageOfALaterItemComesBackToItsPage() {
         val id = makeProject("Groceries", ProjectType.SHOPPING)
         for (n in 1..30) item("Item %02d".format(n), id)
         show()
@@ -559,6 +559,14 @@ class ShoppingRouteTest {
         }
         waitForGone("Item 01")
         val later = layout().first()
+        // Back from the Amount page comes back to the item's page too.
+        longPress(later)
+        popUpAction("Amount").performClick()
+        waitForAmountField()
+        pressBack()
+        waitForText("Groceries ▾")
+        compose.waitUntil(timeoutMillis = 5_000) { exists(later) }
+        assertTrue(!exists("Item 01"))
         longPress(later)
         popUpAction("Amount").performClick()
         waitForAmountField()
