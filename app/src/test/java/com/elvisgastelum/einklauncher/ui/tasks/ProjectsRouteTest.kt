@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -294,6 +295,14 @@ class ProjectsRouteTest {
         waitForGone("Rename project")
         waitForText("Inbox ▾")
         assertEquals(listOf("Inbox"), projects().map { it.name })
+    }
+
+    @Test
+    fun theTitleIsAButtonNamedForSwitchingProjects() {
+        show()
+        compose.onNode(hasText("Inbox ▾") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher("click label is Switch project") { it.config[SemanticsActions.OnClick].label == "Switch project" })
     }
 
     @Test
