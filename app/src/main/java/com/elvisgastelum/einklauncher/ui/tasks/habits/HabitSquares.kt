@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
@@ -68,23 +70,41 @@ internal fun HabitSquares(shades: List<HabitShade>, modifier: Modifier = Modifie
         val side = SQUARE_SIZE.toPx()
         val step = side + SQUARE_GAP.toPx()
         shades.forEachIndexed { index, shade ->
-            val topLeft = Offset(index * step, 0f)
-            val square = Size(side, side)
-            when (shade) {
-                HabitShade.BLANK -> Unit
-                HabitShade.EMPTY -> {
-                    val line = 1.dp.toPx()
-                    drawRect(
-                        outline,
-                        topLeft = topLeft + Offset(line / 2, line / 2),
-                        size = Size(side - line, side - line),
-                        style = Stroke(line),
-                    )
-                }
-                HabitShade.LIGHT -> drawRect(lerp(background, content, 0.25f), topLeft, square)
-                HabitShade.DARK -> drawRect(lerp(background, content, 0.6f), topLeft, square)
-                HabitShade.BLACK -> drawRect(content, topLeft, square)
-            }
+            drawHabitSquare(shade, Offset(index * step, 0f), side, background, content, outline)
         }
     }
 }
+
+/**
+ * One habit square of [side] at [topLeft], in [shade]: nothing for BLANK, a thin [outline] for EMPTY, then a fill that
+ * grows from light ([background] towards [content]) to black. The 7 days of the list and the heat maps share it.
+ */
+internal fun DrawScope.drawHabitSquare(
+    shade: HabitShade,
+    topLeft: Offset,
+    side: Float,
+    background: Color,
+    content: Color,
+    outline: Color,
+) {
+    val square = Size(side, side)
+    when (shade) {
+        HabitShade.BLANK -> Unit
+        HabitShade.EMPTY -> {
+            val line = 1.dp.toPx()
+            drawRect(
+                outline,
+                topLeft = topLeft + Offset(line / 2, line / 2),
+                size = Size(side - line, side - line),
+                style = Stroke(line),
+            )
+        }
+        HabitShade.LIGHT -> drawRect(lerp(background, content, LIGHT_SHADE), topLeft, square)
+        HabitShade.DARK -> drawRect(lerp(background, content, DARK_SHADE), topLeft, square)
+        HabitShade.BLACK -> drawRect(content, topLeft, square)
+    }
+}
+
+/** How far towards the content colour the light and dark grey squares are. */
+internal const val LIGHT_SHADE = 0.25f
+internal const val DARK_SHADE = 0.6f
