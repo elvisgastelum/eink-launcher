@@ -18,6 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.WeekFields
 import java.util.Base64
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -87,6 +88,13 @@ class LanHubTest {
             if (failing) throw IOException("unwritable")
             return transform(state.value).also { state.value = it }
         }
+    }
+
+    /** A tasks file that never answers, like a store stuck behind a slow disk. */
+    private class StalledStore : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { awaitCancellation() }
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = awaitCancellation()
     }
 
     private fun send(
@@ -311,6 +319,28 @@ class LanHubTest {
     }
 
     @Test
+    fun hubWaitsForAStalledTasksFileNoLongerThanForItsCounts() {
+        val stalled = LanRouter(
+            SharedStorage(root),
+            auth,
+            LanPages("E-Ink Launcher", clock),
+            taskCounts = { TaskCounts(0, 0, 0, 0, 0) },
+            tasks = TasksRepository(StalledStore()),
+        ) { it == HOST }
+        val cookie = signIn()
+
+        val started = System.nanoTime()
+        val hub = stalled.handle(rawRequest("GET", "/", HOST, listOf("Cookie" to cookie)), {}, onActive = {})
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+
+        assertEquals(200, hub.status)
+        assertTrue(hub.bodyText().contains("""<a class="choice" href="/tasks"><b>Tasks</b></a>"""))
+        assertFalse(hub.bodyText().contains("Nothing to do."))
+        // The hub's counts give up after 2 s (AppContainer); the tasks file read in front of them must not wait longer.
+        assertTrue("waited $waitedMs ms", waitedMs in 1_900L until 4_000L)
+    }
+
+    @Test
     fun oldFolderLinksRedirectToTheSameFolder() {
         val cookie = signIn()
         fun location(target: String): String {
@@ -444,7 +474,7 @@ class LanHubTest {
     }
 
     @Test
-    fun oldFolderLinkRedirectKeepsHeaderBreaksAndHostsEncoded() {
+    fun oldFolderLinkRedirectKeepsHeaderBreaksEncodedAndOtherHostsUnderFiles() {
         val cookie = signIn()
         val breaks = get("/?path=Books%0D%0AX-A:%20b", cookie)
         assertEquals(303, breaks.status)
