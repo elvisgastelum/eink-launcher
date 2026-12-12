@@ -7,10 +7,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.elvisgastelum.einklauncher.domain.habits.HabitDraft
+import com.elvisgastelum.einklauncher.domain.habits.HabitKind
+import com.elvisgastelum.einklauncher.domain.habits.HabitSchedule
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -517,6 +521,18 @@ class TasksRepositoryTest {
         val repo = midnightRepo()
         repo.add("tomorrow", LocalDate.of(2026, 12, 11))
         assertEquals(listOf(0, 1), repo.counts.map { it.today }.take(2).toList())
+    }
+
+    @Test
+    fun habitsLeftRecomputeAfterMidnight() = runTest {
+        val repo = midnightRepo()
+        val habits = repo.createProject(name = "Habits", type = ProjectType.HABIT_TRACKER)!!
+        val read = repo.addHabit(
+            habits,
+            HabitDraft(name = "Read", kind = HabitKind.YES_NO, target = 1, schedule = HabitSchedule.EveryDay, group = null),
+        )!!
+        repo.tickHabit(read)
+        assertEquals(listOf(0, 1), repo.counts.map { it.habitsLeft }.take(2).toList())
     }
 
     @Test
