@@ -185,6 +185,32 @@ class DevelopmentStatesStoreTest {
     }
 
     @Test
+    fun aStateThisBuildCannotReadIsKeptUntilTheTaskGetsANewState() = test {
+        val handle = open()
+        handle.repo.projects.first()
+        val stored = "[" +
+            """{"id":1,"project":6,"text":"Later","priority":"medium","order":1,"state":"blocked"},""" +
+            """{"id":2,"project":6,"text":"Odd","priority":"medium","order":2,"state":3},""" +
+            """{"id":3,"project":6,"text":"Fine","priority":"medium","order":3,"state":"in_review"}""" + "]"
+        handle.store.edit {
+            it[projectsKey] = mainProjects
+            it[projectTasksKey] = stored
+        }
+
+        // An edit to another task rewrites the list and keeps both values as they were stored.
+        handle.repo.setText(3, "Fine print")
+        assertEquals(stored.replace("\"Fine\"", "\"Fine print\""), raw(handle)[projectTasksKey])
+        // The task still reads as no state, so it shows To do.
+        assertNull(handle.repo.tasks.first().single { it.id == 1L }.state)
+
+        // A state set on the task replaces the value it kept.
+        handle.repo.setState(1, DevelopmentState.IN_PROGRESS)
+        val entries = entries(raw(handle)[projectTasksKey]).associateBy { it.getLong("id") }
+        assertEquals("in_progress", entries.getValue(1).getString("state"))
+        assertEquals(3, entries.getValue(2).get("state"))
+    }
+
+    @Test
     fun movingToDoneSetsTheDoneTimeSoCompletedAndClearListSeeIt() = test {
         val handle = open()
         seedMainFile(handle)

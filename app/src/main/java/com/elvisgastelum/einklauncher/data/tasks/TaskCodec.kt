@@ -19,11 +19,20 @@ internal object TaskCodec {
     /**
      * Today's shape, stored under `project_tasks`: adds `project`. Bump it when the shape changes and migrate older
      * payloads in [decode]. An optional field that older builds can skip needs no bump: `state` (a Development task's
-     * state, MVP-127) is written only when set, and an unknown or missing one reads as none.
+     * state, MVP-127) is written only when set, and an unknown or missing one reads as none and is kept by [encodeOver].
      */
     const val FORMAT_VERSION = 2
 
-    fun encode(tasks: List<Task>): String {
+    fun encode(tasks: List<Task>): String = encode(tasks, emptyMap())
+
+    /**
+     * Writes [tasks] over the stored [json] without losing a `state` this build cannot read (a state from a newer build,
+     * or a value that is not text): a task that reads as no state keeps the value its stored entry has, until it gets a
+     * state of its own. Only `state` is kept; other fields are written from [tasks].
+     */
+    fun encodeOver(json: String?, tasks: List<Task>): String = encode(tasks, unreadStates(json))
+
+    private fun encode(tasks: List<Task>, keptStates: Map<Long, Any>): String {
         val array = JSONArray()
         tasks.forEach { task ->
             val entry = JSONObject()
@@ -35,7 +44,8 @@ internal object TaskCodec {
             task.dueDate?.let { entry.put("due", it.toString()) }
             task.doneAt?.let { entry.put("doneAt", it.toString()) }
             // Optional, added with Development projects (MVP-127): only tasks that have a state store one.
-            task.state?.let { entry.put("state", it.storageId) }
+            val state: Any? = task.state?.storageId ?: keptStates[task.id]
+            state?.let { entry.put("state", it) }
             array.put(entry)
         }
         return array.toString()
@@ -46,12 +56,7 @@ internal object TaskCodec {
      * every task in Inbox; a later one reads each task's project, and a missing or malformed project reads as Inbox.
      */
     fun decode(json: String?, version: Int): List<Task> {
-        if (json.isNullOrBlank()) return emptyList()
-        val array = try {
-            JSONArray(json)
-        } catch (_: JSONException) {
-            return emptyList()
-        }
+        val array = parse(json) ?: return emptyList()
         val readsProject = version > LEGACY_FORMAT_VERSION
         val seen = mutableSetOf<Long>()
         val tasks = mutableListOf<Task>()
@@ -60,6 +65,29 @@ internal object TaskCodec {
             if (seen.add(task.id)) tasks += task
         }
         return tasks
+    }
+
+    /** The stored `state` of each task, by id, that [decode] reads as no state: the entry [decode] keeps for that id. */
+    private fun unreadStates(json: String?): Map<Long, Any> {
+        val array = parse(json) ?: return emptyMap()
+        val seen = mutableSetOf<Long>()
+        val states = mutableMapOf<Long, Any>()
+        for (index in 0 until array.length()) {
+            val entry = array.optJSONObject(index)
+            val task = decodeEntry(entry, readsProject = true) ?: continue
+            if (!seen.add(task.id) || task.state != null) continue
+            entry?.opt("state")?.let { states[task.id] = it }
+        }
+        return states
+    }
+
+    private fun parse(json: String?): JSONArray? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            JSONArray(json)
+        } catch (_: JSONException) {
+            null
+        }
     }
 
     private fun decodeEntry(entry: JSONObject?, readsProject: Boolean): Task? {
