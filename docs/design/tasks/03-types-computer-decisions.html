@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+/* Standalone theme: dark fallbacks for the variables the design viewer supplied, so the page renders the same in a plain browser. */
+:root{color-scheme:dark;--background:#111113;--foreground:#ececee;--card:#19191c;--border:#2c2c31;--muted-foreground:#9f9fa9;--secondary:#27272b;--secondary-foreground:#ececee;--success:#5fc77d;--warning:#e5a83b;--accent-surface:#1f1f23;--radius:10px;--font-sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{background:var(--background);color:var(--foreground);padding:16px}
+:root{--ph-w:160px;--ph-h:320px}
+body{margin:0;font-family:var(--font-sans)}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:13.5px;margin:14px 0 6px}
+p.lead{margin:0 0 10px;color:var(--muted-foreground);font-size:13px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:0 0 14px}
+.txt{font-size:12.5px;line-height:1.45}
+.txt ul,.txt ol{margin:4px 0 6px;padding-left:18px}
+.txt li{margin:3px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--secondary);color:var(--secondary-foreground);margin-left:4px;vertical-align:1px}
+.good{color:var(--success)} .cost{color:var(--warning)} .mut{color:var(--muted-foreground)}
+.row4{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.cell{width:var(--ph-w)}
+.cap{font-size:11.5px;color:var(--muted-foreground);margin-top:6px;line-height:1.38}
+.cap b{color:var(--foreground)}
+/* type cards */
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ty{border:1px solid var(--border);border-radius:var(--radius);padding:10px 11px;font-size:12px;line-height:1.42;background:var(--background)}
+.ty b{font-size:13px;display:block;margin-bottom:3px}
+.ty .ex{color:var(--muted-foreground);font-size:11.5px;margin-top:5px}
+.ty.dev{border-color:var(--foreground)}
+.mx{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+.mx th,.mx td{border-bottom:1px solid var(--border);padding:4px 5px;text-align:center;vertical-align:top}
+.mx th{font-size:11px;color:var(--muted-foreground);font-weight:700}
+.mx td:first-child,.mx th:first-child{text-align:left;color:var(--foreground);font-weight:600}
+.mx .n{color:var(--muted-foreground)}
+/* e-ink phone */
+.ph{width:var(--ph-w);height:var(--ph-h);background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:13px;padding:11px 10px 10px;box-sizing:border-box;position:relative;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+.ph .t{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;margin-bottom:4px;white-space:nowrap}
+.ph .t i{font-style:normal;font-size:14px;font-weight:800;letter-spacing:1px}
+.ph .t small{font-size:8px;font-weight:800}
+.crumb{font-size:7.5px;font-weight:700;color:#555;margin-bottom:1px}
+.tabs{font-size:7px;font-weight:800;letter-spacing:.4px;display:flex;gap:8px;margin-bottom:3px;white-space:nowrap}
+.tabs u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.sec{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:6px 0 2px;display:flex;justify-content:space-between}
+.r{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;margin:3.5px 0;white-space:nowrap}
+.r .x{flex:1;overflow:hidden;text-overflow:ellipsis}
+.r .q{font-size:8px;font-weight:800;color:#555;flex:none}
+.r.done .x{color:#8a8a8a;text-decoration:line-through}
+.r.low{color:#8a8a8a}
+.bx{width:8px;height:8px;border:1.5px solid currentColor;flex:none;box-sizing:content-box}
+.bx.f{background:#000;border-color:#000}
+.bx.half{background:linear-gradient(90deg,#000 50%,#fff 50%)}
+.bx.dot{display:flex;align-items:center;justify-content:center}.bx.dot:after{content:"";width:3px;height:3px;background:#000}
+.bx.dash{border-style:dashed}
+.p{font-size:7.5px;font-weight:800;border:1.2px solid currentColor;border-radius:3px;padding:0 3px;flex:none}
+.tm{font-size:7px;font-weight:800;padding:1px 3px;background:#000;color:#fff;flex:none}
+.add{position:absolute;left:10px;right:10px;bottom:11px;display:flex;align-items:center;gap:6px}
+.add .f{flex:1;border-bottom:1.5px solid #000;font-size:8.5px;color:#8a8a8a;padding-bottom:2px;font-weight:600}
+.btn{font-size:8px;font-weight:800;padding:3px 6px;background:#000;color:#fff;display:inline-block}
+.btn.g{background:#d6d6d6}
+.btn.o{background:#fff;color:#000;border:1.3px solid #000;padding:2px 5px}
+.more{display:flex;justify-content:space-between;font-size:9px;font-weight:800;margin:7px 0 0;border-top:1px solid #ccc;padding-top:5px}
+.dim:after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.6);z-index:1}
+.pop{position:absolute;left:11px;right:11px;background:#fff;border:2.5px solid #000;padding:8px 9px;z-index:2}
+.pop .h{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin-bottom:3px}
+.pop .o{font-size:10.5px;font-weight:700;margin:5px 0;white-space:nowrap}
+.pop .o u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.pop .o s{text-decoration:none;color:#777;font-weight:600;font-size:8px;margin-left:3px}
+.undo{position:absolute;left:0;right:0;bottom:0;background:#000;color:#fff;font-size:8px;font-weight:700;padding:7px 10px;display:flex;justify-content:space-between;z-index:3}
+.lbl{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:7px 0 3px}
+.bigt{font-size:21px;font-weight:800;line-height:1}
+.chips{display:flex;gap:3px}
+.chips span{font-size:8.5px;font-weight:800;border:1.3px solid #000;width:15px;text-align:center;padding:1px 0}
+.chips .on{background:#000;color:#fff}
+.states{display:flex;justify-content:space-between;font-size:6px;font-weight:800;text-align:center}
+.states span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.states .on{text-decoration:underline;text-decoration-thickness:1.3px;text-underline-offset:2px}
+.kv{display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;margin:2.5px 0}
+.kv span:last-child{font-weight:800}
+.kv.g{color:#777}
+.goal{font-size:8.5px;line-height:1.35;font-weight:600;margin:2px 0 5px;color:#222}
+.prog{height:4px;border:1.2px solid #000;margin:3px 0 2px}.prog b{display:block;height:100%;background:#000}
+.ep{border-bottom:1px solid #ccc;padding:5px 0}
+.ep .x{font-size:10.5px;font-weight:800}
+.ep .m{font-size:7.5px;font-weight:700;color:#444;margin-top:2px}
+.btnrow{display:flex;gap:3px;margin:6px 0 2px;flex-wrap:wrap}
+.home .big{font-size:15px;font-weight:700;margin:6px 0}
+.stat{font-size:7.5px;font-weight:700;color:#333;margin:2px 0 8px}
+.hd2{display:flex;justify-content:space-between;align-items:center;font-size:8px;font-weight:700;color:#555}
+.grid9{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,3px);gap:2px}.grid9 i{width:3px;height:3px;background:#000}
+.legend{font-size:11.5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:4px 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .bx{border-color:var(--foreground)} .legend .bx.half{background:linear-gradient(90deg,var(--foreground) 50%,transparent 50%)}
+.legend .bx.f{background:var(--foreground)} .legend .bx.dot:after{background:var(--foreground)}
+/* computer */
+.desk{background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:10px;padding:12px;font-family:Inter,system-ui,sans-serif;margin-bottom:8px}
+.desk .top{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:700;margin-bottom:6px}
+.desk .top b{font-size:16px;font-weight:800}
+.seg{display:inline-flex;border:1.5px solid #000;font-size:9px;font-weight:800}.seg span{padding:2px 8px}.seg .on{background:#000;color:#fff}
+.bar2{display:flex;justify-content:space-between;align-items:center;font-size:9px;font-weight:800;margin:2px 0 4px}
+.chip{border:1.5px solid #000;padding:2px 7px;font-size:9px;font-weight:800}
+.chip.k{background:#000;color:#fff}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.col{background:#f2f2f2;padding:6px;min-height:120px}
+.col .hd{font-size:8px;font-weight:800;letter-spacing:.5px;display:flex;justify-content:space-between;margin-bottom:5px}
+.cardk{border:1.5px solid #000;padding:5px 6px;margin:0 0 5px;background:#fff}
+.cardk .x{font-size:10px;font-weight:800}
+.cardk .m{font-size:7.5px;font-weight:700;margin-top:2px;color:#333;display:flex;justify-content:space-between;align-items:center}
+.cardk.done .x{color:#888;text-decoration:line-through}
+.drop{border:1.5px dashed #000;height:26px;margin-bottom:5px;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:#555}
+.drag{transform:rotate(-3deg);box-shadow:3px 4px 0 #0003}
+.addk{font-size:9px;font-weight:700;color:#555;margin-bottom:5px}
+.nums{display:flex;gap:14px;font-size:9px;font-weight:700;margin:4px 0 2px;flex-wrap:wrap}
+.nums b{font-size:12px;font-weight:800;display:block}
+.tbl{width:100%;border-collapse:collapse;font-size:9.5px;font-weight:700}
+.tbl th{font-size:7.5px;letter-spacing:.5px;text-align:left;border-bottom:1.5px solid #000;padding:3px 4px}
+.tbl td{border-bottom:1px solid #ddd;padding:4px}
+.cmp{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.cmp .desk{flex:1;min-width:250px;margin:0}
+.dec li{margin:6px 0}
+.dec .alt{color:var(--muted-foreground)}
+</style></head><body>
+<div class="card">
+<h3 style="margin-top:0">The other types, and home</h3>
+<div class="row4">
+ <div class="cell"><div class="ph">
+  <div class="t">Lisbon trip ▾<i>⋯</i></div>
+  <div class="stat">Sat 19 Dec · in 7 days · 4 of 11 done</div>
+  <div class="sec"><span>BEFORE YOU GO</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Book the hotel</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Check in online</span></div>
+  <div class="sec"><span>PACK</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Passport</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Charger</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Rain jacket</span></div>
+  <div class="sec"><span>ON THE DAY</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Water the plants</span></div>
+  <div class="add"><span class="f">Add to Pack</span><span class="btn g">Add</span></div></div>
+  <div class="cap"><b>Checklist:</b> your own groups and one date. ⋯ › <i>Reset</i> unticks everything for the next trip.</div></div>
+ <div class="cell"><div class="ty"><b>Habit tracker</b>Yes-or-no and count habits with groups such as Morning and Evening, each with a heat map and streaks. A morning's steps are a group of habits.<div class="ex"><a href="04-habit-tracker.html" style="color:inherit">Drawn on page 4: Habit tracker ›</a></div></div>
+  <div class="cap"><b>Habit tracker:</b> its phone and computer drawings have their own page.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">Inbox ▾<i>⋯</i></div>
+  <div class="tabs"><u>ALL</u><span>TODAY</span><span>THIS WEEK</span></div>
+  <div class="sec"><span>TO DO</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Pay the rent</span><span class="q">today</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Call mum</span><span class="q">Mon</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Renew passport</span></div>
+  <div class="r low"><span class="bx"></span><span class="x">Sort old photos</span></div>
+  <div class="sec"><span>DONE</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Buy water filters</span></div>
+  <div class="add"><span class="f">Add to Inbox</span><span class="btn g">Add</span></div></div>
+  <div class="cap"><b>To-do:</b> today's Tasks, unchanged, with Done as the last section. Your current tasks move here.</div></div>
+ <div class="cell"><div class="ph home">
+  <div class="hd2"><span>Sat 12 Dec · 10:58</span><svg width="17" height="14" viewBox="0 0 52 44" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="14" y="3" width="35" height="25" rx="1.5"/><path d="M26 38h11M31.5 28v10"/><rect x="3" y="14" width="15" height="27" rx="2.5" fill="#fff"/><path d="M8.5 36h4"/></svg></div>
+  <div style="font-size:7.5px;font-weight:800;margin:5px 0 8px;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:3px 0;display:flex;justify-content:space-between"><span>▶ Write the hub copy</span><span>38 min</span></div>
+  <div class="big">Phone</div><div class="big">Messages</div><div class="big">Calendar</div><div class="big">Kindle</div><div class="big">Tasks</div><div class="big">Camera</div>
+  <div style="position:absolute;left:10px;bottom:11px;font-size:7.5px;font-weight:700;color:#555">3 tasks today</div>
+  <div class="grid9"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div class="cap"><b>Home:</b> icon A at the top right. <span class="tag">suggestion</span> While a timer runs, a thin line shows it; tap it to open the task.</div></div>
+</div>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">On the computer: a board without Backlog</h3>
+<p class="lead">The LAN hub's Tasks page for a Development project. Drag a card between columns to change its state, or within a column to reorder it. Changes show on the phone at once.</p>
+<div class="desk">
+ <div class="top"><span><span style="color:#555">E-Ink Launcher ›</span> <b>Tasks · Work ▾</b></span><span><span class="seg"><span class="on">Board</span><span>List</span><span>Epics</span><span>Stats</span></span> &nbsp;● Live</span></div>
+ <div class="bar2"><span class="chip">Epic: All ▾</span><span class="chip k">Backlog · 6 ›</span></div>
+ <div class="cols">
+  <div class="col"><div class="hd"><span>TO DO 3</span><span>5 pts</span></div>
+   <div class="addk">+ Add a task</div>
+   <div class="cardk"><div class="x">Send the invoice</div><div class="m"><span>2 pts · High · Fri</span></div></div>
+   <div class="drop">drop here</div>
+   <div class="cardk"><div class="x">Call the bank</div><div class="m"><span>2 pts · today</span></div></div></div>
+  <div class="col"><div class="hd"><span>IN PROGRESS 1</span><span>5 pts</span></div>
+   <div class="cardk"><div class="x">Write the hub copy</div><div class="m"><span>5 pts · Hub launch</span><span class="tm">▶ 38m</span></div></div>
+   <div class="cardk drag"><div class="x">Review Ana's notes</div><div class="m"><span>1 pt · Hub launch</span></div></div></div>
+  <div class="col"><div class="hd"><span>IN REVIEW 1</span><span>2 pts</span></div>
+   <div class="cardk"><div class="x">Weekly report</div><div class="m"><span>2 pts · 1 h 20 m spent</span></div></div></div>
+  <div class="col"><div class="hd"><span>DONE 4</span><span>9 pts</span></div>
+   <div class="cardk done"><div class="x">Fix the page dots</div><div class="m"><span>3 → 5 pts</span></div></div>
+   <div class="cardk done"><div class="x">Hub PIN page</div><div class="m"><span>5 → 3 pts</span></div></div></div>
+ </div>
+</div>
+<div class="cmp">
+ <div class="desk">
+  <div class="top"><span><span style="color:#555">Work ›</span> <b>Hub launch</b></span><span class="seg"><span class="on">Board</span><span>List</span></span></div>
+  <div style="font-size:9.5px;font-weight:600;color:#333;margin-bottom:4px">Goal: edit files and tasks from a computer without touching the phone.</div>
+  <div class="prog" style="height:5px"><b style="width:62%"></b></div>
+  <div class="nums"><span>Planned<b>34 pts</b></span><span>Done<b>21 pts</b></span><span>Spent<b>9 h 40 m</b></span><span>Left<b>≈ 9 h</b></span><span>Total<b>≈ 18 h 40 m</b></span></div>
+  <div style="font-size:8.5px;font-weight:700;color:#555;margin-top:4px">The same four columns, holding only this epic's tasks. Backlog · 2 › sits at the top right.</div>
+ </div>
+ <div class="desk">
+  <div class="top"><span><span style="color:#555">Work ›</span> <b>Backlog</b></span><span class="chip">Close</span></div>
+  <table class="tbl"><tr><th>TASK</th><th>EPIC</th><th>PTS</th><th></th></tr>
+  <tr><td>Export tasks to CSV</td><td>Hub launch</td><td>3</td><td>To do ›</td></tr>
+  <tr><td>Dark page for the hub</td><td>Hub launch</td><td>5</td><td>To do ›</td></tr>
+  <tr><td>Plan Q1 projects</td><td>Tasks redesign</td><td>13</td><td>To do ›</td></tr>
+  <tr><td>New logo ideas</td><td>–</td><td>–</td><td>To do ›</td></tr></table>
+  <div style="font-size:8.5px;font-weight:700;color:#555;margin-top:5px">Its own screen. Click <i>To do ›</i> to move a task onto the board.</div>
+ </div>
+</div>
+<p class="cap" style="width:auto">Other project types show as a plain list on the computer, with the same groups as the phone. The board, Epics and Stats exist only for Development projects.</p>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">LAN sharing without "HiBreak"</h3>
+<div class="txt"><ul>
+<li>Today the hub page is titled <b>"HiBreak"</b> in the code, and a computer opens <b>hibreak.local</b> by default.</li>
+<li>Proposed: the page reads <b>E-Ink Launcher › Files</b> and <b>E-Ink Launcher › Tasks</b>, and the browser tab reads "Tasks · E-Ink Launcher".</li>
+<li>Proposed: the default address comes from the phone's own name in Android settings. On your phone that is still <b>http://hibreak.local:8080</b>. On a phone with no usable name, the address is <b>eink-launcher.local</b>. A name you've typed in Settings › LAN sharing always wins.</li>
+</ul></div>
+</div>
+
+<div class="card dec">
+<h3 style="margin-top:0">Decisions to lock <span class="mut" style="font-weight:400">(my pick first)</span></h3>
+<ol class="txt">
+<li><b>How points turn into time.</b> Each project learns its own rate from finished tasks with time: 1 pt ≈ 40 min, say, starting from 1 pt = 1 h until 5 such tasks exist. Spent effort is the minutes divided by that rate, rounded to 1, 2, 3, 5, 8 or 13.<div class="alt">Or: you set a fixed rate for each project.</div></li>
+<li><b>Moving a box to In progress.</b> It changes the state only; <i>Start task</i> starts the minutes.<div class="alt">Or: moving a task to In progress also starts its minutes.</div></li>
+<li><b>One timer at a time.</b> Starting a task pauses the one that's running. Moving a task to In review or Done stops its minutes.</li>
+<li><b>The count on home.</b> Tasks due today across To-do and Development projects, plus habits left today.<div class="alt">Or: count one project you pick.</div></li>
+<li><b>Today's tasks.</b> They move into a To-do project named <b>Inbox</b>, unchanged: dates, priority, done and archived.</li>
+<li><b>Changing a project's type later.</b> Allowed, and data is always kept.</li>
+<li><b>The LAN page name.</b> "E-Ink Launcher", and the default address from the phone's own name, as described above.</li>
+</ol>
+<p class="cap" style="width:auto">Once you lock these, I'll put the approved drawings into the design docs, then split the work into an epic. The data move comes first and gets a deep review, since it changes how tasks are stored.</p>
+</div>
+</body></html>

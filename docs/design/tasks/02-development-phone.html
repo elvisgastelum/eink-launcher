@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+/* Standalone theme: dark fallbacks for the variables the design viewer supplied, so the page renders the same in a plain browser. */
+:root{color-scheme:dark;--background:#111113;--foreground:#ececee;--card:#19191c;--border:#2c2c31;--muted-foreground:#9f9fa9;--secondary:#27272b;--secondary-foreground:#ececee;--success:#5fc77d;--warning:#e5a83b;--accent-surface:#1f1f23;--radius:10px;--font-sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{background:var(--background);color:var(--foreground);padding:16px}
+:root{--ph-w:160px;--ph-h:320px}
+body{margin:0;font-family:var(--font-sans)}
+h2{font-size:17px;margin:0 0 4px}
+h3{font-size:13.5px;margin:14px 0 6px}
+p.lead{margin:0 0 10px;color:var(--muted-foreground);font-size:13px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:0 0 14px}
+.txt{font-size:12.5px;line-height:1.45}
+.txt ul,.txt ol{margin:4px 0 6px;padding-left:18px}
+.txt li{margin:3px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--secondary);color:var(--secondary-foreground);margin-left:4px;vertical-align:1px}
+.good{color:var(--success)} .cost{color:var(--warning)} .mut{color:var(--muted-foreground)}
+.row4{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.cell{width:var(--ph-w)}
+.cap{font-size:11.5px;color:var(--muted-foreground);margin-top:6px;line-height:1.38}
+.cap b{color:var(--foreground)}
+/* type cards */
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ty{border:1px solid var(--border);border-radius:var(--radius);padding:10px 11px;font-size:12px;line-height:1.42;background:var(--background)}
+.ty b{font-size:13px;display:block;margin-bottom:3px}
+.ty .ex{color:var(--muted-foreground);font-size:11.5px;margin-top:5px}
+.ty.dev{border-color:var(--foreground)}
+.mx{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+.mx th,.mx td{border-bottom:1px solid var(--border);padding:4px 5px;text-align:center;vertical-align:top}
+.mx th{font-size:11px;color:var(--muted-foreground);font-weight:700}
+.mx td:first-child,.mx th:first-child{text-align:left;color:var(--foreground);font-weight:600}
+.mx .n{color:var(--muted-foreground)}
+/* e-ink phone */
+.ph{width:var(--ph-w);height:var(--ph-h);background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:13px;padding:11px 10px 10px;box-sizing:border-box;position:relative;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+.ph .t{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:800;margin-bottom:4px;white-space:nowrap}
+.ph .t i{font-style:normal;font-size:14px;font-weight:800;letter-spacing:1px}
+.ph .t small{font-size:8px;font-weight:800}
+.crumb{font-size:7.5px;font-weight:700;color:#555;margin-bottom:1px}
+.tabs{font-size:7px;font-weight:800;letter-spacing:.4px;display:flex;gap:8px;margin-bottom:3px;white-space:nowrap}
+.tabs u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.sec{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:6px 0 2px;display:flex;justify-content:space-between}
+.r{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;margin:3.5px 0;white-space:nowrap}
+.r .x{flex:1;overflow:hidden;text-overflow:ellipsis}
+.r .q{font-size:8px;font-weight:800;color:#555;flex:none}
+.r.done .x{color:#8a8a8a;text-decoration:line-through}
+.r.low{color:#8a8a8a}
+.bx{width:8px;height:8px;border:1.5px solid currentColor;flex:none;box-sizing:content-box}
+.bx.f{background:#000;border-color:#000}
+.bx.half{background:linear-gradient(90deg,#000 50%,#fff 50%)}
+.bx.dot{display:flex;align-items:center;justify-content:center}.bx.dot:after{content:"";width:3px;height:3px;background:#000}
+.bx.dash{border-style:dashed}
+.p{font-size:7.5px;font-weight:800;border:1.2px solid currentColor;border-radius:3px;padding:0 3px;flex:none}
+.tm{font-size:7px;font-weight:800;padding:1px 3px;background:#000;color:#fff;flex:none}
+.add{position:absolute;left:10px;right:10px;bottom:11px;display:flex;align-items:center;gap:6px}
+.add .f{flex:1;border-bottom:1.5px solid #000;font-size:8.5px;color:#8a8a8a;padding-bottom:2px;font-weight:600}
+.btn{font-size:8px;font-weight:800;padding:3px 6px;background:#000;color:#fff;display:inline-block}
+.btn.g{background:#d6d6d6}
+.btn.o{background:#fff;color:#000;border:1.3px solid #000;padding:2px 5px}
+.more{display:flex;justify-content:space-between;font-size:9px;font-weight:800;margin:7px 0 0;border-top:1px solid #ccc;padding-top:5px}
+.dim:after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.6);z-index:1}
+.pop{position:absolute;left:11px;right:11px;background:#fff;border:2.5px solid #000;padding:8px 9px;z-index:2}
+.pop .h{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin-bottom:3px}
+.pop .o{font-size:10.5px;font-weight:700;margin:5px 0;white-space:nowrap}
+.pop .o u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.pop .o s{text-decoration:none;color:#777;font-weight:600;font-size:8px;margin-left:3px}
+.undo{position:absolute;left:0;right:0;bottom:0;background:#000;color:#fff;font-size:8px;font-weight:700;padding:7px 10px;display:flex;justify-content:space-between;z-index:3}
+.lbl{font-size:6.5px;font-weight:800;letter-spacing:.6px;margin:7px 0 3px}
+.bigt{font-size:21px;font-weight:800;line-height:1}
+.chips{display:flex;gap:3px}
+.chips span{font-size:8.5px;font-weight:800;border:1.3px solid #000;width:15px;text-align:center;padding:1px 0}
+.chips .on{background:#000;color:#fff}
+.states{display:flex;justify-content:space-between;font-size:6px;font-weight:800;text-align:center}
+.states span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.states .on{text-decoration:underline;text-decoration-thickness:1.3px;text-underline-offset:2px}
+.kv{display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;margin:2.5px 0}
+.kv span:last-child{font-weight:800}
+.kv.g{color:#777}
+.goal{font-size:8.5px;line-height:1.35;font-weight:600;margin:2px 0 5px;color:#222}
+.prog{height:4px;border:1.2px solid #000;margin:3px 0 2px}.prog b{display:block;height:100%;background:#000}
+.ep{border-bottom:1px solid #ccc;padding:5px 0}
+.ep .x{font-size:10.5px;font-weight:800}
+.ep .m{font-size:7.5px;font-weight:700;color:#444;margin-top:2px}
+.btnrow{display:flex;gap:3px;margin:6px 0 2px;flex-wrap:wrap}
+.home .big{font-size:15px;font-weight:700;margin:6px 0}
+.stat{font-size:7.5px;font-weight:700;color:#333;margin:2px 0 8px}
+.hd2{display:flex;justify-content:space-between;align-items:center;font-size:8px;font-weight:700;color:#555}
+.grid9{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,3px);gap:2px}.grid9 i{width:3px;height:3px;background:#000}
+.legend{font-size:11.5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:4px 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .bx{border-color:var(--foreground)} .legend .bx.half{background:linear-gradient(90deg,var(--foreground) 50%,transparent 50%)}
+.legend .bx.f{background:var(--foreground)} .legend .bx.dot:after{background:var(--foreground)}
+/* computer */
+.desk{background:#fff;color:#000;border:2px solid #9a9a9a;border-radius:10px;padding:12px;font-family:Inter,system-ui,sans-serif;margin-bottom:8px}
+.desk .top{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:700;margin-bottom:6px}
+.desk .top b{font-size:16px;font-weight:800}
+.seg{display:inline-flex;border:1.5px solid #000;font-size:9px;font-weight:800}.seg span{padding:2px 8px}.seg .on{background:#000;color:#fff}
+.bar2{display:flex;justify-content:space-between;align-items:center;font-size:9px;font-weight:800;margin:2px 0 4px}
+.chip{border:1.5px solid #000;padding:2px 7px;font-size:9px;font-weight:800}
+.chip.k{background:#000;color:#fff}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.col{background:#f2f2f2;padding:6px;min-height:120px}
+.col .hd{font-size:8px;font-weight:800;letter-spacing:.5px;display:flex;justify-content:space-between;margin-bottom:5px}
+.cardk{border:1.5px solid #000;padding:5px 6px;margin:0 0 5px;background:#fff}
+.cardk .x{font-size:10px;font-weight:800}
+.cardk .m{font-size:7.5px;font-weight:700;margin-top:2px;color:#333;display:flex;justify-content:space-between;align-items:center}
+.cardk.done .x{color:#888;text-decoration:line-through}
+.drop{border:1.5px dashed #000;height:26px;margin-bottom:5px;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:#555}
+.drag{transform:rotate(-3deg);box-shadow:3px 4px 0 #0003}
+.addk{font-size:9px;font-weight:700;color:#555;margin-bottom:5px}
+.nums{display:flex;gap:14px;font-size:9px;font-weight:700;margin:4px 0 2px;flex-wrap:wrap}
+.nums b{font-size:12px;font-weight:800;display:block}
+.tbl{width:100%;border-collapse:collapse;font-size:9.5px;font-weight:700}
+.tbl th{font-size:7.5px;letter-spacing:.5px;text-align:left;border-bottom:1.5px solid #000;padding:3px 4px}
+.tbl td{border-bottom:1px solid #ddd;padding:4px}
+.cmp{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.cmp .desk{flex:1;min-width:250px;margin:0}
+.dec li{margin:6px 0}
+.dec .alt{color:var(--muted-foreground)}
+</style></head><body>
+<div class="card">
+<h3 style="margin-top:0">Development project on the phone</h3>
+<div class="legend"><span><i class="bx dash"></i>Backlog</span><span><i class="bx"></i>To do</span><span><i class="bx half"></i>In progress</span><span><i class="bx dot"></i>In review</span><span><i class="bx f"></i>Done</span><span><i class="tm" style="font-style:normal;font-size:9px">38m</i> timer running</span></div>
+<div class="row4">
+ <div class="cell"><div class="ph">
+  <div class="t">Work ▾<i>⋯</i></div>
+  <div class="tabs"><u>ALL</u><span>EPICS</span><span>TODAY</span><span>THIS WEEK</span></div>
+  <div class="sec"><span>IN PROGRESS</span></div>
+  <div class="r"><span class="bx half"></span><span class="x">Write the hub copy</span><span class="tm">38m</span><span class="p">5</span></div>
+  <div class="sec"><span>IN REVIEW</span></div>
+  <div class="r"><span class="bx dot"></span><span class="x">Weekly report</span><span class="p">2</span></div>
+  <div class="sec"><span>TO DO</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Send the invoice</span><span class="p">2</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Review Ana's notes</span><span class="p">1</span></div>
+  <div class="r low"><span class="bx"></span><span class="x">Call the bank</span><span class="p">2</span></div>
+  <div class="sec"><span>DONE</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Fix the page dots</span></div>
+  <div class="more"><span>Backlog · 6</span><span>›</span></div>
+  <div class="add"><span class="f">Add to Work</span><span class="btn g">Add</span></div></div>
+  <div class="cap">The list has no Backlog section. <b>Backlog · 6</b> at the end opens its own list. New tasks go to To do.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">Work ▾<i>⋯</i></div>
+  <div class="tabs"><u>ALL</u><span>EPICS</span><span>TODAY</span><span>THIS WEEK</span></div>
+  <div class="sec"><span>IN PROGRESS</span></div>
+  <div class="r"><span class="bx half"></span><span class="x">Write the hub copy</span><span class="tm">38m</span><span class="p">5</span></div>
+  <div class="r"><span class="bx half"></span><span class="x">Send the invoice</span><span class="p">2</span></div>
+  <div class="sec"><span>IN REVIEW</span></div>
+  <div class="r"><span class="bx dot"></span><span class="x">Weekly report</span><span class="p">2</span></div>
+  <div class="sec"><span>TO DO</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Review Ana's notes</span><span class="p">1</span></div>
+  <div class="r low"><span class="bx"></span><span class="x">Call the bank</span><span class="p">2</span></div>
+  <div class="sec"><span>DONE</span></div>
+  <div class="r done"><span class="bx f"></span><span class="x">Fix the page dots</span></div>
+  <div class="undo"><span>Send the invoice → In progress</span><u>Undo</u></div></div>
+  <div class="cap"><b>Tap the box:</b> the task moves one state forward. <b>Long-press the box</b> to pick any state, Backlog included. Undo stays until your next action.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="crumb">Work ›</div>
+  <div class="t">Backlog<i>⋯</i></div>
+  <div class="sec"><span>HUB LAUNCH</span><span>8 pts</span></div>
+  <div class="r"><span class="bx dash"></span><span class="x">Export tasks to CSV</span><span class="p">3</span></div>
+  <div class="r"><span class="bx dash"></span><span class="x">Dark page for the hub</span><span class="p">5</span></div>
+  <div class="sec"><span>TASKS REDESIGN</span><span>21 pts</span></div>
+  <div class="r"><span class="bx dash"></span><span class="x">Plan Q1 projects</span><span class="p">13</span></div>
+  <div class="r"><span class="bx dash"></span><span class="x">Habit streaks</span><span class="p">8</span></div>
+  <div class="sec"><span>NO EPIC</span></div>
+  <div class="r low"><span class="bx dash"></span><span class="x">New logo ideas</span></div>
+  <div class="r low"><span class="bx dash"></span><span class="x">Try a serif font</span></div>
+  <div class="add"><span class="f">Add to Backlog</span><span class="btn g">Add</span></div></div>
+  <div class="cap"><b>Backlog</b>, grouped by epic. Tap the dashed box to make a task To do. Ideas wait here without crowding the list.</div></div>
+ <div class="cell"><div class="ph dim">
+  <div class="t">Work ▾<i>⋯</i></div>
+  <div class="tabs"><u>ALL</u><span>EPICS</span><span>TODAY</span><span>THIS WEEK</span></div>
+  <div class="sec"><span>TO DO</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Review Ana's notes</span><span class="p">1</span></div>
+  <div class="pop" style="top:70px">
+   <div class="h">REVIEW ANA'S NOTES</div>
+   <div class="o"><u>Start task</u></div>
+   <div class="o">Move to…</div>
+   <div class="o">Effort… <s>1 pt</s></div>
+   <div class="o">Epic… <s>Hub launch</s></div>
+   <div class="o">Due date…</div>
+   <div class="o">Priority… <s>Medium</s></div>
+   <div class="o">Rename</div>
+   <div class="o">Delete</div>
+  </div></div>
+  <div class="cap"><b>Long-press a task</b> for its menu. <b>Start task</b> puts it at the top as In progress and starts the minutes. Starting another task pauses this one.</div></div>
+</div>
+
+<div class="row4" style="margin-top:14px">
+ <div class="cell"><div class="ph">
+  <div class="crumb">Work › Hub launch</div>
+  <div style="font-size:13px;font-weight:800;line-height:1.15;margin:2px 0 4px">Write the hub copy</div>
+  <div class="lbl">STATE</div>
+  <div class="states"><span><i class="bx dash"></i>BACKLOG</span><span><i class="bx"></i>TO DO</span><span class="on"><i class="bx half"></i>IN PROG.</span><span><i class="bx dot"></i>REVIEW</span><span><i class="bx f"></i>DONE</span></div>
+  <div class="lbl">PLANNED EFFORT</div>
+  <div class="chips"><span>1</span><span>2</span><span>3</span><span class="on">5</span><span>8</span><span>13</span></div>
+  <div class="lbl">TIME SPENT</div>
+  <div style="display:flex;align-items:baseline;gap:6px"><span class="bigt">1 h 12 min</span></div>
+  <div style="font-size:7.5px;font-weight:700;color:#555;margin-top:2px">Running since 10:42</div>
+  <div class="btnrow"><span class="btn">Pause</span><span class="btn o">−5</span><span class="btn o">+5</span><span class="btn o">Set…</span></div>
+  <div class="kv" style="margin-top:6px"><span>Spent effort</span><span>≈ 2 pts</span></div>
+  <div class="kv g"><span>Due · Priority</span><span>Today · High</span></div></div>
+  <div class="cap"><b>Tap a task's name</b> to open it. The minutes update once a minute, never in seconds, so the screen stays calm. They keep counting while the phone is locked.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="t">Work ▾<i>⋯</i></div>
+  <div class="tabs"><span>ALL</span><u>EPICS</u><span>TODAY</span><span>THIS WEEK</span></div>
+  <div class="ep"><div class="x">Hub launch</div><div class="prog"><b style="width:62%"></b></div><div class="m">21 of 34 pts · 9 h 40 m spent · ≈ 9 h left</div></div>
+  <div class="ep"><div class="x">Tasks redesign</div><div class="prog"><b style="width:8%"></b></div><div class="m">3 of 40 pts · 2 h spent · ≈ 25 h left</div></div>
+  <div class="ep"><div class="x">Gestures</div><div class="prog"><b style="width:100%"></b></div><div class="m">13 of 13 pts · done · 8 h 15 m spent</div></div>
+  <div class="ep" style="border:0"><div class="x">+ New epic</div></div></div>
+  <div class="cap"><b>Epics</b> tab: each epic's progress, its time spent and its time left.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="crumb">Work ›</div>
+  <div class="t">Hub launch<i>⋯</i></div>
+  <div class="goal">Goal: edit files and tasks from a computer without touching the phone.</div>
+  <div class="prog"><b style="width:62%"></b></div>
+  <div class="kv"><span>Planned</span><span>34 pts</span></div>
+  <div class="kv"><span>Done</span><span>21 pts</span></div>
+  <div class="kv"><span>Spent</span><span>9 h 40 m</span></div>
+  <div class="kv"><span>Left</span><span>≈ 9 h</span></div>
+  <div class="kv g"><span>Total</span><span>≈ 18 h 40 m</span></div>
+  <div class="sec"><span>IN PROGRESS</span></div>
+  <div class="r"><span class="bx half"></span><span class="x">Write the hub copy</span><span class="tm">38m</span><span class="p">5</span></div>
+  <div class="sec"><span>TO DO</span></div>
+  <div class="r"><span class="bx"></span><span class="x">Review Ana's notes</span><span class="p">1</span></div>
+  <div class="more"><span>Backlog · 2</span><span>›</span></div></div>
+  <div class="cap"><b>Epic page:</b> <i>Left</i> is the planned points not done yet, times your rate (13 pts × 40 min). <i>Total</i> is spent plus left.</div></div>
+ <div class="cell"><div class="ph">
+  <div class="crumb">Work ›</div>
+  <div class="t">Stats<i>⋯</i></div>
+  <div class="tabs"><u>THIS MONTH</u><span>BY EPIC</span></div>
+  <div class="kv" style="margin-top:6px"><span>Planned</span><span>18 pts</span></div>
+  <div class="kv"><span>Spent</span><span>23 pts</span></div>
+  <div class="kv"><span>Difference</span><span>+28%</span></div>
+  <div class="kv g"><span>Your rate</span><span>1 pt ≈ 40 min</span></div>
+  <div class="sec" style="margin-top:8px"><span>FINISHED</span><span>PLANNED → SPENT</span></div>
+  <div class="r"><span class="x">Idle stop</span><span class="q" style="color:#000">8 → 13</span></div>
+  <div class="r"><span class="x">Fix the page dots</span><span class="q" style="color:#000">3 → 5</span></div>
+  <div class="r"><span class="x">Weekly report</span><span class="q" style="color:#000">2 → 2</span></div>
+  <div class="r"><span class="x">Hub PIN page</span><span class="q" style="color:#000">5 → 3</span></div>
+  <div style="font-size:7.5px;font-weight:700;color:#555;margin-top:6px;line-height:1.35">The rate comes from your last 12 finished tasks that have time.</div></div>
+  <div class="cap"><b>Stats</b> (in ⋯) compares what you planned with what the minutes say, by month or by epic.</div></div>
+</div>
+</div>
+</body></html>
