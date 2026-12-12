@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
@@ -31,7 +32,9 @@ import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.paging.PAGE_DOTS_TAG
 import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
+import com.elvisgastelum.einklauncher.ui.theme.EInkSpacing
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
+import com.elvisgastelum.einklauncher.ui.theme.einkTypography
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,7 +133,8 @@ class SettingsTextFitTest {
     private fun toFirstPage() = compose.toFirstPage(::settle)
 
     /**
-     * Fails (collecting every problem) when any text on screen is cut or any tap target but a page dot is under 48 dp.
+     * Fails (collecting every problem) when any text on screen is cut, a tap target other than a page dot is under
+     * 48 dp, or a row with only a name is shorter than its row pitch.
      */
     private fun assertNothingCut(context: String, size: TextSize, failures: MutableList<String>) {
         val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
@@ -150,6 +154,9 @@ class SettingsTextFitTest {
                     failures += "CUT \"$text\" @$size ($context): ellipsized=$ellipsized tooWide=$tooWide tooShort=$tooShort lines=${result.lineCount} size=${result.size} constraints=${result.layoutInput.constraints} pH=${result.multiParagraph.height} exceedMax=${result.multiParagraph.didExceedMaxLines} ovf=${result.layoutInput.overflow} maxLines=${result.layoutInput.maxLines} firstLineH=${result.getLineBottom(0) - result.getLineTop(0)} w=${result.getLineRight(0)}"
                 }
             }
+        val nameFontSize = einkTypography(LauncherTypeface.DEFAULT, size).settingName.fontSize
+        val nameRowPitchDp = EInkSpacing.forTextSize(size)
+            .rowPitch(einkTypography(LauncherTypeface.DEFAULT, size).settingName, Density(density)).value
         // The page dots' bands are exempt: each reaches halfway to the next dot (MVP-141), so it is one dot pitch
         // tall, inside a strip that stays 48 dp wide and at least 48 dp tall.
         compose.onAllNodes(
@@ -157,9 +164,24 @@ class SettingsTextFitTest {
             useUnmergedTree = true,
         ).fetchSemanticsNodes().forEach { node ->
             val heightDp = node.boundsInRoot.height / density
-            if (heightDp < 48f) {
-                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") ?: "<no text>"
-                failures += "SHORT \"$text\" @$size ($context): ${heightDp}dp"
+            // A row with only a name (no value) is as tall as its row pitch, which is under 48 dp.
+            val child = node.children.singleOrNull()
+            val childLayout = child?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { action ->
+                val results = mutableListOf<TextLayoutResult>()
+                action(results)
+                results.firstOrNull()
+            }
+            val nameOnly = childLayout != null && childLayout.layoutInput.style.fontSize == nameFontSize
+            val least = if (nameOnly) nameRowPitchDp else 48f
+            val tolerance = if (nameOnly) 0.5f else 0f
+            if (heightDp < least - tolerance) {
+                if (nameOnly) {
+                    val text = child?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("") ?: "<no text>"
+                    failures += "SHORT \"$text\" @$size ($context): ${heightDp}dp (row pitch ${least}dp)"
+                } else {
+                    val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") ?: "<no text>"
+                    failures += "SHORT \"$text\" @$size ($context): ${heightDp}dp"
+                }
             }
         }
     }

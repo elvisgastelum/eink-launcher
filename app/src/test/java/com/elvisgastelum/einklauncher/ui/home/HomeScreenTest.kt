@@ -92,36 +92,37 @@ class HomeScreenTest {
      * take 10 px off the safe area (762 dp) to leave favorites the same 890 px.
      *
      * Favorites follow the measured standard (docs/design/redesign/README.md, "Spacing between items"): a row every
-     * 1.75 x the favorites text size (28, 32, 36 and 44 sp at S, M, L and XL), at least 48 dp, and as many rows per
-     * page as that pitch fits.
+     * 1.3 x the favorites text size (28, 32, 36 and 44 sp at S, M, L and XL), never shorter than its line height,
+     * and as many rows per page as that pitch fits, at most nine (owner, 2026-12-12).
      */
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size S shows 10 favorites 49 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.S, 49f, 10)
+    fun `text size S shows 9 favorites about 36 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.S, 36.4f, 9)
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size M shows 9 favorites 56 dp apart on the HiBreak in Left`() =
-        assertRowsAtThePitch(TextSize.M, 56f, 9, AppRowLayout.LEFT)
+    fun `text size M shows 9 favorites about 42 dp apart on the HiBreak in Left`() =
+        assertRowsAtThePitch(TextSize.M, 41.6f, 9, AppRowLayout.LEFT)
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size M shows 9 favorites 56 dp apart on the HiBreak in Centered`() =
-        assertRowsAtThePitch(TextSize.M, 56f, 9, AppRowLayout.CENTERED)
+    fun `text size M shows 9 favorites about 42 dp apart on the HiBreak in Centered`() =
+        assertRowsAtThePitch(TextSize.M, 41.6f, 9, AppRowLayout.CENTERED)
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size L shows 8 favorites 63 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.L, 63f, 8)
+    fun `text size L shows 9 favorites about 47 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.L, 46.8f, 9)
 
     @Test
     @Config(qualifiers = "w417dp-h762dp-276dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `text size XL shows 6 favorites 77 dp apart on the HiBreak`() = assertRowsAtThePitch(TextSize.XL, 77f, 6)
+    fun `text size XL shows 8 favorites about 57 dp apart on the HiBreak`() =
+        assertRowsAtThePitch(TextSize.XL, 57.2f, 8)
 
     private fun assertRowsAtThePitch(size: TextSize, pitch: Float, perPage: Int, layout: AppRowLayout = AppRowLayout.LEFT) {
         show(favorites(24), size, layout = layout)
@@ -130,10 +131,19 @@ class HomeScreenTest {
         val rows = rowNodes().map { it.getUnclippedBoundsInRoot() }
         rows.forEach { assertEquals("$size: row height", pitch, it.height.value, onePx) }
         rows.zipWithNext().forEach { (a, b) -> assertEquals("$size: rows are $pitch dp apart", pitch, (b.top - a.top).value, onePx) }
-        // The rows fill their area: one more would cross the gap above the bottom row.
+        // The rows fill their area up to nine: below nine one more would cross the gap above the bottom row;
+        // at nine a tenth would still fit, and home stops there.
         val bottomRow = compose.onNodeWithTag(HOME_ACTION_BUTTON_TAG).getUnclippedBoundsInRoot().top - footerGap!!
         assertTrue("$size: the last row ends above the bottom row", rows.last().bottom <= bottomRow + onePx.dp)
-        assertTrue("$size: one more row would not fit", rows.last().bottom + pitch.dp > bottomRow)
+        assertTrue("$size: at most 9 favorites on a page", perPage <= MAX_FAVORITES_PER_PAGE)
+        if (perPage < MAX_FAVORITES_PER_PAGE) {
+            assertTrue("$size: one more row would not fit", rows.last().bottom + pitch.dp > bottomRow)
+        } else {
+            assertTrue(
+                "$size: a tenth row would fit, but home stops at nine",
+                rows.last().bottom + pitch.dp <= bottomRow,
+            )
+        }
         checkPageLayout(size)
     }
 
@@ -146,7 +156,7 @@ class HomeScreenTest {
         val label = compose.onNodeWithText("App 01", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals("the target is as wide as the name", label.width.value, row.width.value, 0.5f)
         assertEquals("and centred", ((screen.left + screen.right) / 2).value, ((row.left + row.right) / 2).value, 0.5f)
-        assertTrue("and still 48 dp tall", row.height.value >= 48f - 0.5f)
+        assertTrue("and as tall as the row pitch", row.height.value >= 41.6f - 0.5f)
 
         val beside = Offset(px((row.left - 24.dp).value), px(((row.top + row.bottom) / 2).value))
         compose.onNodeWithTag(HOME_SCREEN_TAG).performTouchInput { click(beside) }

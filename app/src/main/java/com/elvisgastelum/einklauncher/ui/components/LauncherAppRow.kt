@@ -26,13 +26,13 @@ const val LAUNCHER_APP_ROW_BADGE_TAG = "launcherAppRowBadge"
 
 /**
  * One app as a single line shared by the home screen and the app list: tap opens it, long-press opens its
- * actions (only when [onLongClick] is set). No icon, ripple or press highlight. At least
- * [com.elvisgastelum.einklauncher.ui.theme.EInkSizes.MinTouchTarget] tall.
+ * actions (only when [onLongClick] is set). No icon, ripple or press highlight. As tall as its text's row pitch, and
+ * never shorter than the text's line height.
  *
  * The row draws only the label: left aligned in [AppRowLayout.LEFT], centred in [AppRowLayout.CENTERED]. The label
  * is one line in [textStyle] (the app list role unless the caller passes another, such as home's favorites role),
- * ellipsized, never wrapped, and centred in a row as tall as the measured pitch: 1.75 × the text size, at least 48 dp
- * ([com.elvisgastelum.einklauncher.ui.theme.EInkSpacing.rowPitch]).
+ * ellipsized, never wrapped, and centred in a row as tall as the measured pitch: 1.3 × the text size, never shorter
+ * than the text's line height ([com.elvisgastelum.einklauncher.ui.theme.EInkSpacing.rowPitch]).
  *
  * With [fillWidth] (the default, as in the app list) the whole width taps the app. Without it (home's favorites) only
  * the label and its badge do: the target is as wide as they are, placed at the start or centre by [layout], and the

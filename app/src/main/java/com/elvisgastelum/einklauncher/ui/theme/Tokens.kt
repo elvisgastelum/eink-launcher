@@ -35,12 +35,12 @@ class EInkSpacing private constructor(val textSize: TextSize) {
     val MenuRow: Dp = maxOf(EInkSizes.MinTouchTarget, gap(48))
 
     /**
-     * How tall a one-line row of [style] text is, baseline to baseline: [ROW_PITCH] × its font size, the measured
-     * standard, where the empty gap between one row and the next is about the text size. Rows stay at least
-     * [EInkSizes.MinTouchTarget] tall, so where 1.75 × the size is under 48 dp the touch minimum sets the pitch.
+     * How tall a one-line row of [style] text is, baseline to baseline: [ROW_PITCH] × its font size, and never shorter
+     * than the text's own line height. There is no touch-target floor: the owner chose rows this tight on 2026-12-12
+     * (docs/design/redesign/README.md, "Spacing between items").
      */
     fun rowPitch(style: TextStyle, density: Density): Dp = with(density) {
-        maxOf(EInkSizes.MinTouchTarget, (style.fontSize * ROW_PITCH).toDp())
+        maxOf(lineHeightDp(style), (style.fontSize * ROW_PITCH).toDp())
     }
 
     /**
@@ -48,17 +48,23 @@ class EInkSpacing private constructor(val textSize: TextSize) {
      * that wraps keeps a gap to its neighbours. A one-line row is [rowPitch] tall with or without it.
      */
     fun rowPadding(style: TextStyle, density: Density): Dp = with(density) {
-        val line = if (style.lineHeight.isSpecified) style.lineHeight.toDp() else style.fontSize.toDp()
-        ((style.fontSize * ROW_PITCH).toDp() - line).coerceAtLeast(0.dp) / 2
+        (rowPitch(style, density) - lineHeightDp(style)) / 2
     }
+
+    /** One line of [style] text: its line height, or its font size when it sets none. */
+    private fun Density.lineHeightDp(style: TextStyle): Dp =
+        if (style.lineHeight.isSpecified) style.lineHeight.toDp() else style.fontSize.toDp()
 
     private fun gap(atM: Int): Dp = (atM * factor).roundToInt().dp
 
     override fun toString(): String = "EInkSpacing($textSize)"
 
     companion object {
-        /** A one-line row is this many times its font size tall, baseline to baseline (inkOS measured 1.78). */
-        const val ROW_PITCH = 1.75f
+        /**
+         * A one-line row is this many times its font size tall, baseline to baseline: the owner's choice on 2026-12-12
+         * (MVP-142). MVP-105 used 1.75, after the 1.78 measured on inkOS.
+         */
+        const val ROW_PITCH = 1.3f
 
         private val bySize = TextSize.entries.associateWith { EInkSpacing(it) }
 

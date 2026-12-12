@@ -69,6 +69,15 @@ class FavoritesTest {
     }
 
     @Test
+    fun rowsPerPageStopAtNineFavorites() {
+        assertEquals(9, favoriteRowsPerPage(1000, 50))
+        assertEquals(9, favoriteRowsPerPage(450, 50))
+        assertEquals(8, favoriteRowsPerPage(449, 50))
+        assertEquals(1, favoriteRowsPerPage(0, 50))
+        assertEquals(9, MAX_FAVORITES_PER_PAGE)
+    }
+
+    @Test
     fun favoritesOnPageSlicesAndLastPageIsPartial() {
         val items = (1..24).toList()
         assertEquals(listOf(1, 2, 3, 4, 5), favoritesOnPage(items, 0, 5))

@@ -261,7 +261,8 @@ class NavigationStateTest {
 
         pressBack()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
-        assertTrue("the last page's last app", textExists("App 40"))
+        // The last page: the only one with the Settings row (alone there when the apps fill the pages before it).
+        assertTrue("the last page", clickableExists("Settings", substring = true))
         assertFalse("the first page", textExists("App 01"))
     }
 

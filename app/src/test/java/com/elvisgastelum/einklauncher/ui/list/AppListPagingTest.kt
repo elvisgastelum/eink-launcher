@@ -600,9 +600,12 @@ class AppListPagingTest {
     }
 
     @Test
+    // Real font metrics: at S the line height, not 1.3 x the size, sets the row.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun rowsFollowTheMeasuredPitchAndFillThePageAtEveryTextSize() {
-        // App list rows are 1.75 x their text size (24, 28, 32 and 40 sp), at least 48 dp: the touch minimum sets S.
-        val pitch = mapOf(TextSize.S to 48f, TextSize.M to 49f, TextSize.L to 56f, TextSize.XL to 70f)
+        // App list rows are 1.3 x their text size (24, 28, 32 and 40 sp), never shorter than their line height:
+        // the line height sets S.
+        val pitch = mapOf(TextSize.S to 32f, TextSize.M to 36.4f, TextSize.L to 41.6f, TextSize.XL to 52f)
         var size by mutableStateOf(TextSize.M)
         compose.setContent { EInkTheme(textSize = size) { list(apps(), LauncherSettings()) } }
         for (current in TextSize.entries) {
