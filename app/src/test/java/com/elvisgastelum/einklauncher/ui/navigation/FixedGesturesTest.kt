@@ -267,7 +267,6 @@ class FixedGesturesTest {
 
     private fun assertSearchNotFocused() {
         compose.onNodeWithTag(SEARCH_FIELD_TAG).assertIsNotFocused()
-        assertFalse(navigator.focusSearch.value)
     }
 
     private fun waitForTasksLoaded() {

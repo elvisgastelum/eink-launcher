@@ -103,7 +103,6 @@ fun LauncherNavHost(
     val actionTarget by navigator.actionTarget.collectAsState()
     val scope = rememberCoroutineScope()
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
-    val focusSearch by navigator.focusSearch.collectAsState()
     // The last open task counts outlive Home, so Home has them on its first frame each time it shows.
     val homeTaskCounts = remember { mutableStateOf<TaskCounts?>(null) }
 
@@ -199,8 +198,6 @@ fun LauncherNavHost(
                                         onLongPress = { navigator.openActions(it.key) },
                                         onOpenSettings = navigator::openSettings,
                                         onPageFlip = { onRefreshEvent(RefreshEvent.PAGE_FLIP) },
-                                        focusSearch = focusSearch,
-                                        onSearchFocused = navigator::consumeFocusSearch,
                                         // The list's only close is its left-to-right swipe, which returns home from anywhere.
                                         onClose = navigator::goHome,
                                     )
