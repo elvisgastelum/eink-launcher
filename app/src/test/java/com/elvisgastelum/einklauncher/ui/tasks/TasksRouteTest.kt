@@ -115,8 +115,6 @@ class TasksRouteTest {
     private lateinit var repository: TasksRepository
     private var closes = 0
     private var callerBacks = 0
-    private var ltr = 0
-    private var rtl = 0
     private var doubleTaps = 0
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
@@ -154,8 +152,6 @@ class TasksRouteTest {
                     if (visible) {
                         ProvideLauncherGestures(
                             LauncherGestureActions(
-                                onSwipeLeftToRight = { ltr++ },
-                                onSwipeRightToLeft = { rtl++ },
                                 onDoubleTap = { doubleTaps++ },
                             ),
                         ) {
@@ -688,14 +684,26 @@ class TasksRouteTest {
         show()
         swipeSideways("pagedScreen", rightToLeft = true)
         compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
-        assertEquals(0, rtl)
     }
 
     @Test
-    fun leftToRightSwipeOnTheListStillRunsTheSavedBinding() {
+    fun leftToRightSwipeOnTheListIsBackAndLeavesTheCallerToHandleIt() {
         show()
         swipeSideways("pagedScreen", rightToLeft = false)
-        compose.waitUntil(timeoutMillis = 5_000) { ltr == 1 }
+        compose.waitUntil(timeoutMillis = 5_000) { callerBacks == 1 }
+        assertEquals(0, closes)
+    }
+
+    @Test
+    fun leftToRightSwipeOnTheCompletedPageIsBackToTheList() {
+        show()
+        waitForText("Completed · 0")
+        compose.onNodeWithTag(COMPLETED_BAR_TAG).performClick()
+        waitForText("Back")
+        swipeSideways(COMPLETED_SCREEN_TAG, rightToLeft = false)
+        waitForGone("Back")
+        compose.onNodeWithText("Add a task").assertExists()
+        assertEquals(0, callerBacks)
         assertEquals(0, closes)
     }
 
@@ -707,7 +715,6 @@ class TasksRouteTest {
         waitForText("Back")
         swipeSideways(COMPLETED_SCREEN_TAG, rightToLeft = true)
         compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
-        assertEquals(0, rtl)
     }
 
     @Test
@@ -720,7 +727,6 @@ class TasksRouteTest {
         waitForText("December 2026")
         swipeSideways(TASK_DATE_PAGE_TAG, rightToLeft = true)
         compose.waitUntil(timeoutMillis = 5_000) { closes == 1 }
-        assertEquals(0, rtl)
     }
 
     @Test

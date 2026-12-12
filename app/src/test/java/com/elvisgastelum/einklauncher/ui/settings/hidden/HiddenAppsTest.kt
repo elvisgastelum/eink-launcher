@@ -71,9 +71,8 @@ class HiddenAppsTest {
     @After
     fun tearDown() = host.stop()
 
-    private fun showHidden(vararg hidden: String, favorites: List<String> = emptyList(), searchSwipe: Boolean = false) {
+    private fun showHidden(vararg hidden: String, favorites: List<String> = emptyList()) {
         host.show {
-            if (searchSwipe) setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search)
             favorites.forEach { addFavorite(key(it)) }
             hidden.forEach { setHidden(key(it), true) }
         }
@@ -302,27 +301,24 @@ class HiddenAppsTest {
     }
 
     @Test
-    fun rightToLeftSwipeOpensTheList() {
+    fun rightToLeftSwipeDoesNothing() {
         showHidden("a")
         host.swipeLeftOn(HIDDEN_APPS_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
+    }
+
+    @Test
+    fun leftToRightSwipeIsBackToTheSectionList() {
+        showHidden("a")
+        host.swipeRightOn(HIDDEN_APPS_SCREEN_TAG)
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(HIDDEN_APPS_SCREEN_TAG))
     }
 
     @Test
-    fun leftToRightSwipeOpensTheListWithSearch() {
-        showHidden("a", searchSwipe = true)
-        host.swipeRightOn(HIDDEN_APPS_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        host.awaitUi {
-            compose.onAllNodes(hasTestTag(SEARCH_FIELD_TAG)).fetchSemanticsNodes()
-                .firstOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
-        }
-    }
-
-    @Test
-    fun doubleTapRunsItsBinding() {
+    fun doubleTapIgnoresASavedBinding() {
         host.show {
             setHidden(key("a"), true)
             setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
@@ -330,8 +326,8 @@ class HiddenAppsTest {
         host.openSettingsScreen("Hidden apps")
         compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
         host.doubleTapOn(HIDDEN_APPS_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(HIDDEN_APPS_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test

@@ -258,7 +258,7 @@ fun LanSharingRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     BackHandler(onBack = onBack)
 
-    // Swipes keep their saved actions here and leave sharing on.
+    // Left to right is Back and right to left does nothing; either way sharing stays on.
     LanSharingScreen(
         state = state,
         onBack = onBack,

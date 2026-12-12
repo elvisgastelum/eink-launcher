@@ -190,6 +190,16 @@ class NavigationStateTest {
         settle()
     }
 
+    private fun openTasks() {
+        compose.runOnIdle { navigator.openTasks() }
+        settle()
+    }
+
+    private fun openList() {
+        compose.runOnIdle { navigator.openList() }
+        settle()
+    }
+
     private fun openAbout() {
         openSettings()
         click("More")
@@ -241,7 +251,7 @@ class NavigationStateTest {
     fun closeOnTasksOpenedFromAboutReturnsToAbout() {
         show()
         openAbout()
-        swipeRightOn(ABOUT_SCREEN_TAG)
+        openTasks()
         waitForTasksLoaded()
         compose.onNodeWithText("Close").performClick()
         settle()
@@ -252,7 +262,7 @@ class NavigationStateTest {
     fun backOnTheListOpenedFromAboutReturnsToAbout() {
         show()
         openAbout()
-        swipeLeftOn(ABOUT_SCREEN_TAG)
+        openList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         pressBack()
         compose.onNodeWithTag(ABOUT_SCREEN_TAG).assertIsDisplayed()
@@ -320,7 +330,7 @@ class NavigationStateTest {
         openSettings()
         click("More")
         assertOnSection("More")
-        swipeLeftOn(SETTINGS_SECTION_SCREEN_TAG)
+        openList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         swipeRightOn(APP_LIST_SCREEN_TAG)
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
@@ -330,14 +340,14 @@ class NavigationStateTest {
     }
 
     @Test
-    fun settingsOpensOnTheSectionListAfterAGestureReturnedToTheListBelowIt() {
+    fun settingsOpensOnTheSectionListAfterTheListBelowItWasReturnedTo() {
         show()
         swipeLeftOn(HOME_SCREEN_TAG)
         openSettings()
         click("More")
         assertOnSection("More")
-        // The list is already on the stack under Settings: the gesture returns to it and takes Settings off the stack.
-        swipeLeftOn(SETTINGS_SECTION_SCREEN_TAG)
+        // The list is already on the stack under Settings: opening it returns to it and takes Settings off the stack.
+        openList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
 
         openSettings()

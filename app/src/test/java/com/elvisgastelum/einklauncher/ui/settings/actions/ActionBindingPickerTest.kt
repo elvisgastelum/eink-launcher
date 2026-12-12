@@ -244,53 +244,58 @@ class ActionBindingPickerTest {
     }
 
     @Test
-    fun actionPickerRightToLeftSwipeOpensTheList() {
+    fun actionPickerRightToLeftSwipeDoesNothing() {
         openPicker()
         host.swipeLeftOn(ACTION_PICKER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
+        host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
-    fun actionPickerLeftToRightSwipeOpensTheListWithSearch() {
+    fun actionPickerLeftToRightSwipeIsBackAndSavesNothing() {
         openPicker { setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
         host.swipeRightOn(ACTION_PICKER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        host.awaitUi { host.searchFocused() }
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
+        assertFalse(host.tagExists(ACTION_PICKER_SCREEN_TAG))
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
+        assertEquals(ActionBinding.DOUBLE_TAP.default, host.storedAction(ActionBinding.DOUBLE_TAP))
     }
 
     @Test
-    fun actionPickerDoubleTapRunsItsBinding() {
+    fun actionPickerDoubleTapIgnoresASavedBinding() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList) }
         host.openSettingsRow("Double tap")
         host.doubleTapOn(ACTION_PICKER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        host.compose.onNodeWithTag(ACTION_PICKER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
-    fun appPickerRightToLeftSwipeOpensTheList() {
+    fun appPickerRightToLeftSwipeDoesNothing() {
         openAppPicker()
         // Start left of the A-Z index at the right edge: the index keeps its own touches, as on the app list.
         host.swipeLeftOn(APP_PICKER_SCREEN_TAG, startFraction = 0.75f)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        assertFalse(host.tagExists(APP_PICKER_SCREEN_TAG))
+        host.compose.onNodeWithTag(APP_PICKER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
-    fun appPickerLeftToRightSwipeOpensTheListWithSearch() {
+    fun appPickerLeftToRightSwipeIsBackToTheActionPicker() {
         openAppPicker { setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search) }
         host.swipeRightOn(APP_PICKER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        host.awaitUi { host.searchFocused() }
+        host.awaitUi { host.tagExists(ACTION_PICKER_SCREEN_TAG) }
+        assertFalse(host.tagExists(APP_PICKER_SCREEN_TAG))
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test
-    fun appPickerDoubleTapRunsItsBinding() {
+    fun appPickerDoubleTapIgnoresASavedBinding() {
         start { setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList) }
         host.openSettingsRow("Double tap")
         host.click("Open app")
         host.awaitUi { host.tagExists(APP_PICKER_SCREEN_TAG) }
         host.doubleTapOn(APP_PICKER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
+        host.compose.onNodeWithTag(APP_PICKER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 }

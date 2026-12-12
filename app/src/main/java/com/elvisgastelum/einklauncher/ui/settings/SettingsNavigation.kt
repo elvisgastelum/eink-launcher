@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
+import com.elvisgastelum.einklauncher.ui.gestures.GestureScreen
+import com.elvisgastelum.einklauncher.ui.gestures.ProvideScreenGestures
+import com.elvisgastelum.einklauncher.ui.gestures.ScreenGestures
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSubPageScope
 import com.elvisgastelum.einklauncher.ui.settings.sections.defaultSettingsSections
@@ -25,6 +28,8 @@ import com.elvisgastelum.einklauncher.ui.settings.sections.settingsRoute
  * sub-page returns to the list it was opened from, on the same page; on a section's sub-screen it returns to the main
  * list; on the main list it is left to the caller, which closes settings through [onClose]. A section or route that
  * matches nothing shows the level above it. Rows and sub-pages come from [sections].
+ *
+ * A long-press on empty space of any Settings page opens the main list of sections, on the page it was left on.
  */
 @Composable
 fun SettingsNavigation(
@@ -48,40 +53,49 @@ fun SettingsNavigation(
         if (subPage != null) route = null else openSection = null
     }
     val openSubPage = { sectionId: String, key: String -> route = settingsRoute(sectionId, key) }
-    when {
-        subPage != null -> SettingsSubPageScope(
-            repository = repository,
-            settings = settings,
-            apps = apps,
-            onBack = { route = null },
-            modifier = modifier,
-        ).subPage()
-        section != null -> SettingsSectionScreen(
-            header = section,
-            repository = repository,
-            settings = settings,
-            page = sectionPage,
-            onPageChange = { sectionPage = it },
-            onBack = { openSection = null },
-            sections = sections,
-            onOpenSubPage = openSubPage,
-            modifier = modifier,
-            apps = apps,
-        )
-        else -> SettingsScreen(
-            repository = repository,
-            settings = settings,
-            page = mainPage,
-            onPageChange = { mainPage = it },
-            onClose = onClose,
-            sections = sections,
-            onOpenSection = {
-                sectionPage = 0
-                openSection = it
-            },
-            onOpenSubPage = openSubPage,
-            modifier = modifier,
-            apps = apps,
-        )
+    val gestures = ScreenGestures(
+        GestureScreen.Other,
+        onLongPress = {
+            route = null
+            openSection = null
+        },
+    )
+    ProvideScreenGestures(gestures) {
+        when {
+            subPage != null -> SettingsSubPageScope(
+                repository = repository,
+                settings = settings,
+                apps = apps,
+                onBack = { route = null },
+                modifier = modifier,
+            ).subPage()
+            section != null -> SettingsSectionScreen(
+                header = section,
+                repository = repository,
+                settings = settings,
+                page = sectionPage,
+                onPageChange = { sectionPage = it },
+                onBack = { openSection = null },
+                sections = sections,
+                onOpenSubPage = openSubPage,
+                modifier = modifier,
+                apps = apps,
+            )
+            else -> SettingsScreen(
+                repository = repository,
+                settings = settings,
+                page = mainPage,
+                onPageChange = { mainPage = it },
+                onClose = onClose,
+                sections = sections,
+                onOpenSection = {
+                    sectionPage = 0
+                    openSection = it
+                },
+                onOpenSubPage = openSubPage,
+                modifier = modifier,
+                apps = apps,
+            )
+        }
     }
 }

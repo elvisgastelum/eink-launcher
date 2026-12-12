@@ -70,9 +70,8 @@ class FavoritesReorderTest {
     @After
     fun tearDown() = host.stop()
 
-    private fun showFavorites(vararg favorites: String, searchSwipe: Boolean = false) {
+    private fun showFavorites(vararg favorites: String) {
         host.show {
-            if (searchSwipe) setAction(ActionBinding.SWIPE_LEFT_TO_RIGHT, LauncherAction.Search)
             favorites.forEach { addFavorite(key(it)) }
         }
         host.openSettingsScreen("Favorites order")
@@ -305,27 +304,24 @@ class FavoritesReorderTest {
     }
 
     @Test
-    fun rightToLeftSwipeOpensTheList() {
+    fun rightToLeftSwipeDoesNothing() {
         showFavorites("a")
         host.swipeLeftOn(FAVORITES_ORDER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
+    }
+
+    @Test
+    fun leftToRightSwipeIsBackToTheSectionList() {
+        showFavorites("a")
+        host.swipeRightOn(FAVORITES_ORDER_SCREEN_TAG)
+        host.awaitUi { host.tagExists(SETTINGS_SECTION_SCREEN_TAG) }
+        compose.onNodeWithTag(SETTINGS_SECTION_SCREEN_TAG).assertIsDisplayed()
         assertFalse(host.tagExists(FAVORITES_ORDER_SCREEN_TAG))
     }
 
     @Test
-    fun leftToRightSwipeOpensTheListWithSearch() {
-        showFavorites("a", searchSwipe = true)
-        host.swipeRightOn(FAVORITES_ORDER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        host.awaitUi {
-            compose.onAllNodes(hasTestTag(SEARCH_FIELD_TAG)).fetchSemanticsNodes()
-                .firstOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
-        }
-    }
-
-    @Test
-    fun doubleTapRunsItsBinding() {
+    fun doubleTapIgnoresASavedBinding() {
         host.show {
             addFavorite(key("a"))
             setAction(ActionBinding.DOUBLE_TAP, LauncherAction.AppList)
@@ -333,8 +329,8 @@ class FavoritesReorderTest {
         host.openSettingsScreen("Favorites order")
         compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
         host.doubleTapOn(FAVORITES_ORDER_SCREEN_TAG)
-        host.awaitUi { host.tagExists(APP_LIST_SCREEN_TAG) }
-        compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(FAVORITES_ORDER_SCREEN_TAG).assertIsDisplayed()
+        assertFalse(host.tagExists(APP_LIST_SCREEN_TAG))
     }
 
     @Test

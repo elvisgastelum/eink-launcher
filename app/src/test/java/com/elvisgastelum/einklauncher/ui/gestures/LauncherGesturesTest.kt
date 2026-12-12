@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.gestures
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +40,8 @@ class LauncherGesturesTest {
     private val events = mutableListOf<String>()
 
     private val actions = LauncherGestureActions(
-        onSwipeLeftToRight = { events += "ltr" },
-        onSwipeRightToLeft = { events += "rtl" },
+        onOpenTasks = { events += "tasks" },
+        onOpenAppList = { events += "apps" },
         onDoubleTap = { events += "double" },
     )
 
@@ -79,10 +80,18 @@ class LauncherGesturesTest {
         }
     }
 
-    private fun show(provide: Boolean = true, content: @Composable () -> Unit = { Screen() }) {
+    /** Shows [content] on [screen] (home unless told otherwise) with a counting BackHandler standing in for the nav host. */
+    private fun show(
+        provide: Boolean = true,
+        screen: GestureScreen = GestureScreen.Home,
+        content: @Composable () -> Unit = { Screen() },
+    ) {
         compose.setContent {
             EInkTheme {
-                if (provide) ProvideLauncherGestures(actions, content) else content()
+                BackHandler { events += "back" }
+                ProvideScreenGestures(ScreenGestures(screen)) {
+                    if (provide) ProvideLauncherGestures(actions, content) else content()
+                }
             }
         }
         settle()
@@ -104,7 +113,7 @@ class LauncherGesturesTest {
         dragEmpty(0, 60)
         dragEmpty(60, 0)
         dragEmpty(-60, 0)
-        assertEquals(listOf("next", "previous", "ltr", "rtl"), events)
+        assertEquals(listOf("next", "previous", "tasks", "apps"), events)
     }
 
     @Test
@@ -121,7 +130,7 @@ class LauncherGesturesTest {
     fun `a diagonal drag follows the dominant axis only`() {
         show()
         dragEmpty(70, 30)
-        assertEquals(listOf("ltr"), events)
+        assertEquals(listOf("tasks"), events)
     }
 
     @Test
@@ -137,7 +146,7 @@ class LauncherGesturesTest {
             swipe(start, start + Offset(px(60), 0f), durationMillis = 200)
         }
         settle()
-        assertEquals(listOf("next", "ltr"), events)
+        assertEquals(listOf("next", "tasks"), events)
     }
 
     @Test
@@ -194,7 +203,7 @@ class LauncherGesturesTest {
             }
             settle()
         }
-        assertEquals(listOf("ltr", "ltr"), events)
+        assertEquals(listOf("tasks", "tasks"), events)
     }
 
     @Test
@@ -222,32 +231,28 @@ class LauncherGesturesTest {
     }
 
     @Test
-    fun `without a provider horizontal swipe and double tap do nothing`() {
+    fun `without a provider home swipes and double tap do nothing`() {
         show(provide = false)
         dragEmpty(60, 0)
+        dragEmpty(-60, 0)
         compose.onNodeWithTag(SCREEN).performTouchInput { doubleClick(Offset(px(180), px(400))) }
         settle()
         assertEquals(emptyList<String>(), events)
     }
 
     @Test
-    fun `app list screen sends left-to-right home and first-page down to the search field`() {
+    fun `app list screen sends left-to-right home, ignores right-to-left and first-page down focuses the field`() {
         var home = 0
         var focus = 0
         var next = 0
         var previous = 0
-        var ltr = 0
-        var rtl = 0
         var firstPage = true
-        val counting = LauncherGestureActions(
-            onSwipeLeftToRight = { ltr++ },
-            onSwipeRightToLeft = { rtl++ },
-        )
         compose.setContent {
             EInkTheme {
-                ProvideLauncherGestures(counting) {
+                BackHandler { events += "back" }
+                ProvideLauncherGestures(actions) {
                     ProvideScreenGestures(
-                        ScreenGestures(GestureScreen.AppList, onGoHome = { home++ }, onFocusSearch = { focus++ }),
+                        ScreenGestures(GestureScreen.AppList, onGoHome = { home++ }, onFocusField = { focus++ }),
                     ) {
                         Box(
                             Modifier
@@ -266,9 +271,8 @@ class LauncherGesturesTest {
         settle()
         dragEmpty(60, 0)
         assertEquals(1, home)
-        assertEquals(0, ltr)
         dragEmpty(-60, 0)
-        assertEquals(1, rtl)
+        assertEquals(1, home)
         dragEmpty(0, 60)
         assertEquals(1, focus)
         assertEquals(0, previous)
@@ -278,24 +282,20 @@ class LauncherGesturesTest {
         assertEquals(1, focus)
         dragEmpty(0, -60)
         assertEquals(1, next)
+        assertEquals(emptyList<String>(), events)
     }
 
     @Test
-    fun `tasks screen sends right-to-left home and keeps left-to-right on its binding`() {
+    fun `tasks screen sends right-to-left home, left-to-right back and first-page down to its field`() {
         var home = 0
         var focus = 0
         var previous = 0
-        var ltr = 0
-        var rtl = 0
-        val counting = LauncherGestureActions(
-            onSwipeLeftToRight = { ltr++ },
-            onSwipeRightToLeft = { rtl++ },
-        )
         compose.setContent {
             EInkTheme {
-                ProvideLauncherGestures(counting) {
+                BackHandler { events += "back" }
+                ProvideLauncherGestures(actions) {
                     ProvideScreenGestures(
-                        ScreenGestures(GestureScreen.Tasks, onGoHome = { home++ }, onFocusSearch = { focus++ }),
+                        ScreenGestures(GestureScreen.Tasks, onGoHome = { home++ }, onFocusField = { focus++ }),
                     ) {
                         Box(
                             Modifier
@@ -310,13 +310,137 @@ class LauncherGesturesTest {
         settle()
         dragEmpty(-60, 0)
         assertEquals(1, home)
-        assertEquals(0, rtl)
         dragEmpty(60, 0)
-        assertEquals(1, ltr)
+        assertEquals(listOf("back"), events)
         assertEquals(1, home)
         dragEmpty(0, 60)
-        assertEquals(1, previous)
+        assertEquals(1, focus)
+        assertEquals(0, previous)
+    }
+
+    @Test
+    fun `swipe down on the first page of tasks with no field to focus does nothing`() {
+        var focus = 0
+        var previous = 0
+        compose.setContent {
+            EInkTheme {
+                ProvideScreenGestures(ScreenGestures(GestureScreen.Tasks, onFocusField = null)) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .testTag(SCREEN)
+                            .launcherGestures(onPreviousPage = { previous++ }),
+                    )
+                }
+            }
+        }
+        settle()
+        dragEmpty(0, 60)
         assertEquals(0, focus)
+        assertEquals(0, previous)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `left to right on another screen runs the enclosing back handler once`() {
+        show(screen = GestureScreen.Other)
+        dragEmpty(60, 0)
+        assertEquals(listOf("back"), events)
+    }
+
+    @Test
+    fun `left to right where nothing handles back does nothing and keeps the activity`() {
+        compose.setContent {
+            EInkTheme {
+                ProvideLauncherGestures(actions) { Screen() }
+            }
+        }
+        settle()
+        dragEmpty(60, 0)
+        dragEmpty(60, 0)
+        assertEquals(emptyList<String>(), events)
+        var finishing = true
+        compose.activityRule.scenario.onActivity { finishing = it.isFinishing }
+        assertEquals(false, finishing)
+    }
+
+    @Test
+    fun `right to left on another screen calls nothing`() {
+        show(screen = GestureScreen.Other)
+        dragEmpty(-60, 0)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    private fun showLongPress(
+        explicit: (() -> Unit)?,
+        screenLongPress: (() -> Unit)?,
+        settings: (() -> Unit)?,
+        content: @Composable () -> Unit = {},
+    ) {
+        compose.setContent {
+            EInkTheme {
+                ProvideLauncherGestures(LauncherGestureActions(onOpenSettings = settings)) {
+                    ProvideScreenGestures(ScreenGestures(GestureScreen.Other, onLongPress = screenLongPress)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .testTag(SCREEN)
+                                .launcherGestures(onLongPress = explicit),
+                        ) { content() }
+                    }
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun longPressEmpty() {
+        compose.onNodeWithTag(SCREEN).performTouchInput { longClick(Offset(px(180), px(400))) }
+        settle()
+    }
+
+    @Test
+    fun `long press runs the explicit handler before the screen's and the settings one`() {
+        showLongPress({ events += "explicit" }, { events += "screen" }, { events += "settings" })
+        longPressEmpty()
+        assertEquals(listOf("explicit"), events)
+    }
+
+    @Test
+    fun `long press runs the screen's handler before the settings one`() {
+        showLongPress(null, { events += "screen" }, { events += "settings" })
+        longPressEmpty()
+        assertEquals(listOf("screen"), events)
+    }
+
+    @Test
+    fun `long press falls back to opening settings`() {
+        showLongPress(null, null, { events += "settings" })
+        longPressEmpty()
+        assertEquals(listOf("settings"), events)
+    }
+
+    @Test
+    fun `long press with no handler at all calls nothing`() {
+        showLongPress(null, null, null)
+        longPressEmpty()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `long press on a child with its own long click runs only the child's`() {
+        showLongPress({ events += "explicit" }, { events += "screen" }, { events += "settings" }) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .testTag(ROW)
+                    .noMotionClickable(role = Role.Button, onLongClick = { events += "child" }) { events += "row" },
+            )
+        }
+        compose.onNodeWithTag(ROW).performTouchInput { longClick() }
+        settle()
+        assertEquals(listOf("child"), events)
     }
 
     private companion object {

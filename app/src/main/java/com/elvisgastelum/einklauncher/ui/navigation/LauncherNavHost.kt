@@ -48,6 +48,7 @@ import com.elvisgastelum.einklauncher.ui.launcheractions.LocalLauncherActionRunn
 import com.elvisgastelum.einklauncher.ui.launcheractions.NavigatingActionRunner
 import com.elvisgastelum.einklauncher.ui.launcheractions.firstRunGestureActions
 import com.elvisgastelum.einklauncher.ui.launcheractions.launcherGestureActions
+import com.elvisgastelum.einklauncher.ui.launcheractions.withFixedGestures
 import com.elvisgastelum.einklauncher.ui.list.AppListScreen
 import com.elvisgastelum.einklauncher.ui.nomotion.safeAreaAndImeFinalPadding
 import com.elvisgastelum.einklauncher.ui.permissions.LocalOptInServices
@@ -81,8 +82,9 @@ import kotlinx.coroutines.sync.withLock
  * [tasksRepository] feeds the Tasks screen and the open task count on home; tapping that count opens Tasks
  * on the count's tab.
  *
- * One [NavigatingActionRunner] serves every screen, and the saved gesture bindings (or the first-run
- * ones) are provided to all of them. [onFlash] requests one full refresh.
+ * One [NavigatingActionRunner] serves every screen, and the owner's fixed gestures (or the first-run ones) are
+ * provided to all of them; saved gesture bindings stay in storage but no screen acts on them, so home's button always
+ * opens the app list. [onFlash] requests one full refresh.
  */
 @Composable
 fun LauncherNavHost(
@@ -123,8 +125,9 @@ fun LauncherNavHost(
             systemActions = systemActions,
         )
     }
-    val gestureActions = remember(settings, runner) {
-        if (settings?.firstRunDone == true) launcherGestureActions(settings, runner) else firstRunGestureActions(runner)
+    val firstRunDone = settings?.firstRunDone == true
+    val gestureActions = remember(firstRunDone, runner) {
+        if (firstRunDone) launcherGestureActions(runner) else firstRunGestureActions(runner)
     }
 
     // A launcher never finishes on Back; at home the press is swallowed.
@@ -179,7 +182,8 @@ fun LauncherNavHost(
                                         )
                                         HomeScreen(
                                             favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
-                                            settings = settings,
+                                            // Home's button runs its fixed default, the app list, whatever binding is saved.
+                                            settings = remember(settings) { settings.withFixedGestures() },
                                             onLaunch = onLaunch,
                                             onLongPress = { navigator.openActions(it.key) },
                                             onOpenSettings = navigator::openSettings,
