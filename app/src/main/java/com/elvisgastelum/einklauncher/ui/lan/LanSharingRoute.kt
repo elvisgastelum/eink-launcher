@@ -96,7 +96,7 @@ const val LAN_BUTTON_SETTLE_MILLIS = 500L
  *   foreground service that keeps it running ([LanSharingService]); if Android refuses the service, sharing stops.
  * - Sharing keeps running when the phone locks or the owner leaves this screen or the launcher: Back, Home, swipes,
  *   another app and the screen turning off leave it on, and the screen is not kept awake. Coming back shows the same
- *   address and PIN. It stops on Stop sharing (here, in the notification or on home), when the Wi-Fi goes or changes,
+ *   address and PIN. It stops on Stop sharing (here or in the notification), when the Wi-Fi goes or changes,
  *   or after [LAN_IDLE_STOP_MILLIS][com.elvisgastelum.einklauncher.lan.LAN_IDLE_STOP_MILLIS] with no computer using it;
  *   it never starts again by itself.
  * - All files access is read again on every resume; without it the server is stopped and screen 21 shows.

@@ -154,16 +154,39 @@ class LanFileServerTest {
     }
 
     @Test
-    fun everyRequestCountsAsActivityForTheIdleStop() {
+    fun signedOutRequestsDoNotCountAsActivityForTheIdleStop() {
         val port = freePort()
         val server = server(listOf(port))
         server.start()
         now += minutesInNanos(10)
+
+        // A device on the Wi-Fi probing the port: the PIN page, a stray path, an unknown host, a refused method.
+        assertTrue(get(port, "/").contains("Enter the PIN shown on the phone."))
+        get(port, "/files?path=")
+        exchange(port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n")
+        exchange(port, "PUT / HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n\r\n")
+        waitUntil { server.openConnections == 0 }
+
         assertEquals(10 * 60_000L, server.activity.idleMillis())
+    }
 
-        get(port, "/")
+    @Test
+    fun aPinFormAndSignedInRequestsCountAsActivityForTheIdleStop() {
+        val port = freePort()
+        val server = server(listOf(port))
+        server.start()
+        now += minutesInNanos(10)
 
-        waitUntil { server.activity.idleMillis() == 0L }
+        val cookie = sessionCookie(postPin(port, "482913"))
+        waitUntil { server.openConnections == 0 }
+        assertEquals(0L, server.activity.idleMillis())
+
+        now += minutesInNanos(10)
+        assertEquals(10 * 60_000L, server.activity.idleMillis())
+        get(port, "/", cookie)
+        waitUntil { server.openConnections == 0 }
+
+        assertEquals(0L, server.activity.idleMillis())
     }
 
     @Test
