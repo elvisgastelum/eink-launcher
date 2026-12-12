@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.data.tasks
 
 import com.elvisgastelum.einklauncher.data.tasks.checklist.ChecklistCodec
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
@@ -25,7 +26,8 @@ internal object TaskCodec {
      * state, MVP-127) is written only when set, and an unknown or missing one reads as none and is kept by [encodeOver];
      * `group` (a Checklist step's group, MVP-133) is written only when set, and a missing or unreadable one reads as none;
      * a Shopping item's `amount` and `aisle` (MVP-132) are written only when set, and a missing or malformed one reads as
-     * none.
+     * none; a Development task's planned `effort` (MVP-128) is written only when set, and a missing one, or a value off
+     * [EffortRules.SCALE], reads as none.
      */
     const val FORMAT_VERSION = 2
 
@@ -56,6 +58,8 @@ internal object TaskCodec {
             // Shopping (MVP-132): optional, written only when set, so a task without them is stored as before.
             task.amount?.let { entry.put("amount", it) }
             task.aisle?.let { entry.put("aisle", it) }
+            // Planned effort (MVP-128): optional, written last and only when set.
+            task.effort?.let { entry.put("effort", it) }
             array.put(entry)
         }
         return array.toString()
@@ -126,6 +130,10 @@ internal object TaskCodec {
             // Shopping (MVP-132): a missing or malformed value reads as none.
             amount = entry.optNumber("amount")?.takeIf { it in 1..ShoppingData.MAX_AMOUNT }?.toInt(),
             aisle = ShoppingRules.normalizeAisle(entry.opt("aisle") as? String),
+            // Planned effort (MVP-128): a value off the scale, or not a number, reads as none.
+            effort = (entry.opt("effort") as? Number)?.toDouble()?.let { stored ->
+                EffortRules.SCALE.firstOrNull { it.toDouble() == stored }
+            },
         ).let { ChecklistCodec.readTask(entry, it) }
     }
 

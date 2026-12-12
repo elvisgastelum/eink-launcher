@@ -44,6 +44,8 @@ data class Task(
     val amount: Int? = null,
     /** The aisle the item is in, by name. */
     val aisle: String? = null,
+    /** A Development task's planned effort (MVP-128): a point of [EffortRules.SCALE], or null for none. Kept under every type. */
+    val effort: Int? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
