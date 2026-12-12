@@ -278,6 +278,29 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun pickingTheSuggestionOfATickedItemKeepsItsEntryByteForByteApartFromDoneAt() = test {
+        val handle = open()
+        val inbox = """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-01T08:00:00Z"}"""
+        val groceries = """{"id":3,"name":"Groceries","type":"shopping","order":3,"createdAt":"2026-12-03T08:00:00Z"}"""
+        // A state from a newer build, which this build reads as none, and a group kept from the list's Checklist days.
+        val unticked = """{"id":1,"project":3,"text":"Milk","priority":"medium","order":1,""" +
+            """"state":"someday","group":"Pack","amount":2,"aisle":"Dairy"}"""
+        val ticked = unticked.replace(""""order":1,""", """"order":1,"doneAt":"2026-12-10T09:00:00Z",""")
+        val bread = """{"id":2,"project":3,"text":"Rye bread","priority":"medium","order":2}"""
+        handle.store.edit {
+            it[storeVersionKey] = 2
+            it[projectsKey] = "[$inbox,$groceries]"
+            it[projectTasksKey] = "[$ticked,$bread]"
+            it[nextIdKey] = 3L
+            it[nextProjectIdKey] = 4L
+        }
+
+        assertEquals(1L, handle.repo.pickSuggestion(projectId = 3L, item = BoughtItem("Milk", amount = 2, aisle = "Dairy")))
+
+        assertEquals("[$unticked,$bread]", handle.store.data.first()[projectTasksKey])
+    }
+
+    @Test
     fun writesToOtherProjectsKeepAShoppingListAndAnUnreadableEntryByteForByte() = test {
         val handle = open()
         val inbox = """{"id":1,"name":"Inbox","type":"to_do","order":1,"createdAt":"2026-12-01T08:00:00Z"}"""
