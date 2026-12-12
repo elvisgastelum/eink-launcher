@@ -319,6 +319,7 @@ Count flashes in the all-apps list, not on home: each clock minute change, page 
 | 14.27 | Tap the task count on home with "Tasks on home: Today", then "This week", then "This month". | Tasks opens on "Today", on "This week", and on "All". Any other period also opens "All". | ☐ Pass ☐ Fail |
 | 14.28 | Set "Swipe left to right" to "Search", force stop the launcher, press Home and swipe left to right. Then set it back to "Tasks". | The changed binding is kept: the swipe opens the all-apps list with the "Search apps" field focused. | ☐ Pass ☐ Fail |
 | 14.29 | Force stop the launcher, press Home and open Tasks. | Every open task and every done task is still there, in the same order, with the same priority and date. | ☐ Pass ☐ Fail |
+| 14.30 | With a hardware keyboard (or `adb shell input keyevent 66`), tap the field, type "Buy milk" and press Enter. Tap the field again and press Enter with it empty. Then long-press a task, tap "Edit", change the text and press Enter. | Enter does what the keyboard's Done key does: "Buy milk" is added, the field empties and loses the cursor, the keyboard closes and the tabs, "Close" and the "Completed · N ›" bar come back. No line break is typed. With the field empty, Enter does nothing and the keyboard stays up. Enter saves the edit and ends it the same way. | ☐ Pass ☐ Fail |
 
 ## 15. LAN sharing on the phone
 

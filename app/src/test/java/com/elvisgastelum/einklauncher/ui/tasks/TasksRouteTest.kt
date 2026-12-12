@@ -1,16 +1,22 @@
 package com.elvisgastelum.einklauncher.ui.tasks
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
@@ -33,10 +39,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -113,6 +121,14 @@ class TasksRouteTest {
     private var visible by mutableStateOf(true)
     private var contentColour = Color.Unspecified
     private var greyColour = Color.Unspecified
+    private var keyboardHides = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() {}
+
+        override fun hide() {
+            keyboardHides++
+        }
+    }
 
     @Before
     fun setUp() {
@@ -143,7 +159,9 @@ class TasksRouteTest {
                                 onDoubleTap = { doubleTaps++ },
                             ),
                         ) {
-                            TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                                TasksRoute(repository, onClose = { closes++ }, locale = locale, zone = zone)
+                            }
                         }
                     }
                 }
@@ -358,6 +376,151 @@ class TasksRouteTest {
         // Outside touch mode Android hands the focus straight back to the field, which then counts as not adding.
         compose.waitUntil(timeoutMillis = 5_000) { tabsExist() && exists("Close") && barExists() }
         assertEquals(0, callerBacks)
+    }
+
+    private fun fieldText() =
+        compose.onNodeWithTag(TASK_FIELD_TAG).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    /**
+     * Presses [key] on a hardware keyboard. On a phone such a key first takes the window out of touch mode, unless the
+     * key comes with [keepTouchMode] (as one the on-screen keyboard passes on does); Compose test input does not pass
+     * through the window root, so that step is done here.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    private fun pressHardwareKey(key: Key, keepTouchMode: Boolean = false) {
+        if (!keepTouchMode) enterTouchMode(on = false)
+        compose.onNodeWithTag(TASK_FIELD_TAG).performKeyInput { pressKey(key) }
+    }
+
+    @Test
+    fun aHardwareEnterWhileAddingAddsTheTaskAndEndsAddingLikeTheKeyboardsDoneKey() {
+        show()
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        pressHardwareKey(Key.Enter)
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals("Buy milk", stored().single().text)
+        assertNotAdding()
+        assertEquals("", fieldText())
+        compose.onNodeWithText("Add a task").assertExists()
+        assertTrue("the on-screen keyboard is asked to close", keyboardHides > 0)
+    }
+
+    @Test
+    fun aNumberPadEnterThatKeepsTouchModeAddsTheTaskAndEndsAddingToo() {
+        show()
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        pressHardwareKey(Key.NumPadEnter, keepTouchMode = true)
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals("Buy milk", stored().single().text)
+        assertNotAdding()
+        assertEquals("", fieldText())
+        assertTrue("the on-screen keyboard is asked to close", keyboardHides > 0)
+    }
+
+    @Test
+    fun aHardwareEnterOnAnEmptyFieldDoesNothingAndLeavesTheKeyboardUp() {
+        show()
+        focusField()
+        assertAdding()
+        pressHardwareKey(Key.Enter)
+        compose.waitForIdle()
+        assertAdding()
+        assertEquals("", fieldText())
+        assertTrue(stored().isEmpty())
+        assertEquals(0, keyboardHides)
+    }
+
+    @Test
+    fun aHardwareEnterSavesAnEditAndEndsIt() {
+        seed("Buy coffee filters")
+        show()
+        waitForText("Buy coffee filters")
+        menu("Buy coffee filters", "Edit")
+        assertAdding()
+        field().performTextReplacement("Buy paper filters")
+        pressHardwareKey(Key.Enter)
+        compose.waitUntil(timeoutMillis = 5_000) { stored().single().text == "Buy paper filters" }
+        waitForText("Add")
+        assertNotAdding()
+        assertEquals("", fieldText())
+        assertTrue("the on-screen keyboard is asked to close", keyboardHides > 0)
+    }
+
+    @Test
+    fun aHardwareEnterOutsideTouchModeAddsTheTaskAndLeavesTheFieldReadyLikeDone() {
+        show(touch = false)
+        focusField()
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsFocused()
+        type("Buy milk")
+        pressHardwareKey(Key.Enter)
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals("Buy milk", stored().single().text)
+        assertEquals("", fieldText())
+        assertTrue(tabsExist() && exists("Close") && barExists())
+        // As after Done outside touch mode, Android hands the focus straight back, so the next task can be typed.
+        compose.onNodeWithTag(TASK_FIELD_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun theKeyboardsDoneKeyStillAddsTheTaskAndEndsAddingAsBefore() {
+        show()
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        field().performImeAction()
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 1 }
+        assertEquals("Buy milk", stored().single().text)
+        assertNotAdding()
+        assertEquals("", fieldText())
+        // Done on an empty field still ends adding and adds nothing.
+        focusField()
+        assertAdding()
+        field().performImeAction()
+        assertNotAdding()
+        assertEquals(1, stored().size)
+    }
+
+    /** Presses Back through the window, as the key arrives on a phone, so a focused node could take it first. */
+    private fun pressBackKey() = compose.runOnUiThread {
+        val decor = compose.activity.window.decorView
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            decor.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        }
+    }
+
+    @Test
+    fun afterAHardwareEnterTheBackKeyStillGoesToTheCaller() {
+        show()
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        pressHardwareKey(Key.Enter)
+        assertNotAdding()
+        pressBackKey()
+        compose.waitUntil(timeoutMillis = 5_000) { callerBacks == 1 }
+    }
+
+    @Test
+    fun afterAHardwareEnterTheFieldTakesTheFocusAgainForTheNextTask() {
+        show()
+        focusField()
+        assertAdding()
+        type("Buy milk")
+        pressHardwareKey(Key.Enter)
+        assertNotAdding()
+        // The next tap on the field puts the phone back in touch mode.
+        enterTouchMode()
+        focusField()
+        assertAdding()
+        type("Call mum")
+        pressHardwareKey(Key.Enter)
+        compose.waitUntil(timeoutMillis = 5_000) { stored().size == 2 }
+        assertNotAdding()
+        assertEquals(listOf("Buy milk", "Call mum"), stored().map { it.text })
     }
 
     @Test
