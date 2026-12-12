@@ -99,6 +99,11 @@ class LanSharingRouteTest {
         compose.waitForIdle()
     }
 
+    private fun dismiss() {
+        compose.runOnIdle { dialog.dismiss() }
+        compose.waitForIdle()
+    }
+
     /** The owner has not ticked "don't ask again": Android would show its dialog again. */
     private fun androidWillAskAgain() {
         shadowOf(compose.activity.packageManager).setShouldShowRequestPermissionRationale(FINE, true)
@@ -900,6 +905,24 @@ class LanSharingRouteTest {
         assertEquals(1, fake.appSettingsOpened)
         assertEquals(0, fake.server.starts)
         assertNotShown("This phone has no settings page to open.")
+    }
+
+    @Test
+    fun aDismissedLocalNetworkDialogRefusesNothingAndStartAsksAgain() {
+        waitingForLocalNetwork()
+        show()
+        tap("Start sharing")
+        // Home, or the activity recreated, before an answer: Android recorded no refusal, so none is shown.
+        dismiss()
+        assertTrue(fake.localNetworkAccess.answers.isEmpty())
+        assertNotShown(LOCAL_NETWORK_REFUSED)
+        assertShown(REASON_LINE, "Start sharing")
+        assertEquals(0, fake.server.starts)
+
+        fake.settle()
+        tap("Start sharing")
+        assertEquals(2, dialog.requests.size)
+        assertEquals(0, fake.server.starts)
     }
 
     @Test

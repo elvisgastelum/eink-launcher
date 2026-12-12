@@ -154,6 +154,14 @@ internal class FakePermissionDialog : ActivityResultRegistry(), ActivityResultRe
         pending = null
         dispatchResult(code, requests.last().associateWith { it in granted })
     }
+
+    /** Closes the open request with no answer, as Android does when it is dismissed or the activity is recreated. */
+    fun dismiss() {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "dismiss on the main thread" }
+        val code = checkNotNull(pending) { "no permission request is open" }
+        pending = null
+        dispatchResult(code, emptyMap<String, Boolean>())
+    }
 }
 
 /**

@@ -93,6 +93,8 @@ internal const val PRIVACY_TEXT =
         "or sends the name. Android may still list the launcher among apps that used location, because it " +
         "counts giving out the name as a location access. If you refuse, the screen shows \"Connected\" and " +
         "sharing works the same.\n\n" +
+        "On Android 17 and later, Start sharing also asks for Android's Nearby devices permission, so computers on " +
+        "your Wi-Fi can reach the phone. It is used only while sharing. If you refuse, sharing does not start.\n\n" +
         "Notification access is optional and off until you turn it on. It is used only to know which apps " +
         "have notifications and how many. The launcher never reads a notification's title, text or contents, " +
         "and keeps the count only in memory. Nothing it reads leaves the phone.\n\n" +
