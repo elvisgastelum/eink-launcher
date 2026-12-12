@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
+import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.StateChange
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
@@ -46,11 +47,16 @@ import java.util.Locale
  * [onBacklogOpenChange] with false), the Backlog tasks under "No epic", and a field that adds to the Backlog.
  *
  * Tapping a box moves its task one state forward (Done stays Done) and long-pressing it picks any state in the "Move
- * to" pop-up; each change is one write through [repository]. Tapping or long-pressing a task's text opens its menu:
- * "Move to…" (the same pop-up), then the caller's [menuItems]. After a change the Undo bar names the task and its new
- * state; Undo puts back what the task held. The bar stays until the next action: another change, Add or Save, starting
- * to type, a menu, the title, ⋯, or opening or leaving the Backlog page (by Back or the system Back). Every action also
- * calls [onAction], so the caller stops keeping a new task in view, as a tap on a To-do task does.
+ * to" pop-up; each change is one write through [repository]. Tapping a task's text opens its page
+ * ([DevelopmentTaskPage], while [taskPageId] is that task's id; [onTaskPageChange] sets it, null closes it, and the page
+ * closes by itself when its task is deleted): its state boxes set the state like the box does, its chips set the planned
+ * effort, and its due date and priority values call [onPickDueDate] and [onPickPriority]. Long-pressing the text opens
+ * the task menu: "Move to…" (the same pop-up), "Effort…" (a pop-up of the planned effort; choosing the current one clears
+ * it), then the caller's [menuItems]. After a change the Undo bar, on the list or on the page it was made on, names the
+ * task and its new state; Undo puts back what the task held. The bar stays until the next action: another change, Add
+ * or Save, starting to type, a menu, the title, ⋯, or opening or leaving the Backlog page or a task page (by Back or the
+ * system Back). Every action also calls [onAction], so the caller stops keeping a new task in view, as a tap on a To-do
+ * task does.
  *
  * Add and Save pass the field's text to [onSubmit] with the state a new task gets: To do on the list, Backlog on the
  * Backlog page. The caller owns the field ([text], [editingId]), the task to keep in view ([followId]) and the writes of
@@ -63,6 +69,10 @@ internal fun DevelopmentScreen(
     tasks: List<Task>,
     backlogOpen: Boolean,
     onBacklogOpenChange: (Boolean) -> Unit,
+    taskPageId: Long?,
+    onTaskPageChange: (Long?) -> Unit,
+    onPickDueDate: (Task) -> Unit,
+    onPickPriority: (Task) -> Unit,
     calendar: TaskCalendar,
     locale: Locale,
     text: String,
@@ -89,13 +99,14 @@ internal fun DevelopmentScreen(
     val writing = remember { mutableSetOf<Pair<Long, DevelopmentState>>() }
     // The tasks whose Undo is still being written: a box tap on one waits for it, so the task never jumps two states.
     val undoing = remember { mutableSetOf<Long>() }
-    // The page the Undo belongs to: leaving or opening the Backlog by any way (the system Back included) ends it. Saved,
-    // so a configuration change keeps it.
-    var undoPage by rememberSaveable { mutableStateOf(backlogOpen) }
-    val pageLeft = undoPage != backlogOpen
+    // The page the Undo belongs to: leaving or opening the Backlog or a task page by any way (the system Back included)
+    // ends it. Saved, so a configuration change keeps it.
+    val pageKey = "$backlogOpen/$taskPageId"
+    var undoPage by rememberSaveable { mutableStateOf(pageKey) }
+    val pageLeft = undoPage != pageKey
     LaunchedEffect(pageLeft) {
         if (pageLeft) {
-            undoPage = backlogOpen
+            undoPage = pageKey
             undo = null
             // Leaving the page is an action, so a change still being written there brings no Undo to the other page.
             actions++
@@ -139,9 +150,28 @@ internal fun DevelopmentScreen(
             onChoose = { move(task, states[it]) },
         )
     }
+    val pickEffort: (Task) -> Unit = { task ->
+        act()
+        val scale = EffortRules.SCALE
+        popUps.showChoice(
+            title = EFFORT_TITLE,
+            options = scale.map(::effortLabel),
+            current = scale.indexOf(task.effort).takeIf { it >= 0 },
+            onChoose = { index ->
+                val points = scale[index]
+                scope.launchWrite { repository.setEffort(task.id, if (task.effort == points) null else points) }
+            },
+        )
+    }
     val openMenu: (Task) -> Unit = { task ->
         act()
-        popUps.showTaskMenu(task.text, listOf(TaskMenuItem("$MOVE_TO_TITLE…") { pickState(task) }) + menuItems(task))
+        popUps.showTaskMenu(
+            task.text,
+            listOf(
+                TaskMenuItem("$MOVE_TO_TITLE…") { pickState(task) },
+                TaskMenuItem("$EFFORT_TITLE…") { pickEffort(task) },
+            ) + menuItems(task),
+        )
     }
     val undoBar: (@Composable () -> Unit)? = undo?.let { change ->
         undoTask?.let { task ->
@@ -167,7 +197,39 @@ internal fun DevelopmentScreen(
     val entries = remember(tasks, calendar, locale, backlogOpen) {
         if (backlogOpen) backlogEntries(tasks, ::taskTitle, subtitle) else listEntries(tasks, ::taskTitle, subtitle)
     }
+    val pageTask = taskPageId?.let { id -> tasks.firstOrNull { it.id == id } }
+    // A deleted task closes its page.
+    val pageGone = taskPageId != null && pageTask == null
+    LaunchedEffect(pageGone) { if (pageGone) onTaskPageChange(null) }
     val newState = if (backlogOpen) DevelopmentState.BACKLOG else DevelopmentState.TO_DO
+    if (pageTask != null) {
+        DevelopmentTaskPage(
+            task = pageTask,
+            projectName = projectName,
+            calendar = calendar,
+            locale = locale,
+            onSetState = { state -> move(pageTask, state) },
+            onSetEffort = { points ->
+                act()
+                scope.launchWrite { repository.setEffort(pageTask.id, points) }
+            },
+            onPickDueDate = {
+                act()
+                onPickDueDate(pageTask)
+            },
+            onPickPriority = {
+                act()
+                onPickPriority(pageTask)
+            },
+            onBack = {
+                act()
+                onTaskPageChange(null)
+            },
+            bottomBar = undoBar,
+            modifier = modifier,
+        )
+        return
+    }
     // The list and the Backlog page each start on their first page with a fresh field focus.
     key(backlogOpen) {
         TasksScreen(
@@ -222,6 +284,10 @@ internal fun DevelopmentScreen(
                     onTap = { task, item -> move(task, item.state.next()) },
                     onPick = pickState,
                     onOpen = openMenu,
+                    onOpenPage = { task ->
+                        act()
+                        onTaskPageChange(task.id)
+                    },
                     onOpenBacklog = {
                         act()
                         onBacklogOpenChange(true)

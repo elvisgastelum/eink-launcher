@@ -51,8 +51,9 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
  * pages the To-do list: the area is measured, each entry's height is computed at its width, [taskPages] splits the
  * [entryBlocks] (a header stays with the entry under it), and only the current page is composed; swipes and the page
  * dots turn pages. The page is clamped when the list shrinks. When the task [followId] lands on another page, that page
- * is shown. A row's box calls [onTap] with the next state or [onPick]; its text calls [onOpen]; the Backlog row
- * calls [onOpenBacklog].
+ * is shown. A row's box calls [onTap] with the next state or [onPick]; a tap on its text calls [onOpenPage] and a
+ * long-press on it [onOpen]; the Backlog row calls [onOpenBacklog]. A task with planned effort shows it boxed at its
+ * row's right end, and its height is measured in the width left of the badge.
  */
 @Composable
 internal fun DevelopmentPagedList(
@@ -61,6 +62,7 @@ internal fun DevelopmentPagedList(
     onTap: (Task, DevelopmentEntry.Item) -> Unit,
     onPick: (Task) -> Unit,
     onOpen: (Task) -> Unit,
+    onOpenPage: (Task) -> Unit,
     onOpenBacklog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -75,6 +77,8 @@ internal fun DevelopmentPagedList(
         note = EInkTheme.typography.body,
         small = EInkTheme.spacing.XS,
         padding = EInkTheme.spacing.S,
+        effort = EInkTheme.typography.label,
+        effortPadding = EInkTheme.spacing.XS,
         minHeight = EInkTheme.sizes.MinTouchTarget,
     )
     val heights = remember(entries, area.width, measurer, density, styles) {
@@ -108,7 +112,7 @@ internal fun DevelopmentPagedList(
             Column {
                 pages.getOrNull(shown).orEmpty().forEach { block ->
                     blocks[block].forEach { index ->
-                        Entry(entries[index], onTap, onPick, onOpen, onOpenBacklog)
+                        Entry(entries[index], onTap, onPick, onOpen, onOpenPage, onOpenBacklog)
                     }
                 }
             }
@@ -122,6 +126,7 @@ private fun Entry(
     onTap: (Task, DevelopmentEntry.Item) -> Unit,
     onPick: (Task) -> Unit,
     onOpen: (Task) -> Unit,
+    onOpenPage: (Task) -> Unit,
     onOpenBacklog: () -> Unit,
 ) {
     val content = EInkTheme.colors.content
@@ -146,6 +151,8 @@ private fun Entry(
                 onTap = { onTap(entry.task, entry) },
                 onPick = { onPick(entry.task) },
                 onOpen = { onOpen(entry.task) },
+                onOpenPage = { onOpenPage(entry.task) },
+                effort = entry.task.effort,
                 grey = done || entry.task.priority == TaskPriority.LOW,
                 struck = done,
             )
@@ -182,6 +189,8 @@ private data class EntryStyles(
     val note: TextStyle,
     val small: Dp,
     val padding: Dp,
+    val effort: TextStyle,
+    val effortPadding: Dp,
     val minHeight: Dp,
 )
 
@@ -202,10 +211,16 @@ private fun entryHeightPx(
     when (entry) {
         is DevelopmentEntry.Header ->
             textHeight(entry.label.uppercase(), styles.header) + styles.padding.roundToPx() + styles.small.roundToPx()
-        is DevelopmentEntry.Item -> taskRowHeightPx(
-            measurer, density, styles.title, styles.subtitle, STATE_BOX_GAP, styles.padding, styles.minHeight,
-            entry.title, entry.subtitle, widthPx,
-        )
+        is DevelopmentEntry.Item -> {
+            // The effort badge (and the gap before it) comes out of the width the title wraps in.
+            val badge = entry.task.effort?.let {
+                effortBadgeWidthPx(measurer, density, styles.effort, styles.effortPadding, styles.padding, it)
+            } ?: 0
+            taskRowHeightPx(
+                measurer, density, styles.title, styles.subtitle, STATE_BOX_GAP, styles.padding, styles.minHeight,
+                entry.title, entry.subtitle, widthPx - badge,
+            )
+        }
         is DevelopmentEntry.Note ->
             textHeight(entry.note, styles.note) + textHeight(entry.prompt, styles.note) + 2 * styles.padding.roundToPx()
         is DevelopmentEntry.BacklogLink -> maxOf(
