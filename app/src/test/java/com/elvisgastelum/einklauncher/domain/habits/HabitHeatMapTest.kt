@@ -95,6 +95,26 @@ class HabitHeatMapTest {
     }
 
     @Test
+    fun aCountHabitsShadesAtSmallTargetsFollowTheQuarterAndHalfRule() {
+        // For each target, the shade of a day at each count from 0 to the target.
+        val expected = mapOf(
+            1 to listOf(EMPTY, BLACK),
+            2 to listOf(EMPTY, DARK, BLACK),
+            3 to listOf(EMPTY, LIGHT, DARK, BLACK),
+            // One of five is under a quarter, so it shows as empty.
+            5 to listOf(EMPTY, EMPTY, LIGHT, DARK, DARK, BLACK),
+        )
+        expected.forEach { (target, shades) ->
+            val water = habit(kind = HabitKind.COUNT, target = target)
+            val actual = (0..target).map { count ->
+                val days = if (count > 0) mapOf(dec(10) to count) else emptyMap()
+                HabitHeatMap.page(water, days, uk, back = 0).day(dec(10)).shade
+            }
+            assertEquals("target $target", shades, actual)
+        }
+    }
+
+    @Test
     fun onlyTodayIsOutlined() {
         val map = HabitHeatMap.page(habit(), emptyMap(), uk, back = 0)
         assertEquals(listOf(today), map.weeks.flatten().filter { it.isToday }.map { it.date })
