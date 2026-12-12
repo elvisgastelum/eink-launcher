@@ -57,9 +57,16 @@ The phone drawings show text size M on a 720 × 1440 screen. They are proportion
 - Lists page with dots and never scroll. There is no animation.
 - Settings rows show the name with the value below. Section headers are uppercase.
 
-### Known deviation
+### Known deviations
 
 Android stops apps from listening on ports below 1024, and the HiBreak S refuses port 80, so the LAN page is served on 8080. The owner chose to keep `http://<name>.local:8080` (2026-12-11). Screens 23, 26 and 27 show the address without the port; screens 28 onward show it with the port, as the phone serves it. When the address is too long for one line, the phone shrinks it to fit.
+
+Day cells on a habit's month page can be narrower than the 48 dp touch minimum (MVP-135, accepted 2026-12-12). This is the same squeeze as the due date page's grid, which ships 46.9 dp cells.
+
+- **Where:** the page is a paged screen, so its 7 columns share what is left after the 16 dp left margin and the 48 dp dots strip: (screen width − 64 dp) / 7.
+- **Width:** 42 dp on a 360 dp screen (296 dp for 7 cells), 48 dp at 400 dp, and 50 dp on the HiBreak S.
+- **Height:** every cell stays at least 48 dp tall.
+- **The only way to 48 dp:** a month page without the dots strip.
 
 ## Standards (measured on the HiBreak S)
 
