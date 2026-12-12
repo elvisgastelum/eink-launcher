@@ -529,6 +529,35 @@ class ShoppingRouteTest {
     }
 
     @Test
+    fun anAisleNoLongerListedLeavesTheSuggestionAndThePickerShowsNoAisle() {
+        val id = makeProject("Groceries", ProjectType.SHOPPING)
+        runBlocking { repository.addAisle(id, "Pet food") }
+        item("Dog food", id, 2, "Pet food", done = true)
+        item("Napkins", id, aisle = "Pet food")
+        runBlocking { repository.deleteAisle(id, "Pet food") }
+        show()
+        switchTo("Groceries")
+        waitForText("Napkins")
+        // The items keep the name; the picker shows it as No aisle.
+        assertEquals("Pet food", stored("Napkins", id)!!.aisle)
+        longPress("Napkins")
+        popUpAction("Aisle").performClick()
+        waitForText("No aisle")
+        action("No aisle").assertIsSelected()
+        action("Back").performClick()
+        waitForText("Napkins")
+        assertEquals("Pet food", stored("Napkins", id)!!.aisle)
+        // The suggestion leaves the aisle out while it is not listed, and shows it again once it is.
+        enterTouchMode()
+        compose.onNodeWithTag(TASK_FIELD_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag(TASK_FIELD_TAG).performTextInput("do")
+        waitForText("Dog food ×2")
+        assertTrue(!exists("Dog food ×2 · Pet food"))
+        runBlocking { repository.addAisle(id, "Pet food") }
+        waitForText("Dog food ×2 · Pet food")
+    }
+
+    @Test
     fun changingTheTypeAwayAndBackKeepsTheAislesAndAmounts() {
         groceries()
         show()

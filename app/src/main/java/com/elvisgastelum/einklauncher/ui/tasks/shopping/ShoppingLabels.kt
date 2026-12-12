@@ -8,9 +8,14 @@ import com.elvisgastelum.einklauncher.ui.tasks.showConfirmation
 /** The amount at a row's end: "×2" (U+00D7), or null without an amount. */
 internal fun amountLabel(amount: Int?): String? = amount?.let { "×$it" }
 
-/** A suggestion under the add field: "Milk ×2 · Dairy", "Milk · Dairy", "Milk ×2" or "Milk". */
-internal fun suggestionLabel(item: BoughtItem): String =
-    listOfNotNull(listOfNotNull(item.text, amountLabel(item.amount)).joinToString(" "), item.aisle).joinToString(" · ")
+/**
+ * A suggestion under the add field: "Milk ×2 · Dairy", "Milk · Dairy", "Milk ×2" or "Milk". The aisle shows only while
+ * it is one of [aisles] (case ignored); the item keeps it either way.
+ */
+internal fun suggestionLabel(item: BoughtItem, aisles: List<String>): String {
+    val aisle = item.aisle?.takeIf { name -> aisles.any { it.equals(name, ignoreCase = true) } }
+    return listOfNotNull(listOfNotNull(item.text, amountLabel(item.amount)).joinToString(" "), aisle).joinToString(" · ")
+}
 
 /**
  * The heading of each of [sections], by the id of its first item: the aisle's name, "In the cart" for the cart, and

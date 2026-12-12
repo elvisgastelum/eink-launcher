@@ -292,15 +292,17 @@ private fun ItemAislePage(
     onSetAisle: (Long, String?) -> Unit,
     modifier: Modifier,
 ) {
-    // "No aisle" first, then every aisle; the item's own, whatever its case, is the picked one.
+    // "No aisle" first, then every aisle; the item's own, whatever its case, is the picked one. An aisle no longer
+    // listed shows as "No aisle", and the item keeps its name until another is picked.
     val choices: List<String?> = listOf<String?>(null) + aisles
+    val own = aisles.firstOrNull { it.equals(item.aisle, ignoreCase = true) }
     PageColumn(modifier) {
         TasksTitleRow("Aisle", "Back", onAction = state::back)
         ItemLine(item)
         var page by rememberSaveable { mutableIntStateOf(0) }
         PagedRows(choices.size, page, { page = it }, Modifier.weight(1f), empty = {}) { index ->
             val choice = choices[index]
-            val picked = if (choice == null) item.aisle == null else choice.equals(item.aisle, ignoreCase = true)
+            val picked = choice == own
             AisleRow(choice ?: "No aisle", role = Role.RadioButton, selected = picked) {
                 onSetAisle(item.id, choice)
                 state.close()
