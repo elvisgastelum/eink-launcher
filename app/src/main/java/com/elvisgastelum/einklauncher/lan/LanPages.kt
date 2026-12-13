@@ -86,11 +86,12 @@ class LanPages(private val title: String, private val clock: Clock) {
     private val taskPages = LanTaskPages(title)
 
     /**
-     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Two styles: every
-     * page's, and the Tasks pages', which add [LanAssets.TASKS_STYLE] so the other pages stay as they were.
+     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Three styles: every
+     * page's, the Tasks pages', which add [LanAssets.TASKS_STYLE] so the other pages stay as they were, and a Habit
+     * tracker's, which adds [LanAssets.HABITS_STYLE] to the Tasks pages' so they stay as they were too.
      */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)}; " +
+        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)} ${sha256(HABITS_PAGE_STYLE)}; " +
             "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
@@ -147,6 +148,10 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
      */
     internal fun tasksPage(view: TasksView, dialog: TasksDialog? = null): String =
         layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.body(view, dialog), style = TASKS_PAGE_STYLE)
+
+    /** A Habit tracker's page: its habits' year, this month or the list ([LanHabitPages]). */
+    internal fun habitsPage(view: HabitsView): String =
+        layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.habitsBody(view), style = HABITS_PAGE_STYLE)
 
     /**
      * Screen 27: one folder. [segments] are the folder's names from the root; [entries] are its rows in
@@ -645,5 +650,8 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
         /** The style of every page; the Tasks pages add theirs ([TASKS_PAGE_STYLE]). */
         private const val PAGE_STYLE = STYLE + LanAssets.FILES_STYLE
         private const val TASKS_PAGE_STYLE = PAGE_STYLE + LanAssets.TASKS_STYLE
+
+        /** A Habit tracker's page: the Tasks pages' style and the squares' ([LanAssets.HABITS_STYLE]). */
+        private const val HABITS_PAGE_STYLE = TASKS_PAGE_STYLE + LanAssets.HABITS_STYLE
     }
 }

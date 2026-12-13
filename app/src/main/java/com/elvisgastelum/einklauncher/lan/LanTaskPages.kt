@@ -69,13 +69,15 @@ internal sealed interface TasksDialog {
  * - Shopping: the aisles in the list's order, then "In the cart", each item with its amount ("×2").
  * - Checklist: its groups, the line with its date and progress, and Set date and Reset in its ⋯ menu.
  * - To-do: All, Today and This week, the open tasks of the tab (High first with "!", Low grey), and Done last.
- * - Development and Habit tracker: one line saying they open on the phone for now.
+ * - Development: one line saying it opens on the phone for now.
+ * - Habit tracker: its habits' days ([habitsBody], [LanHabitPages]).
  *
  * Plain HTML forms do every change, so nothing needs a script: a tick box is a button that POSTs, each ⋯ menu holds
  * links to dialogs that are their own GET pages, and each dialog POSTs to its own address. Every name and text from
  * the phone goes through [escape].
  */
 internal class LanTaskPages(private val title: String) {
+    private val habitPages = LanHabitPages()
 
     fun body(view: TasksView, dialog: TasksDialog?): String {
         val project = view.project
@@ -95,6 +97,17 @@ internal class LanTaskPages(private val title: String) {
 ${topLine(view)}
 $content
 </main>$dialogBlock"""
+    }
+
+    /** A Habit tracker's page: the same top line and header as a list, then its habits in the view's mode. */
+    fun habitsBody(view: HabitsView): String {
+        val tasksView = TasksView(snapshot = view.read.tasks, project = view.project)
+        return """
+<main class="files-page tasks-page habits-page" id="tasks">
+${topLine(tasksView)}
+${header(tasksView, view.project)}
+${habitPages.content(view)}
+</main>"""
     }
 
     /** "E-Ink Launcher › Tasks · Work ▾": the site's name back to the hub, then the project switcher. */

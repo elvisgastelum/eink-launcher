@@ -1,7 +1,10 @@
 package com.elvisgastelum.einklauncher.lan
 
+import com.elvisgastelum.einklauncher.data.tasks.HabitsSnapshot
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.data.tasks.TasksSnapshot
+import com.elvisgastelum.einklauncher.domain.habits.Habit
+import com.elvisgastelum.einklauncher.domain.habits.HabitRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
@@ -32,8 +35,9 @@ import java.time.format.DateTimeParseException
  * - Every change is one call of [TasksRepository] (one DataStore edit, under the phone's own rules), checked first
  *   against a fresh [TasksRepository.snapshot] with the phone's limits: text not blank, an amount of 1 to 999, a
  *   listed aisle or group, a real date, a known priority. Nothing is cached between requests.
- * - Development and Habit tracker projects show on the computer as a note that they open on the phone; nothing
- *   changes them from here until their own pages (MVP-137, MVP-139).
+ * - A Habit tracker shows its habits' days ([LanHabitPages]); a click on a day of this year up to today ticks or unticks
+ *   it as the phone's month page does, and nothing else changes it from here. Development projects show a note that
+ *   they open on the phone, and nothing changes them from here until their own pages (MVP-137).
  * - A file that cannot be read shows a page saying so, never an empty list; a change the file cannot take (a full
  *   disk) shows a page saying so too, and nothing changes.
  */
@@ -45,14 +49,24 @@ internal class LanTasks(
     /** One read of the tasks file; null when it cannot be read or does not answer within [timeoutMs]. */
     fun read(timeoutMs: Long = readTimeoutMs): TasksSnapshot? = runBlocking { withTimeoutOrNull(timeoutMs) { repository.snapshot() } }
 
-    /** `GET /tasks`: the list of the project in `?project=`, or of the project Tasks opens on (as the phone). */
+    /** One read of the tasks file with its habits; null when it cannot be read or does not answer in time. */
+    private fun readHabits(): HabitsSnapshot? = runBlocking { withTimeoutOrNull(readTimeoutMs) { repository.habitsSnapshot() } }
+
+    /**
+     * `GET /tasks`: the list of the project in `?project=`, or of the project Tasks opens on (as the phone); for a Habit
+     * tracker, its habits in the view of `?view=`.
+     */
     fun listPage(request: HttpRequest): HttpResponse = answer {
-        val snapshot = read() ?: refuse(unreadable())
+        val read = readHabits() ?: refuse(unreadable())
+        val snapshot = read.tasks
         val tab = tabOf(request.query["tab"])
         val project = if ("project" in request.query) {
             projectOf(snapshot, request.query["project"])
         } else {
             ProjectRules.firstToOpen(snapshot.projects)
+        }
+        if (project?.type == ProjectType.HABIT_TRACKER) {
+            return@answer HttpResponse.html(200, pages.habitsPage(HabitsView(read = read, project = project, mode = HabitsMode.of(request.query["view"]))))
         }
         HttpResponse.html(200, pages.tasksPage(TasksView(snapshot, project, tab)))
     }
@@ -88,6 +102,7 @@ internal class LanTasks(
     fun write(request: HttpRequest): HttpResponse = answer {
         if (request.contentLength > MAX_FORM_BYTES) refuse(message(413, "The form is too large.", "Open Tasks", TASKS_PATH))
         val form = LanFileActions.readForm(request) ?: refuse(message(400, "The form could not be read.", "Open Tasks", TASKS_PATH))
+        if (request.path == HABIT_DAY_PATH) return@answer fixDay(request, form)
         val place = place(request)
         when (request.path) {
             ADD_PATH -> add(request, place, form)
@@ -175,6 +190,43 @@ internal class LanTasks(
             this.place(request)
             refuse(message(404, "This project is no longer on the phone.", "Open Tasks", TASKS_PATH))
         }
+    }
+
+    /**
+     * `POST /tasks/habit-day?project=&habit=`: a click on a day of the habit's squares does what a tap on the phone's month
+     * page does ([TasksRepository.fixHabitDay]). Only a day of this year up to today can be fixed; any other day, or a
+     * habit that is not the Habit tracker's, stores nothing. The habit and its project are checked again inside the edit.
+     */
+    private fun fixDay(request: HttpRequest, form: LanFileActions.Form): HttpResponse {
+        val (place, habits) = habitPlace(request)
+        val habit = habitOf(request, place, habits)
+        val today = place.snapshot.calendar.today
+        val date = form.single("date")?.let(::parseDate) ?: refuse(badInput(place, "That day couldn't be read."))
+        if (date.isAfter(today)) refuse(badInput(place, "A future day can't be ticked."))
+        if (date.year != today.year) refuse(badInput(place, "Only the days of ${today.year} can be ticked here."))
+        val fixed = store(place) { repository.fixHabitDayIn(projectId = place.project.id, id = habit.id, date = date) }
+        if (!fixed) {
+            // A fresh read refuses with the 404 (project or habit gone) or 400 (no longer a Habit tracker) page.
+            val (now, nowHabits) = habitPlace(request)
+            habitOf(request, now, nowHabits)
+            refuse(message(404, HABIT_GONE, "Open ${place.project.name}", place.listHref))
+        }
+        return HttpResponse.redirect(habitsHref(place.project.id, HabitsMode.of(request.query["view"])))
+    }
+
+    /** The Habit tracker of the request with its habits in list order; any other project is refused. */
+    private fun habitPlace(request: HttpRequest): Pair<Place, List<Habit>> {
+        val read = readHabits() ?: refuse(unreadable())
+        val project = projectOf(read.tasks, request.query["project"])
+        val place = Place(snapshot = read.tasks, project = project, tab = TaskFilter.ALL)
+        if (project.type != ProjectType.HABIT_TRACKER) refuse(badInput(place, "Only a Habit tracker has habits."))
+        return place to HabitRules.ofProject(read.habits, project.id)
+    }
+
+    /** The habit in `?habit=`, which must be one of the project's own. */
+    private fun habitOf(request: HttpRequest, place: Place, habits: List<Habit>): Habit {
+        val id = idOf(request.query["habit"])
+        return habits.firstOrNull { it.id == id } ?: refuse(message(404, HABIT_GONE, "Open ${place.project.name}", place.listHref))
     }
 
     /** The Due date dialog of a To-do task (`?task=`), or the date of a Checklist (no task). */
@@ -297,14 +349,15 @@ internal class LanTasks(
         const val DELETE_PATH = "/tasks/delete"
         const val CLEAR_CHECKED_PATH = "/tasks/clear-checked"
         const val RESET_PATH = "/tasks/reset"
+        const val HABIT_DAY_PATH = "/tasks/habit-day"
 
         /** GET pages that only show a dialog (or the edit field); a POST to the same address saves it. */
         val DIALOG_ROUTES = setOf(EDIT_PATH, DATE_PATH, PRIORITY_PATH, DELETE_PATH, CLEAR_CHECKED_PATH, RESET_PATH)
 
-        /** Every route that changes tasks: the dialogs' POSTs, Add, and the tick box. */
-        val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH
+        /** Every route that changes tasks: the dialogs' POSTs, Add, the tick box, and a habit's day. */
+        val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH + HABIT_DAY_PATH
 
-        /** The types the computer shows as lists and may change; Development and Habit tracker stay on the phone. */
+        /** The types the computer shows as lists and whose tasks it may change; Development and Habit tracker are not. */
         val COMPUTER_TYPES = setOf(ProjectType.SIMPLE_LIST, ProjectType.SHOPPING, ProjectType.CHECKLIST, ProjectType.TO_DO)
 
         /** Room for a long task (several thousand characters once encoded) and the other fields. */
@@ -318,11 +371,15 @@ internal class LanTasks(
         private const val NO_PROJECT_DATE = "Only a Checklist has a date."
         private const val NO_CLEAR_CHECKED = "Only a Shopping list has Clear checked."
         private const val NO_RESET = "Only a Checklist has Reset."
+        private const val HABIT_GONE = "This habit is no longer on the phone."
 
-        /** What the computer says of a project it does not show yet (Development and Habit tracker). */
+        /**
+         * What the computer says of a project whose tasks it does not change: a Development project opens on the phone for
+         * now, and a Habit tracker changes only by its habits' days.
+         */
         fun phoneOnlyNote(type: ProjectType): String = when (type) {
             ProjectType.DEVELOPMENT -> "Development projects open on the phone for now."
-            ProjectType.HABIT_TRACKER -> "Habit trackers open on the phone for now."
+            ProjectType.HABIT_TRACKER -> "Habit trackers have no tasks to change here."
             else -> "This project opens on the phone for now."
         }
 
@@ -346,6 +403,13 @@ internal class LanTasks(
         /** `/tasks?project=3&tab=today`; every part is digits or a fixed word, so nothing needs encoding. */
         fun listHref(projectId: Long, tab: TaskFilter = TaskFilter.ALL): String =
             "$TASKS_PATH?project=$projectId" + tabParam(tab)?.let { "&tab=$it" }.orEmpty()
+
+        /** A Habit tracker's page in [mode]: `/tasks?project=3`, `&view=month` or `&view=list`. */
+        fun habitsHref(projectId: Long, mode: HabitsMode): String = listHref(projectId) + mode.param?.let { "&view=$it" }.orEmpty()
+
+        /** Where a click on a day of [habitId] goes, back to [mode] after the fix. */
+        fun habitDayHref(projectId: Long, habitId: Long, mode: HabitsMode): String =
+            "$HABIT_DAY_PATH?project=$projectId&habit=$habitId" + mode.param?.let { "&view=$it" }.orEmpty()
 
         /** A dialog or write route of [projectId], for [taskId] when it is about one task. */
         fun actionHref(route: String, projectId: Long, tab: TaskFilter = TaskFilter.ALL, taskId: Long? = null): String =

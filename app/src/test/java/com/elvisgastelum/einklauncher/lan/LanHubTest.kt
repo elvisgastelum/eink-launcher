@@ -274,7 +274,8 @@ class LanHubTest {
         assertFalse(hubCss.contains(".tasks-page"))
         assertTrue(tasksCss.contains(".tasks-page"))
         val csp = get("/tasks", cookie).header("Content-Security-Policy")!!
-        assertTrue(csp, csp.contains("style-src $hubHash $tasksHash;"))
+        // The third style is a Habit tracker's page (LanHabitsTest).
+        assertTrue(csp, csp.contains("style-src $hubHash $tasksHash '"))
     }
 
     @Test
