@@ -515,6 +515,25 @@ class LanHabitsTest {
     }
 
     @Test
+    fun inEarlyJanuaryLastYearsDaysKeepTheirShadesButOnlyThisYearsClick() {
+        site.clock.now = Instant.parse("2027-01-02T12:00:00Z")
+        site.seed { fixHabitDay(read, LocalDate.of(2026, 12, 31)) }
+
+        val list = section(site.get("/tasks?project=$tracker&view=list", cookie).bodyText(), read)
+
+        assertEquals(listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)), squares(list).map { it.date })
+        // 27 to 30 December missed, 31 December done: drawn as on the phone's list, but not buttons.
+        assertTrue(list, list.contains("""<span class="sq s0"></span>""".repeat(4) + """<span class="sq s3"></span><button"""))
+        val year = section(site.get("/tasks?project=$tracker", cookie).bodyText(), read)
+        assertEquals(listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)), squares(year).map { it.date })
+        val before = stored()
+        val refused = site.post("/tasks/habit-day?project=$tracker&habit=$read&view=list", cookie, "date" to "2026-12-31")
+        assertEquals(400, refused.status)
+        assertTrue(refused.bodyText().contains("Only the days of 2027 can be ticked here."))
+        assertEquals(before, stored())
+    }
+
+    @Test
     fun aHabitTrackerWithoutHabitsSaysSo() {
         val empty = site.seed { createProject(name = "New", type = ProjectType.HABIT_TRACKER)!! }
         for (view in listOf("", "&view=month", "&view=list")) {

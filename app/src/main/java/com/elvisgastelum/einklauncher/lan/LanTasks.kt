@@ -209,7 +209,7 @@ internal class LanTasks(
             // A fresh read refuses with the 404 (project or habit gone) or 400 (no longer a Habit tracker) page.
             val (now, nowHabits) = habitPlace(request)
             habitOf(request, now, nowHabits)
-            refuse(message(404, HABIT_GONE, "Open ${place.project.name}", place.listHref))
+            refuse(message(status = 404, text = HABIT_GONE, linkLabel = "Open ${place.project.name}", linkHref = place.listHref))
         }
         return HttpResponse.redirect(habitsHref(place.project.id, HabitsMode.of(request.query["view"])))
     }
@@ -226,7 +226,8 @@ internal class LanTasks(
     /** The habit in `?habit=`, which must be one of the project's own. */
     private fun habitOf(request: HttpRequest, place: Place, habits: List<Habit>): Habit {
         val id = idOf(request.query["habit"])
-        return habits.firstOrNull { it.id == id } ?: refuse(message(404, HABIT_GONE, "Open ${place.project.name}", place.listHref))
+        return habits.firstOrNull { it.id == id }
+            ?: refuse(message(status = 404, text = HABIT_GONE, linkLabel = "Open ${place.project.name}", linkHref = place.listHref))
     }
 
     /** The Due date dialog of a To-do task (`?task=`), or the date of a Checklist (no task). */

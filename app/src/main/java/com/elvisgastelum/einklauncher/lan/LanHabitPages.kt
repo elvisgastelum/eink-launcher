@@ -131,7 +131,7 @@ internal class LanHabitPages {
         val cells = monthCells(YearMonth.from(today), firstDay).joinToString("") { date ->
             when {
                 date == null -> "<span></span>"
-                isFixable(date, today) -> {
+                isFixable(date = date, today = today) -> {
                     val shade = HabitStats.shade(habit, days, date = date, today = today)
                     square(view, habit, days, date, shade, kind = "day", text = date.dayOfMonth.toString())
                 }
@@ -153,7 +153,9 @@ internal class LanHabitPages {
 
     /**
      * One day in [shade]: a button that POSTs its date when it can be fixed, on when done and part-way for a count short
-     * of its target, as the phone's month page; otherwise an empty square.
+     * of its target, as the phone's month page. Any other day is only drawn: in its shade (last year's days on the list in
+     * early January), or as nothing when the map leaves it blank (days after today, and other years' days of the year's
+     * first and last weeks).
      */
     private fun square(
         view: HabitsView,
@@ -165,7 +167,10 @@ internal class LanHabitPages {
         text: String = "",
     ): String {
         val today = view.read.tasks.calendar.today
-        if (!isFixable(date, today)) return """<span class="$kind blank"></span>"""
+        if (!isFixable(date = date, today = today)) {
+            val drawn = if (shade == HabitShade.BLANK) "blank" else shadeClass(shade)
+            return """<span class="$kind $drawn"></span>"""
+        }
         val count = view.read.history.count(habit.id, date)
         val checked = when {
             HabitRules.isDone(habit, count) -> "true"
