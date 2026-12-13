@@ -249,6 +249,39 @@ class HabitDayFixTest {
         assertFalse(store.data.first().asMap().containsKey(historyKey))
     }
 
+    @Test
+    fun theComputersFixLandsOnlyOnAHabitOfItsHabitTrackerAsThePhonesWould() = test {
+        val store = CountingStore()
+        val repo = repo(store)
+        val habits = repo.createProject("Habits", ProjectType.HABIT_TRACKER)!!
+        val others = repo.createProject("Others", ProjectType.HABIT_TRACKER)!!
+        val read = repo.addHabit(habits, draft("Read"))!!
+        val water = repo.addHabit(habits, draft("Water", HabitKind.COUNT, target = 8))!!
+        val day = today.minusDays(3)
+
+        assertTrue(repo.fixHabitDayIn(projectId = habits, id = read, date = day))
+        assertTrue(repo.fixHabitDayIn(projectId = habits, id = water, date = day))
+        assertEquals(1, repo.habitHistory.first().count(read, day))
+        assertEquals(8, repo.habitHistory.first().count(water, day))
+        assertTrue(repo.fixHabitDayIn(projectId = habits, id = water, date = day))
+        assertEquals(0, repo.habitHistory.first().count(water, day))
+        val before = store.data.first()
+        val edits = store.edits
+
+        // Another project's id, a future day, an unknown habit, and a project that is no longer a Habit tracker.
+        assertFalse(repo.fixHabitDayIn(projectId = others, id = read, date = day))
+        assertFalse(repo.fixHabitDayIn(projectId = habits, id = read, date = today.plusDays(1)))
+        assertFalse(repo.fixHabitDayIn(projectId = habits, id = 999L, date = day))
+        repo.setProjectType(habits, ProjectType.SIMPLE_LIST)
+        val listed = store.data.first()
+        assertFalse(repo.fixHabitDayIn(projectId = habits, id = read, date = day))
+
+        assertEquals(listed, store.data.first())
+        assertEquals(before.asMap() - stringPreferencesKey("projects"), listed.asMap() - stringPreferencesKey("projects"))
+        // The future day is refused before any edit; the others read the file in an edit that writes nothing.
+        assertEquals(edits + 4, store.edits)
+    }
+
     /** An in-memory store, with no Inbox move, that counts its edits. */
     private class CountingStore : DataStore<Preferences> {
         private val state = MutableStateFlow(emptyPreferences())

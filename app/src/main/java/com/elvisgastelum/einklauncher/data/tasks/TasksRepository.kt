@@ -520,7 +520,7 @@ class TasksRepository(
     }
 
     /** A tap on the habit's box for today ([calendar]): a yes or no habit turns, a count habit adds one ([HabitRules.tick]). */
-    suspend fun tickHabit(id: Long) = changeHabitDay(id, calendar().today, HabitRules::tick)
+    suspend fun tickHabit(id: Long) = changeHabitDay(id, calendar().today, change = HabitRules::tick)
 
     // Habit heat maps (MVP-135): the month page fixes a past day and a count habit's page takes one off today, each in
     // one edit through [changeHabitDay], the history write a tick makes.
@@ -531,8 +531,15 @@ class TasksRepository(
      * after today ([calendar]) changes nothing.
      */
     suspend fun fixHabitDay(id: Long, date: LocalDate) {
-        if (date.isAfter(calendar().today)) return
-        changeHabitDay(id, date, HabitRules::fix)
+        fixHabitDayIf(id, date) { _, _ -> true }
+    }
+
+    /** [fixHabitDay]'s write, made only when [allowed] holds for the file and the habit inside the edit; true when made. */
+    private suspend fun fixHabitDayIf(id: Long, date: LocalDate, allowed: (Preferences, Habit) -> Boolean): Boolean {
+        if (date.isAfter(calendar().today)) return false
+        var fixed = false
+        changeHabitDay(id, date, allowed = { prefs, habit -> allowed(prefs, habit).also { fixed = it } }, change = HabitRules::fix)
+        return fixed
     }
 
     /** The count habit page's "−": today's count ([calendar]) less one, never below 0 ([HabitRules.lessOne]). */
@@ -540,11 +547,18 @@ class TasksRepository(
 
     /**
      * One edit that sets the habit [id]'s count on [date] to [change] of its stored count, which leaves every other
-     * history entry as it was. Nothing is written when the habit is gone or the count stays the same.
+     * history entry as it was. Nothing is written when the habit is gone, [allowed] does not hold for it, or the count
+     * stays the same.
      */
-    private suspend fun changeHabitDay(id: Long, date: LocalDate, change: (Habit, Int) -> Int) {
+    private suspend fun changeHabitDay(
+        id: Long,
+        date: LocalDate,
+        allowed: (Preferences, Habit) -> Boolean = { _, _ -> true },
+        change: (Habit, Int) -> Int,
+    ) {
         dataStore.edit { prefs ->
             val habit = readHabits(prefs).firstOrNull { it.id == id } ?: return@edit
+            if (!allowed(prefs, habit)) return@edit
             val stored = prefs[TasksKeys.HABIT_HISTORY]
             val count = HabitHistoryCodec.decode(stored).count(id, date)
             val changed = change(habit, count)
@@ -583,14 +597,7 @@ class TasksRepository(
      * Every project and task as stored now, with today's calendar, zone and locale; null when the file cannot be read,
      * never the empty defaults the flows show meanwhile. Writes still go through the functions above.
      */
-    suspend fun snapshot(): TasksSnapshot? {
-        val prefs = try {
-            dataStore.data.first()
-        } catch (e: IOException) {
-            return null
-        }
-        return TasksSnapshot(readProjects(prefs), readTasks(prefs), calendar(), zone(), locale())
-    }
+    suspend fun snapshot(): TasksSnapshot? = readNow()?.let(::snapshotOf)
 
     /**
      * [add] for the computer: the same write, made only if [projectId] is still stored, and still of one of [types], when
@@ -615,6 +622,42 @@ class TasksRepository(
         return added
     }
 
+    // The computer's habit pages (MVP-139): the habits come with the same read as the projects, and a day is fixed only
+    // while its habit is still one of a Habit tracker project's, checked inside the edit as the computer's add does.
+
+    /** [snapshot] with every habit and its days, from the same read; null when the file cannot be read. */
+    suspend fun habitsSnapshot(): HabitsSnapshot? {
+        val prefs = readNow() ?: return null
+        return HabitsSnapshot(
+            tasks = snapshotOf(prefs),
+            habits = readHabits(prefs),
+            history = HabitHistoryCodec.decode(prefs[TasksKeys.HABIT_HISTORY]),
+        )
+    }
+
+    /**
+     * [fixHabitDay] for the computer: the same write, made only if habit [id] is still stored in [projectId] and that
+     * project is still a Habit tracker when the edit runs. Returns false, with nothing stored, when it is not or [date] is
+     * after today.
+     */
+    suspend fun fixHabitDayIn(projectId: Long, id: Long, date: LocalDate): Boolean = fixHabitDayIf(id, date) { prefs, habit ->
+        habit.projectId == projectId && readProjects(prefs).any { it.id == projectId && it.type == ProjectType.HABIT_TRACKER }
+    }
+
+    private suspend fun readNow(): Preferences? = try {
+        dataStore.data.first()
+    } catch (e: IOException) {
+        null
+    }
+
+    private fun snapshotOf(prefs: Preferences) = TasksSnapshot(
+        projects = readProjects(prefs),
+        tasks = readTasks(prefs),
+        calendar = calendar(),
+        zone = zone(),
+        locale = locale(),
+    )
+
     companion object {
         private const val READ_RETRY_BASE_MS = 500L
         private const val READ_RETRY_MAX_MS = 15_000L
@@ -623,3 +666,6 @@ class TasksRepository(
         private const val MAX_TICK_MS = 60_000L
     }
 }
+
+/** One read of the tasks file for the computer's habit pages ([TasksRepository.habitsSnapshot]): [tasks] with every habit. */
+data class HabitsSnapshot(val tasks: TasksSnapshot, val habits: List<Habit>, val history: HabitHistory)
