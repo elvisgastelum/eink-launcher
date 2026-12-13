@@ -48,17 +48,22 @@ class LanServerWiringTest {
         runBlocking { phone.add(text = "Post a letter", projectId = errands) }
         val router = server.newRouter(LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })) { it == HOST }
         fun send(method: String, target: String, headers: List<Pair<String, String>>, body: String = ""): HttpResponse =
-            router.handle(rawRequest(method, target, HOST, headers, body), {}, onActive = {})
+            router.handle(rawRequest(method = method, target = target, host = HOST, headers = headers, body = body), {}, onActive = {})
         val form = listOf("Content-Type" to "application/x-www-form-urlencoded", "Origin" to "http://$HOST")
         now += LanAuth.MIN_CHECK_INTERVAL_NANOS
-        val signIn = send("POST", "/signin", form, TasksSite.form("pin" to "482913", "next" to "/"))
+        val signIn = send(method = "POST", target = "/signin", headers = form, body = TasksSite.form("pin" to "482913", "next" to "/"))
         val cookie = signIn.headerValues("Set-Cookie").first { it.startsWith("${LanRouter.SESSION_COOKIE}=") }.substringBefore(';')
 
-        val page = send("GET", "/tasks?project=$errands", listOf("Cookie" to cookie))
+        val page = send(method = "GET", target = "/tasks?project=$errands", headers = listOf("Cookie" to cookie))
         assertEquals(200, page.status)
         assertTrue(page.bodyText().contains("Post a letter"))
 
-        val added = send("POST", "/tasks/add?project=$errands", form + ("Cookie" to cookie), TasksSite.form("text" to "Buy stamps"))
+        val added = send(
+            method = "POST",
+            target = "/tasks/add?project=$errands",
+            headers = form + ("Cookie" to cookie),
+            body = TasksSite.form("text" to "Buy stamps"),
+        )
         assertEquals(303, added.status)
         val stored = runBlocking { phone.tasks.first() }.filter { it.projectId == errands }.map { it.text }
         assertEquals(listOf("Post a letter", "Buy stamps"), stored)
@@ -77,22 +82,28 @@ class LanServerWiringTest {
         val today = phone.calendar().today
         val router = server.newRouter(LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })) { it == HOST }
         fun send(method: String, target: String, headers: List<Pair<String, String>>, body: String = ""): HttpResponse =
-            router.handle(rawRequest(method, target, HOST, headers, body), {}, onActive = {})
+            router.handle(rawRequest(method = method, target = target, host = HOST, headers = headers, body = body), {}, onActive = {})
         val form = listOf("Content-Type" to "application/x-www-form-urlencoded", "Origin" to "http://$HOST")
         now += LanAuth.MIN_CHECK_INTERVAL_NANOS
-        val signIn = send("POST", "/signin", form, TasksSite.form("pin" to "482913", "next" to "/"))
+        val signIn = send(method = "POST", target = "/signin", headers = form, body = TasksSite.form("pin" to "482913", "next" to "/"))
         val cookie = signIn.headerValues("Set-Cookie").first { it.startsWith("${LanRouter.SESSION_COOKIE}=") }.substringBefore(';')
 
-        val page = send("GET", "/tasks?project=$tracker", listOf("Cookie" to cookie))
+        val page = send(method = "GET", target = "/tasks?project=$tracker", headers = listOf("Cookie" to cookie))
         assertEquals(200, page.status)
         assertTrue(page.bodyText().contains("""<h2 class="habit-name" id="habit-$read">Read 20 pages</h2>"""))
 
         val fixed = send(
-            "POST",
-            "/tasks/habit-day?project=$tracker&habit=$read",
-            form + ("Cookie" to cookie),
-            TasksSite.form("date" to today.toString()),
+            method = "POST",
+            target = "/tasks/habit-day?project=$tracker&habit=$read",
+            headers = form + ("Cookie" to cookie),
+            body = TasksSite.form("date" to today.toString()),
         )
+        // This test reads the real clock: a run that crosses into a new year gets the "only this year" page instead.
+        if (phone.calendar().today.year != today.year) {
+            assertEquals(400, fixed.status)
+            assertEquals(0, runBlocking { phone.habitHistory.first() }.count(read, today))
+            return
+        }
         assertEquals(303, fixed.status)
         assertEquals(1, runBlocking { phone.habitHistory.first() }.count(read, today))
     }
