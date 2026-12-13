@@ -129,7 +129,8 @@ input.cb[hidden]{display:none}
 .months span{white-space:nowrap}
 .squares{grid-template-rows:repeat(7,14px);padding:3px 0}
 .sq,.day{display:block;box-sizing:border-box;width:14px;height:14px;margin:0;padding:0;border:1px solid #767676;border-radius:0;background:#ffffff;color:#000000;font:inherit;cursor:pointer}
-span.sq{border-color:transparent;background:none;cursor:default}
+span.sq{cursor:default}
+.sq.blank{border-color:transparent;background:none}
 .week{display:flex;gap:6px;padding:3px}
 .week .sq{width:28px;height:28px}
 .month-days{display:grid;grid-template-columns:repeat(7,48px);gap:4px;padding:3px;text-align:center}

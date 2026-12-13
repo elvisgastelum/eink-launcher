@@ -73,7 +73,8 @@ class LanServerWiringTest {
         val tracker = runBlocking { phone.createProject(name = "Habits", type = ProjectType.HABIT_TRACKER)!! }
         val draft = HabitDraft(name = "Read 20 pages", kind = HabitKind.YES_NO, target = 1, schedule = HabitSchedule.EveryDay, group = null)
         val read = runBlocking { phone.addHabit(tracker, draft)!! }
-        val yesterday = phone.calendar().today.minusDays(1)
+        // Today can always be fixed, even on 1 January.
+        val today = phone.calendar().today
         val router = server.newRouter(LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })) { it == HOST }
         fun send(method: String, target: String, headers: List<Pair<String, String>>, body: String = ""): HttpResponse =
             router.handle(rawRequest(method, target, HOST, headers, body), {}, onActive = {})
@@ -90,10 +91,10 @@ class LanServerWiringTest {
             "POST",
             "/tasks/habit-day?project=$tracker&habit=$read",
             form + ("Cookie" to cookie),
-            TasksSite.form("date" to yesterday.toString()),
+            TasksSite.form("date" to today.toString()),
         )
         assertEquals(303, fixed.status)
-        assertEquals(1, runBlocking { phone.habitHistory.first() }.count(read, yesterday))
+        assertEquals(1, runBlocking { phone.habitHistory.first() }.count(read, today))
     }
 
     private companion object {
