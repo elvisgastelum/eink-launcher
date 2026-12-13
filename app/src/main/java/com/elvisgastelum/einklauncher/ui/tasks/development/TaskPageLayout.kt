@@ -154,7 +154,7 @@ internal fun taskPageLayout(
             maxOf(minTarget, labels.maxOf { measure(it, styles.chip).width } + chipPadding)
         val timerFirstWidth = buttonWidth(START_TASK, PAUSE_TASK)
         val timerWidths = listOf(timerFirstWidth) + timerButtons(running = false).drop(1).map { buttonWidth(it) }
-        val timerRows = flowRows(timerWidths, widthPx, styles.buttonGap.roundToPx())
+        val timerRows = flowRows(widths = timerWidths, widthPx = widthPx, gap = styles.buttonGap.roundToPx())
         val buttonRow = maxOf(
             minTarget,
             (timerButtons(running = false) + PAUSE_TASK).maxOf { measure(it, styles.chip).height } +

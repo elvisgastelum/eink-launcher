@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -174,8 +173,9 @@ class TimerRouteTest {
 
     private fun onPage(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(TASK_PAGE_TAG)))
 
-    private fun onPageExists(text: String) = compose.onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag(TASK_PAGE_TAG)))
-        .fetchSemanticsNodes().isNotEmpty()
+    private fun onPageExists(text: String, substring: Boolean = false) =
+        compose.onAllNodes(hasText(text, substring = substring) and hasAnyAncestor(hasTestTag(TASK_PAGE_TAG)))
+            .fetchSemanticsNodes().isNotEmpty()
 
     private fun onPageButton(text: String) =
         compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(hasTestTag(TASK_PAGE_TAG)))
@@ -297,6 +297,13 @@ class TimerRouteTest {
         minutesLater(3)
         tick()
         reach("3 min")
+        // +5 and −5 change the total; "Running since" keeps the time the task started.
+        onPageButton("+5").performClick()
+        reach("8 min")
+        assertTrue(onPageExists("Running since 10:00", substring = true))
+        onPageButton("−5").performClick()
+        reach("3 min")
+        assertTrue(onPageExists("Running since 10:00", substring = true))
         onPageButton("−5").performClick()
         reach("0 min")
         assertTrue(!onPageExists("3 min"))
@@ -349,6 +356,9 @@ class TimerRouteTest {
         show()
         waitForText("Plan")
         waitForTag("0m")
+        minutesLater(7)
+        tick()
+        waitForTag("7m")
         longPressText("Plan")
         popUpAction("Move to…").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { exists("MOVE TO") }
@@ -357,8 +367,10 @@ class TimerRouteTest {
         compose.waitUntil(timeoutMillis = 5_000) { tagNodes().isEmpty() }
         action("Undo").performClick()
         waitForStored("Plan") { it.state == DevelopmentState.IN_PROGRESS && it.startedAt != null }
-        waitForTag("0m")
-        assertNotNull(stored("Plan").startedAt)
+        waitForTag("7m")
+        // Back as before the move: the start it had, so "Running since" still reads 10:00.
+        assertEquals(Instant.parse("2026-12-10T10:00:00Z"), stored("Plan").startedAt)
+        assertEquals(0, stored("Plan").spentMinutes)
     }
 
     @Test

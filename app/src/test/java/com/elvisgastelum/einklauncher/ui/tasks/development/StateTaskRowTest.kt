@@ -77,7 +77,7 @@ class StateTaskRowTest {
                 val boxPx = with(density) { EInkTheme.sizes.MinTouchTarget.roundToPx() }
                 val widthPx = boxPx + oneLine + 4
                 val plain = item(title, null)
-                val badged = item(title, 13, timerTag)
+                val badged = item(text = title, effort = 13, timerTag = timerTag)
                 measured += entryHeightPx(badged, measurer, density, styles, widthPx)
                 measured += entryHeightPx(plain, measurer, density, styles, widthPx)
                 Column(Modifier.width(with(density) { widthPx.toDp() })) {
