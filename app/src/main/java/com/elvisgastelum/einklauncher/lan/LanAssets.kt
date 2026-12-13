@@ -113,6 +113,39 @@ input.cb[hidden]{display:none}
 """
 
     /**
+     * A Habit tracker's page (design 04, "On the computer"): each habit's name and line, its squares as week columns
+     * under the month labels, this month's days, or the last 7 days. The squares take the phone's four shades in white,
+     * greys and black: an outlined white square, the light and dark greys the phone mixes (its LIGHT_SHADE and
+     * DARK_SHADE of the way to black) and black; today is outlined in black.
+     */
+    const val HABITS_STYLE = """
+.habit{margin:32px 0 0}
+.habit-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 24px}
+.habit-name{margin:0;font-size:24px;line-height:32px;font-weight:800}
+.habit-line{margin:0;color:#555555;font-weight:700}
+.year,.week,.month-days{margin:12px 0 0;overflow-x:auto}
+.months,.squares{display:grid;grid-auto-flow:column;grid-auto-columns:14px;gap:3px}
+.months{height:20px;font-size:13px;line-height:20px;font-weight:800;color:#555555}
+.months span{white-space:nowrap}
+.squares{grid-template-rows:repeat(7,14px);padding:3px 0}
+.sq,.day{display:block;box-sizing:border-box;width:14px;height:14px;margin:0;padding:0;border:1px solid #767676;border-radius:0;background:#ffffff;color:#000000;font:inherit;cursor:pointer}
+span.sq{border-color:transparent;background:none;cursor:default}
+.week{display:flex;gap:6px;padding:3px}
+.week .sq{width:28px;height:28px}
+.month-days{display:grid;grid-template-columns:repeat(7,48px);gap:4px;padding:3px;text-align:center}
+.month-days .wd{color:#555555;font-weight:700}
+.day{width:48px;height:48px;font-weight:700}
+.day.future{border-color:transparent;color:#767676;cursor:default;line-height:46px}
+.s0{border-color:#767676;background:#ffffff}
+.s1{border-color:#aeaeae;background:#aeaeae}
+.s2{border-color:#484848;background:#484848}
+.s3{border-color:#000000;background:#000000}
+.s2,.s3{color:#ffffff}
+.today{outline:2px solid #000000;outline-offset:1px}
+@media (max-width:640px){.month-days{grid-template-columns:repeat(7,1fr)}.day{width:auto}}
+"""
+
+    /**
      * Sends picked or dropped files at once and only once, shows the free-space and folder messages
      * before anything is sent, keeps the row menus and dialogs usable from the keyboard, counts the ticked
      * items for the selection bar, ticks or unticks them all, and resets the page when it comes back from the

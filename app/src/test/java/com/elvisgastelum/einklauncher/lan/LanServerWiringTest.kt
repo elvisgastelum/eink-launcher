@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.EinkLauncherApplication
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
+import com.elvisgastelum.einklauncher.domain.habits.HabitDraft
+import com.elvisgastelum.einklauncher.domain.habits.HabitKind
+import com.elvisgastelum.einklauncher.domain.habits.HabitSchedule
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.lan.http.HttpResponse
 import kotlinx.coroutines.flow.first
@@ -59,6 +62,38 @@ class LanServerWiringTest {
         assertEquals(303, added.status)
         val stored = runBlocking { phone.tasks.first() }.filter { it.projectId == errands }.map { it.text }
         assertEquals(listOf("Post a letter", "Buy stamps"), stored)
+    }
+
+    @Test
+    fun theDeviceServerShowsAndFixesTheSameHabitsAsThePhone() {
+        runBlocking { app.startupAutoClear?.join() }
+        val container = app.container
+        val phone = container.tasksRepository
+        val server = container.lanFileServer
+        val tracker = runBlocking { phone.createProject(name = "Habits", type = ProjectType.HABIT_TRACKER)!! }
+        val draft = HabitDraft(name = "Read 20 pages", kind = HabitKind.YES_NO, target = 1, schedule = HabitSchedule.EveryDay, group = null)
+        val read = runBlocking { phone.addHabit(tracker, draft)!! }
+        val yesterday = phone.calendar().today.minusDays(1)
+        val router = server.newRouter(LanAuth(SequenceRandom(482913, 105726), nanoTime = { now }, sleep = { now += it })) { it == HOST }
+        fun send(method: String, target: String, headers: List<Pair<String, String>>, body: String = ""): HttpResponse =
+            router.handle(rawRequest(method, target, HOST, headers, body), {}, onActive = {})
+        val form = listOf("Content-Type" to "application/x-www-form-urlencoded", "Origin" to "http://$HOST")
+        now += LanAuth.MIN_CHECK_INTERVAL_NANOS
+        val signIn = send("POST", "/signin", form, TasksSite.form("pin" to "482913", "next" to "/"))
+        val cookie = signIn.headerValues("Set-Cookie").first { it.startsWith("${LanRouter.SESSION_COOKIE}=") }.substringBefore(';')
+
+        val page = send("GET", "/tasks?project=$tracker", listOf("Cookie" to cookie))
+        assertEquals(200, page.status)
+        assertTrue(page.bodyText().contains("""<h2 class="habit-name" id="habit-$read">Read 20 pages</h2>"""))
+
+        val fixed = send(
+            "POST",
+            "/tasks/habit-day?project=$tracker&habit=$read",
+            form + ("Cookie" to cookie),
+            TasksSite.form("date" to yesterday.toString()),
+        )
+        assertEquals(303, fixed.status)
+        assertEquals(1, runBlocking { phone.habitHistory.first() }.count(read, yesterday))
     }
 
     private companion object {
