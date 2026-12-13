@@ -48,6 +48,9 @@ internal const val EFFORT_BADGE_TAG = "effortBadge"
 /** Test tag of each planned effort chip on the task page; a chip's text is its points. */
 internal const val EFFORT_CHIP_TAG = "effortChip"
 
+/** Test tag of the running task's minutes tag on its row (MVP-129). */
+internal const val TIMER_TAG = "timer_tag"
+
 /** Title of the Effort pop-up; the task menu's entry is "Effort…". */
 internal const val EFFORT_TITLE = "Effort"
 

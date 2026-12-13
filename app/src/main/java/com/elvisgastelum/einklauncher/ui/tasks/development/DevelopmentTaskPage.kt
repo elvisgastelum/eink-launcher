@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
@@ -42,6 +44,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
@@ -59,6 +62,10 @@ import java.util.Locale
  * [onSetEffort] with the points, a tap on the chosen one with null), and the due date ([onPickDueDate]) and priority
  * ([onPickPriority]) values. The optional [bottomBar] (the Undo bar) ends the page.
  *
+ * Between the effort and the due date, the time spent (MVP-129, design page 02): the [timer]'s total in whole minutes,
+ * "Running since h:mm" while it runs, then Start task or Pause ([onStartOrPause], filled), −5 and +5 ([onAddMinutes]
+ * with the minutes to add) and Set… ([onSetMinutes]), outlined.
+ *
  * Nothing scrolls or animates: when the parts do not fit, they page like the list ([PagedScreen]), each part whole on a
  * page, with the project line and Back on every page. The states and the chips go three to a row (or two, or one) when a
  * label or chip would not fit its share of one row, so every control stays a whole 48 dp target ([taskPageLayout]).
@@ -73,6 +80,10 @@ internal fun DevelopmentTaskPage(
     onSetEffort: (Int?) -> Unit,
     onPickDueDate: () -> Unit,
     onPickPriority: () -> Unit,
+    timer: TaskPageTimer,
+    onStartOrPause: () -> Unit,
+    onAddMinutes: (Int) -> Unit,
+    onSetMinutes: () -> Unit,
     onBack: () -> Unit,
     bottomBar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
@@ -86,8 +97,21 @@ internal fun DevelopmentTaskPage(
     // The parts' area, below the project line: measured, then paged by the parts' heights.
     var area by remember { mutableStateOf(IntSize.Zero) }
     val endInset = with(density) { PagedTextEndInset.roundToPx() }
-    val layout = remember(task.text, due, priority, area, styles, density, measurer, endInset) {
-        taskPageLayout(task.text, due, priority, measurer, density, styles, area.width, area.height, endInset)
+    val timerTexts = timer.spent to timer.runningSince
+    val layout = remember(task.text, due, priority, area, styles, density, measurer, endInset, timerTexts) {
+        taskPageLayout(
+            title = task.text,
+            due = due,
+            priority = priority,
+            measurer = measurer,
+            density = density,
+            styles = styles,
+            areaWidthPx = area.width,
+            areaHeightPx = area.height,
+            endInsetPx = endInset,
+            spent = timer.spent,
+            runningSince = timer.runningSince,
+        )
     }
     // Each task's page opens on its first page.
     var page by rememberSaveable(task.id) { mutableIntStateOf(0) }
@@ -147,6 +171,21 @@ internal fun DevelopmentTaskPage(
                                     tapped = block
                                     onSetEffort(it)
                                 }
+                                TaskPageBlock.TIME -> TimePart(
+                                    timer = timer,
+                                    rows = layout.timerRows,
+                                    firstWidth = with(density) { layout.timerFirstWidthPx.toDp() },
+                                    styles = styles,
+                                    onButton = { index ->
+                                        tapped = block
+                                        when (index) {
+                                            0 -> onStartOrPause()
+                                            1 -> onAddMinutes(-TimerRules.STEP_MINUTES)
+                                            2 -> onAddMinutes(TimerRules.STEP_MINUTES)
+                                            else -> onSetMinutes()
+                                        }
+                                    },
+                                )
                                 TaskPageBlock.DUE_PRIORITY -> ValuesPart(
                                     due = due,
                                     priority = priority,
@@ -320,6 +359,74 @@ private fun EffortChip(
             modifier = Modifier
                 .background(if (selected) colors.content else colors.background, shape)
                 .border(EInkSizes.Hairline, colors.content, shape)
+                .padding(horizontal = styles.chipPaddingX, vertical = styles.chipPaddingY),
+        )
+    }
+}
+
+/** What the task page's time spent part shows (MVP-129): the [spent] total, and [runningSince] while it [running]. */
+internal data class TaskPageTimer(val spent: String, val runningSince: String?, val running: Boolean)
+
+/**
+ * The time spent part: the total, "Running since" while it runs, then its four buttons ([timerButtons]) in the [rows]
+ * [taskPageLayout] packed them in, the first [firstWidth] wide.
+ */
+@Composable
+private fun TimePart(
+    timer: TaskPageTimer,
+    rows: List<List<Int>>,
+    firstWidth: Dp,
+    styles: TaskPageStyles,
+    onButton: (Int) -> Unit,
+) {
+    val labels = timerButtons(timer.running)
+    Part(TIME_HEADER, styles) {
+        Text(text = timer.spent, style = styles.total, color = EInkTheme.colors.content)
+        if (timer.runningSince != null) {
+            Text(text = timer.runningSince, style = styles.label, color = EInkTheme.colors.content)
+        }
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(styles.buttonGap)) {
+                row.forEach { index ->
+                    TimerButton(
+                        label = labels[index],
+                        filled = index == 0,
+                        styles = styles,
+                        onClick = { onButton(index) },
+                        modifier = if (index == 0) Modifier.width(firstWidth) else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A time spent button in a 48 dp target: filled (Start task, Pause) or outlined (−5, +5, Set…), drawn as a chip. */
+@Composable
+private fun TimerButton(
+    label: String,
+    filled: Boolean,
+    styles: TaskPageStyles,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = EInkTheme.colors
+    Box(
+        modifier
+            .heightIn(min = styles.minTarget)
+            .widthIn(min = styles.minTarget)
+            .noMotionClickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = styles.chip,
+            color = if (filled) colors.background else colors.content,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .background(if (filled) colors.content else colors.background)
+                .then(if (filled) Modifier else Modifier.border(EInkSizes.Hairline, colors.content))
                 .padding(horizontal = styles.chipPaddingX, vertical = styles.chipPaddingY),
         )
     }

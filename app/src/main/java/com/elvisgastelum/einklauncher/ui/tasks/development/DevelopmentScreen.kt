@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.ui.tasks.development
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.StateChange
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
@@ -36,8 +38,13 @@ import com.elvisgastelum.einklauncher.ui.tasks.dueLabel
 import com.elvisgastelum.einklauncher.ui.tasks.launchWrite
 import com.elvisgastelum.einklauncher.ui.tasks.showTaskMenu
 import com.elvisgastelum.einklauncher.ui.tasks.taskTitle
+import com.elvisgastelum.einklauncher.ui.tasks.timer.rememberMinuteReading
+import com.elvisgastelum.einklauncher.ui.tasks.timer.runningSinceText
+import com.elvisgastelum.einklauncher.ui.tasks.timer.spentTag
+import com.elvisgastelum.einklauncher.ui.tasks.timer.spentText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -58,6 +65,11 @@ import java.util.Locale
  * system Back). Every action also calls [onAction], so the caller stops keeping a new task in view, as a tap on a To-do
  * task does.
  *
+ * Time spent (MVP-129): the task menu starts with "Start task", or "Pause" for the running task; the task page has
+ * the total with Start task or Pause, −5, +5 and Set…, which opens the Time spent page ([TimeSpentPage]); the running
+ * task's row shows its minutes as a black tag. The minutes are worked out at [repository]'s clock, read again once a minute
+ * with the clock in [zone] ([rememberMinuteReading]). These writes bring no Undo bar.
+ *
  * Add and Save pass the field's text to [onSubmit] with the state a new task gets: To do on the list, Backlog on the
  * Backlog page. The caller owns the field ([text], [editingId]), the task to keep in view ([followId]) and the writes of
  * the field, as for the other types.
@@ -75,6 +87,7 @@ internal fun DevelopmentScreen(
     onPickPriority: (Task) -> Unit,
     calendar: TaskCalendar,
     locale: Locale,
+    zone: ZoneId,
     text: String,
     onTextChange: (String) -> Unit,
     onSubmit: (text: String, state: DevelopmentState) -> Unit,
@@ -163,11 +176,22 @@ internal fun DevelopmentScreen(
             },
         )
     }
+    // Time spent (MVP-129): the minutes shown are worked out at this reading, which changes once a minute.
+    val reading = rememberMinuteReading(repository::now, zone)
+    val now = reading.time.toInstant()
+    fun startOrPause(task: Task) {
+        val running = TimerRules.isRunning(task)
+        scope.launchWrite { if (running) repository.pauseTimer(task.id) else repository.startTimer(task.id) }
+    }
+    // Set…: the Time spent page of the open task page, and the minutes typed there.
+    var minutesPageOpen by rememberSaveable(taskPageId) { mutableStateOf(false) }
+    var minutesText by rememberSaveable { mutableStateOf("") }
     val openMenu: (Task) -> Unit = { task ->
         act()
         popUps.showTaskMenu(
             task.text,
             listOf(
+                TaskMenuItem(if (TimerRules.isRunning(task)) PAUSE_TASK else START_TASK) { startOrPause(task) },
                 TaskMenuItem("$MOVE_TO_TITLE…") { pickState(task) },
                 TaskMenuItem("$EFFORT_TITLE…") { pickEffort(task) },
             ) + menuItems(task),
@@ -194,15 +218,42 @@ internal fun DevelopmentScreen(
     val subtitle: (Task) -> String? = {
         if (DevelopmentStateRules.stateOf(it) == DevelopmentState.DONE) null else dueLabel(it, calendar, locale)
     }
-    val entries = remember(tasks, calendar, locale, backlogOpen) {
-        if (backlogOpen) backlogEntries(tasks, ::taskTitle, subtitle) else listEntries(tasks, ::taskTitle, subtitle)
+    // The running task's row shows its minutes (MVP-129).
+    val timerTag: (Task) -> String? = { if (TimerRules.isRunning(it)) spentTag(TimerRules.minutes(it, now)) else null }
+    val entries = remember(tasks, calendar, locale, backlogOpen, now) {
+        if (backlogOpen) {
+            backlogEntries(tasks, ::taskTitle, subtitle, timerTag)
+        } else {
+            listEntries(tasks, ::taskTitle, subtitle, timerTag)
+        }
     }
     val pageTask = taskPageId?.let { id -> tasks.firstOrNull { it.id == id } }
     // A deleted task closes its page.
     val pageGone = taskPageId != null && pageTask == null
     LaunchedEffect(pageGone) { if (pageGone) onTaskPageChange(null) }
     val newState = if (backlogOpen) DevelopmentState.BACKLOG else DevelopmentState.TO_DO
+    // Composed after the caller's Back handlers, so Back closes the Time spent page first.
+    BackHandler(enabled = pageTask != null && minutesPageOpen) { minutesPageOpen = false }
+    if (pageTask != null && minutesPageOpen) {
+        TimeSpentPage(
+            task = pageTask,
+            text = minutesText,
+            onTextChange = { minutesText = it },
+            onSave = { minutes ->
+                act()
+                minutesPageOpen = false
+                if (minutes != null) scope.launchWrite { repository.setMinutes(pageTask.id, minutes) }
+            },
+            onBack = {
+                act()
+                minutesPageOpen = false
+            },
+            modifier = modifier,
+        )
+        return
+    }
     if (pageTask != null) {
+        val running = TimerRules.isRunning(pageTask)
         DevelopmentTaskPage(
             task = pageTask,
             projectName = projectName,
@@ -220,6 +271,31 @@ internal fun DevelopmentScreen(
             onPickPriority = {
                 act()
                 onPickPriority(pageTask)
+            },
+            timer = TaskPageTimer(
+                spent = spentText(TimerRules.minutes(pageTask, now)),
+                runningSince = pageTask.startedAt?.takeIf { running }?.let { started ->
+                    runningSinceText(
+                        startedAt = started,
+                        zone = zone,
+                        use24Hour = reading.systemIs24Hour,
+                        locale = locale,
+                    )
+                },
+                running = running,
+            ),
+            onStartOrPause = {
+                act()
+                startOrPause(pageTask)
+            },
+            onAddMinutes = { minutes ->
+                act()
+                scope.launchWrite { repository.addMinutes(pageTask.id, minutes) }
+            },
+            onSetMinutes = {
+                act()
+                minutesText = TimerRules.minutes(pageTask, now).toString()
+                minutesPageOpen = true
             },
             onBack = {
                 act()

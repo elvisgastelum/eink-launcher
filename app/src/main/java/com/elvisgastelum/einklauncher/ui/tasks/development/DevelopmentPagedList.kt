@@ -152,6 +152,7 @@ private fun Entry(
                 effort = entry.task.effort,
                 grey = done || entry.task.priority == TaskPriority.LOW,
                 struck = done,
+                timerTag = entry.timerTag,
             )
         }
         is DevelopmentEntry.Note -> Column(Modifier.fillMaxWidth().padding(vertical = padding)) {
@@ -234,9 +235,20 @@ internal fun entryHeightPx(
                     points = it,
                 )
             } ?: 0
+            // The running task's minutes tag (MVP-129) too.
+            val tag = entry.timerTag?.let {
+                badgeWidthPx(
+                    measurer = measurer,
+                    density = density,
+                    style = styles.effort,
+                    padding = styles.effortPadding,
+                    gap = styles.padding,
+                    text = it,
+                )
+            } ?: 0
             taskRowHeightPx(
                 measurer, density, styles.title, styles.subtitle, STATE_BOX_GAP, styles.padding, styles.minHeight,
-                entry.title, entry.subtitle, widthPx - badge,
+                entry.title, entry.subtitle, widthPx - badge - tag,
             )
         }
         is DevelopmentEntry.Note ->

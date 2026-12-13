@@ -116,6 +116,8 @@ fun TasksRoute(
     onGoHome: () -> Unit = onClose,
     locale: Locale = Locale.getDefault(),
     zone: ZoneId = ZoneId.systemDefault(),
+    openTaskPage: Long? = null,
+    onTaskPageOpened: () -> Unit = {},
 ) {
     LaunchedEffect(repository) { repository.runAutoClear() }
     val storedTab by repository.lastTab.collectAsState(initial = null)
@@ -234,6 +236,16 @@ fun TasksRoute(
     val isChecklist = project?.type == ProjectType.CHECKLIST
     val isShopping = project?.type == ProjectType.SHOPPING
     val tab = (chosenTab?.let(TaskFilter::fromStorageId) ?: stored).takeIf { it in TASK_TABS } ?: TaskFilter.ALL
+    // MVP-129: home's running timer line opens its task's page ([openTaskPage]): its project, then its page, once.
+    LaunchedEffect(openTaskPage) {
+        val task = openTaskPage?.let { id -> all.firstOrNull { it.id == id } }
+        if (task != null) {
+            resetTransient()
+            chosenProject = task.projectId
+            taskPageFor = task.id
+        }
+        if (openTaskPage != null) onTaskPageOpened()
+    }
     val projectTasks = remember(all, project?.id) {
         if (project == null) emptyList() else all.filter { it.projectId == project.id }
     }
@@ -547,6 +559,8 @@ fun TasksRoute(
                     onPickPriority = ::choosePriority,
                     calendar = calendar,
                     locale = locale,
+                    // Time spent (MVP-129): "Running since" is in the phone's zone.
+                    zone = zone,
                     text = fieldText,
                     onTextChange = { fieldText = it },
                     onSubmit = { text, state -> submitField(text, project.id, dueDate = null, state = state) },

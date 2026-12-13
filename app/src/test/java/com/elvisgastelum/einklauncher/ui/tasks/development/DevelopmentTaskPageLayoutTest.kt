@@ -83,6 +83,10 @@ class DevelopmentTaskPageLayoutTest {
                     onSetEffort = { taps += "effort $it" },
                     onPickDueDate = { taps += "due" },
                     onPickPriority = { taps += "priority" },
+                    timer = TaskPageTimer(spent = "0 min", runningSince = null, running = false),
+                    onStartOrPause = { taps += "start" },
+                    onAddMinutes = { taps += "minutes $it" },
+                    onSetMinutes = { taps += "set" },
                     onBack = { taps += "back" },
                     bottomBar = if (undoBar) {
                         { UndoBar(undoLabel(title, DevelopmentState.IN_PROGRESS)) {} }
@@ -187,9 +191,13 @@ class DevelopmentTaskPageLayoutTest {
         }
     }
 
+    /**
+     * On one page, at the whole width. With the time spent part (MVP-129) a three-line title and the Undo bar take the
+     * parts onto two pages at M, where the page dots' inset takes the states three to a row, as at XL.
+     */
     @Test
     fun atMTheFiveStatesShareOneRowWithEveryLabelInFull() {
-        show(TextSize.M, longTitle, undoBar = true)
+        show(TextSize.M, "Plan", undoBar = true)
         DevelopmentState.entries.forEach { assertShownInFull(it) }
         val tops = DevelopmentState.entries.map { stateCellBounds(it).top }
         assertEquals(List(5) { tops[0] }, tops)
@@ -252,6 +260,10 @@ class DevelopmentTaskPageLayoutTest {
                     onSetEffort = { barShown = false },
                     onPickDueDate = {},
                     onPickPriority = {},
+                    timer = TaskPageTimer(spent = "0 min", runningSince = null, running = false),
+                    onStartOrPause = {},
+                    onAddMinutes = {},
+                    onSetMinutes = {},
                     onBack = {},
                     bottomBar = if (barShown) {
                         { UndoBar(undoLabel(longTitle, DevelopmentState.IN_REVIEW)) {} }
