@@ -145,6 +145,29 @@ class TimerRulesTest {
     }
 
     @Test
+    fun aChangeWhileRunningKeepsTheStartUnlessTheTotalGoesBelowTheRunsMinutes() {
+        val running = TimerRules.start(listOf(task(1, spentMinutes = 10)), 1, start)
+
+        // At 33 min 20 s the total is 43: −5, +5 and Set… to at least the run's 33 minutes keep "Running since".
+        val raised = TimerRules.addMinutes(running, 1, 5, at(33, 20)).single()
+        assertEquals(start, raised.startedAt)
+        assertEquals(48, TimerRules.minutes(raised, at(33, 20)))
+        val lowered = TimerRules.addMinutes(running, 1, -5, at(33, 20)).single()
+        assertEquals(start, lowered.startedAt)
+        assertEquals(38, TimerRules.minutes(lowered, at(33, 20)))
+        val set = TimerRules.setMinutes(running, 1, 40, at(33, 20)).single()
+        assertEquals(start, set.startedAt)
+        assertEquals(40, TimerRules.minutes(set, at(33, 20)))
+        assertEquals(41, TimerRules.minutes(set, at(34)))
+
+        // Below the run's minutes the start moves on just enough, and the part minute still counts.
+        val below = TimerRules.setMinutes(running, 1, 10, at(33, 20)).single()
+        assertEquals(at(23), below.startedAt)
+        assertEquals(10, TimerRules.minutes(below, at(33, 20)))
+        assertEquals(11, TimerRules.minutes(below, at(34)))
+    }
+
+    @Test
     fun setTakesWholeMinutesAndNeverGoesBelowZero() {
         val stopped = listOf(task(1, spentMinutes = 40))
         assertEquals(90, TimerRules.setMinutes(stopped, 1, 90, start).single().spentMinutes)
@@ -174,6 +197,12 @@ class TimerRulesTest {
         val running = task(1, IN_PROGRESS, spentMinutes = 6, startedAt = at(10))
         assertEquals(6, TimerRules.minutes(running, at(5)))
         assertEquals(at(5), TimerRules.fold(running, at(5)).startedAt)
+        // Stopped then, Undo counts on from the time the clock read.
+        val stopped = DevelopmentStateRules.setState(listOf(running), 1, IN_REVIEW, at(5))
+        val change = DevelopmentStateRules.change(listOf(running), 1, IN_REVIEW, now = at(5))!!
+        val undone = DevelopmentStateRules.undo(stopped, change).single()
+        assertEquals(at(5), undone.startedAt)
+        assertEquals(6, undone.spentMinutes)
 
         val doneWithAStart = task(2, DONE, spentMinutes = 4, startedAt = start, doneAt = at(3))
         assertFalse(TimerRules.isRunning(doneWithAStart))
@@ -203,7 +232,9 @@ class TimerRulesTest {
 
         val undone = DevelopmentStateRules.undo(done, change)
 
-        assertEquals(at(10), change.resumeFrom)
+        // Back as it was before the move: "Running since" keeps the time it started.
+        assertEquals(start, undone.task(1).startedAt)
+        assertEquals(4, undone.task(1).spentMinutes)
         assertEquals(IN_PROGRESS, undone.task(1).state)
         assertNull(undone.task(1).doneAt)
         assertTrue(TimerRules.isRunning(undone.task(1)))
@@ -214,7 +245,14 @@ class TimerRulesTest {
 
         // A change made to its minutes since the move is kept.
         val raised = TimerRules.addMinutes(done, 1, 5, at(11))
-        assertEquals(29, TimerRules.minutes(DevelopmentStateRules.undo(raised, change).task(1), at(20, 30)))
+        val raisedBack = DevelopmentStateRules.undo(raised, change).task(1)
+        assertEquals(29, TimerRules.minutes(raisedBack, at(20, 30)))
+        assertEquals(start, raisedBack.startedAt)
+        // A total set below the minutes the move counted moves the start on just enough.
+        val lowered = TimerRules.setMinutes(done, 1, 3, at(11))
+        val loweredBack = DevelopmentStateRules.undo(lowered, change).task(1)
+        assertEquals(13, TimerRules.minutes(loweredBack, at(20, 30)))
+        assertEquals(at(7), loweredBack.startedAt)
     }
 
     @Test

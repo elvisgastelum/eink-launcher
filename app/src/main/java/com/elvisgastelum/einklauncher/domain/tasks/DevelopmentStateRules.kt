@@ -1,5 +1,6 @@
 package com.elvisgastelum.einklauncher.domain.tasks
 
+import java.time.Duration
 import java.time.Instant
 
 /** A state change the Undo bar can take back: the task, what it held before ([fromState], [fromDoneAt]) and its new state. */
@@ -9,10 +10,12 @@ data class StateChange(
     val fromDoneAt: Instant?,
     val to: DevelopmentState,
     /**
-     * When the move stopped the task's running minutes (MVP-129), where they count from again on Undo: the start moved
-     * on by the whole minutes the stop added to the total ([TimerRules.fold]). Null when the move stopped none.
+     * When the move stopped the task's running minutes (MVP-129), the start of that run ([TimerRules.runStart]), which
+     * Undo puts back. Null when the move stopped none.
      */
     val resumeFrom: Instant? = null,
+    /** The whole minutes of that run the stop added to the total, which Undo takes off again. */
+    val foldedMinutes: Int = 0,
 )
 
 /**
@@ -60,7 +63,8 @@ object DevelopmentStateRules {
             fromState = task.state,
             fromDoneAt = task.doneAt,
             to = state,
-            resumeFrom = if (stops) TimerRules.fold(task, now).startedAt else null,
+            resumeFrom = if (stops) TimerRules.runStart(task, now) else null,
+            foldedMinutes = if (stops) TimerRules.minutes(task, now) - task.spentMinutes else 0,
         )
     }
 
@@ -80,8 +84,10 @@ object DevelopmentStateRules {
 
     /**
      * Puts back exactly what [change] replaced (the stored state and done time) while the task still shows
-     * [StateChange.to]; once it shows another state, or is gone, nothing changes. Minutes the move stopped run again
-     * from [StateChange.resumeFrom], keeping the total as it is now, unless another task runs now (one at a time).
+     * [StateChange.to]; once it shows another state, or is gone, nothing changes. Minutes the move stopped run again,
+     * as if they never stopped, unless another task runs now (one at a time): from [StateChange.resumeFrom] with the
+     * minutes the stop added taken off the total again ([StateChange.foldedMinutes]), so a change made to the total
+     * since is kept. A total now below those minutes moves the start on by the difference instead.
      */
     fun undo(tasks: List<Task>, change: StateChange): List<Task> {
         val othersRun = tasks.any { it.id != change.taskId && TimerRules.isRunning(it) }
@@ -89,7 +95,15 @@ object DevelopmentStateRules {
             if (it.id == change.taskId && stateOf(it) == change.to) {
                 val back = it.copy(state = change.fromState, doneAt = change.fromDoneAt)
                 val resume = change.resumeFrom?.takeIf { back.startedAt == null && !othersRun }
-                if (resume != null) back.copy(startedAt = resume) else back
+                if (resume == null) {
+                    back
+                } else {
+                    val shift = (change.foldedMinutes - back.spentMinutes).coerceAtLeast(0)
+                    back.copy(
+                        spentMinutes = (back.spentMinutes - change.foldedMinutes).coerceAtLeast(0),
+                        startedAt = resume.plus(Duration.ofMinutes(shift.toLong())),
+                    )
+                }
             } else {
                 it
             }

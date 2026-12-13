@@ -274,7 +274,7 @@ internal fun DevelopmentScreen(
             },
             timer = TaskPageTimer(
                 spent = spentText(TimerRules.minutes(pageTask, now)),
-                runningSince = pageTask.startedAt?.takeIf { running }?.let { started ->
+                runningSince = TimerRules.runStart(pageTask, now)?.let { started ->
                     runningSinceText(
                         startedAt = started,
                         zone = zone,
@@ -402,13 +402,20 @@ internal fun UndoBar(label: String, onUndo: () -> Unit) {
 }
 
 /**
- * Keeps a pending Undo across a configuration change: the task, what it held, its new state and where stopped minutes
- * resume (MVP-129), as stored ids.
+ * Keeps a pending Undo across a configuration change: the task, what it held, its new state, and where stopped minutes
+ * resume and how many the stop added (MVP-129), as stored ids.
  */
 private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
     save = { change ->
         change?.let {
-            listOf(it.taskId, it.fromState?.storageId, it.fromDoneAt?.toString(), it.to.storageId, it.resumeFrom?.toString())
+            listOf(
+                it.taskId,
+                it.fromState?.storageId,
+                it.fromDoneAt?.toString(),
+                it.to.storageId,
+                it.resumeFrom?.toString(),
+                it.foldedMinutes,
+            )
         }
     },
     restore = { saved ->
@@ -423,6 +430,7 @@ private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
                 fromDoneAt = (saved[2] as? String)?.let(Instant::parse),
                 to = to,
                 resumeFrom = (saved.getOrNull(4) as? String)?.let(Instant::parse),
+                foldedMinutes = saved.getOrNull(5) as? Int ?: 0,
             )
         }
     },

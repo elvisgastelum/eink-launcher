@@ -43,6 +43,13 @@ object TimerRules {
         )
     }
 
+    /**
+     * Where [task]'s run counts from at [now], the time "Running since" shows: its start, or [now] when the clock was
+     * set back before it; null when it is not running.
+     */
+    fun runStart(task: Task, now: Instant): Instant? =
+        task.startedAt?.takeIf { isRunning(task) }?.let { if (now.isBefore(it)) now else it }
+
     /** [task] with its minutes stopped at [now], keeping the whole minutes counted; one not running is left as is. */
     fun stop(task: Task, now: Instant): Task = if (isRunning(task)) fold(task, now).copy(startedAt = null) else task
 
@@ -72,14 +79,28 @@ object TimerRules {
 
     /** −5 and +5: adds [minutes] to the total of task [id] at [now], from 0 to [MAX_MINUTES]; a running one runs on. */
     fun addMinutes(tasks: List<Task>, id: Long, minutes: Int, now: Instant): List<Task> = tasks.map {
-        if (it.id != id) return@map it
-        val folded = fold(it, now)
-        folded.copy(spentMinutes = clamp(folded.spentMinutes.toLong() + minutes))
+        if (it.id == id) withTotal(it, minutes(it, now).toLong() + minutes, now) else it
     }
 
     /** Set…: makes the total of task [id] at [now] [minutes], from 0 to [MAX_MINUTES]; a running timer runs on. */
     fun setMinutes(tasks: List<Task>, id: Long, minutes: Int, now: Instant): List<Task> = tasks.map {
-        if (it.id == id) fold(it, now).copy(spentMinutes = clamp(minutes.toLong())) else it
+        if (it.id == id) withTotal(it, minutes.toLong(), now) else it
+    }
+
+    /**
+     * [task] with [total] minutes at [now], from 0 to [MAX_MINUTES]. A running task keeps its start, so "Running since"
+     * stays when the run began; only a total below the whole minutes of the run moves the start on, by just enough, and
+     * the part of a minute counted so far is kept.
+     */
+    private fun withTotal(task: Task, total: Long, now: Instant): Task {
+        val target = clamp(total)
+        val started = runStart(task, now) ?: return task.copy(spentMinutes = target)
+        val run = Duration.between(started, now).toMinutes()
+        return if (target >= run) {
+            task.copy(spentMinutes = (target - run).toInt(), startedAt = started)
+        } else {
+            task.copy(spentMinutes = 0, startedAt = started.plus(Duration.ofMinutes(run - target)))
+        }
     }
 
     /** [minutes] within 0 to [MAX_MINUTES]. */
