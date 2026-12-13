@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,10 +84,10 @@ internal fun StateBox(state: DevelopmentState, modifier: Modifier = Modifier) {
  * One Development task: its [StateBox] in a 48 dp target, then the [title] (wrapping) and an optional [subtitle] line.
  * Tapping the box calls [onTap] (one state forward) and long-pressing it [onPick] (any state); the box is described as
  * [text] and its [state]. A tap on the text calls [onOpenPage] (the task's page) and a long-press on it [onOpen] (the
- * task menu). A task with planned [effort] shows its points boxed at the right end of the row; the title wraps in the
- * width left of it. [grey] and [struck] are as in the To-do row. Its height is
- * [com.elvisgastelum.einklauncher.ui.tasks.taskRowHeightPx] with [STATE_BOX_GAP] as the gap, in the width left of the
- * badge (see [effortBadgeWidthPx]).
+ * task menu). A task with planned [effort] shows its points boxed at the right end of the row; the running task
+ * (MVP-129) shows its minutes, [timerTag], in a black tag before them; the title wraps in the width left of both.
+ * [grey] and [struck] are as in the To-do row. Its height is [com.elvisgastelum.einklauncher.ui.tasks.taskRowHeightPx]
+ * with [STATE_BOX_GAP] as the gap, in the width left of the tag and the badge (see [badgeWidthPx]).
  */
 @Composable
 internal fun StateTaskRow(
@@ -102,6 +103,7 @@ internal fun StateTaskRow(
     effort: Int? = null,
     grey: Boolean = false,
     struck: Boolean = false,
+    timerTag: String? = null,
 ) {
     val color = if (grey) EInkTheme.colors.divider else EInkTheme.colors.content
     val next = state.next()
@@ -145,6 +147,21 @@ internal fun StateTaskRow(
                 Text(text = subtitle, style = EInkTheme.typography.value, color = color)
             }
         }
+        if (timerTag != null) {
+            Spacer(Modifier.width(EInkTheme.spacing.S))
+            Text(
+                text = timerTag,
+                style = EInkTheme.typography.label,
+                color = EInkTheme.colors.background,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .testTag(TIMER_TAG)
+                    .background(EInkTheme.colors.content)
+                    // The same insets as the effort badge, so it measures as [badgeWidthPx] does.
+                    .padding(horizontal = EInkTheme.spacing.XS, vertical = EInkSizes.Hairline),
+            )
+        }
         if (effort != null) {
             Spacer(Modifier.width(EInkTheme.spacing.S))
             Text(
@@ -169,14 +186,32 @@ internal fun StateTaskRow(
  * and the [gap] before it. [StateTaskRow] draws exactly this, so the measured row height matches the drawn one.
  */
 internal fun effortBadgeWidthPx(measurer: TextMeasurer, density: Density, style: TextStyle, padding: Dp, gap: Dp, points: Int): Int =
+    badgeWidthPx(
+        measurer = measurer,
+        density = density,
+        style = style,
+        padding = padding,
+        gap = gap,
+        text = points.toString(),
+    )
+
+/** The width a row's badge or tag with [text] takes, as [effortBadgeWidthPx] measures the effort badge (MVP-129). */
+internal fun badgeWidthPx(
+    measurer: TextMeasurer,
+    density: Density,
+    style: TextStyle,
+    padding: Dp,
+    gap: Dp,
+    text: String,
+): Int =
     with(density) {
-        val text = measurer.measure(
-            text = points.toString(),
+        val textWidth = measurer.measure(
+            text = text,
             style = style,
             constraints = Constraints(),
             density = density,
             softWrap = false,
             maxLines = 1,
         ).size.width
-        text + 2 * padding.roundToPx() + gap.roundToPx()
+        textWidth + 2 * padding.roundToPx() + gap.roundToPx()
     }

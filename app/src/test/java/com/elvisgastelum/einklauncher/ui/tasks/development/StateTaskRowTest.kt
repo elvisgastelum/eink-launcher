@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,11 +39,12 @@ class StateTaskRowTest {
 
     private val title = "Ship the release"
 
-    private fun item(text: String, effort: Int?) = DevelopmentEntry.Item(
+    private fun item(text: String, effort: Int?, timerTag: String? = null) = DevelopmentEntry.Item(
         task = Task(id = 1, text = text, order = 1, state = DevelopmentState.TO_DO, effort = effort),
         state = DevelopmentState.TO_DO,
         title = text,
         subtitle = null,
+        timerTag = timerTag,
     )
 
     @Composable
@@ -56,13 +58,14 @@ class StateTaskRowTest {
         onOpen = {},
         onOpenPage = {},
         effort = entry.task.effort,
+        timerTag = entry.timerTag,
     )
 
     /**
      * Two rows (with effort 13, without) in a width where the title fits on one line only without the badge. The measured
      * heights are taken as [DevelopmentPagedList] takes them; the drawn rows must match, and the badge's row is taller.
      */
-    private fun heightFits(size: TextSize) {
+    private fun heightFits(size: TextSize, timerTag: String? = null) {
         val measured = mutableListOf<Int>()
         compose.setContent {
             EInkTheme(textSize = size) {
@@ -74,7 +77,7 @@ class StateTaskRowTest {
                 val boxPx = with(density) { EInkTheme.sizes.MinTouchTarget.roundToPx() }
                 val widthPx = boxPx + oneLine + 4
                 val plain = item(title, null)
-                val badged = item(title, 13)
+                val badged = item(title, 13, timerTag)
                 measured += entryHeightPx(badged, measurer, density, styles, widthPx)
                 measured += entryHeightPx(plain, measurer, density, styles, widthPx)
                 Column(Modifier.width(with(density) { widthPx.toDp() })) {
@@ -92,6 +95,26 @@ class StateTaskRowTest {
     @Test fun measuredHeightWithABadgeMatchesTheDrawnRowAtSizeM() = heightFits(TextSize.M)
     @Test fun measuredHeightWithABadgeMatchesTheDrawnRowAtSizeL() = heightFits(TextSize.L)
     @Test fun measuredHeightWithABadgeMatchesTheDrawnRowAtSizeXL() = heightFits(TextSize.XL)
+
+    // The running task's minutes tag (MVP-129) comes out of the title's width too.
+    @Test fun measuredHeightWithATimerTagMatchesTheDrawnRowAtSizeS() = heightFits(TextSize.S, timerTag = "1h 12m")
+    @Test fun measuredHeightWithATimerTagMatchesTheDrawnRowAtSizeM() = heightFits(TextSize.M, timerTag = "1h 12m")
+    @Test fun measuredHeightWithATimerTagMatchesTheDrawnRowAtSizeL() = heightFits(TextSize.L, timerTag = "1h 12m")
+    @Test fun measuredHeightWithATimerTagMatchesTheDrawnRowAtSizeXL() = heightFits(TextSize.XL, timerTag = "1h 12m")
+
+    @Test fun theTimerTagSitsBetweenTheTextColumnAndTheBadge() {
+        compose.setContent {
+            EInkTheme {
+                Column(Modifier.width(300.dp)) { TaskRow(item("Plan", 13, timerTag = "38m")) }
+            }
+        }
+        val text = compose.onNodeWithText("Plan").fetchSemanticsNode().boundsInRoot
+        val tag = compose.onNodeWithTag(TIMER_TAG).fetchSemanticsNode().boundsInRoot
+        val badge = compose.onNodeWithTag(EFFORT_BADGE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("tag ${tag.left} right of the text ${text.right}", tag.left >= text.right)
+        assertTrue("badge ${badge.left} right of the tag ${tag.right}", badge.left >= tag.right)
+        compose.onNodeWithTag(TIMER_TAG).assertTextEquals("38m")
+    }
 
     @Test fun theBadgeSitsRightOfTheTextColumn() {
         compose.setContent {
