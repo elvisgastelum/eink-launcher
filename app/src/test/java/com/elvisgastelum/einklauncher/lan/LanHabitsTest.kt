@@ -271,9 +271,11 @@ class LanHabitsTest {
         }
         val before = stored()
         val bytes = file().readBytes()
+        store.edits = 0
 
         assertEquals(303, fix(read, LocalDate.of(2026, 3, 4)).status)
 
+        assertEquals("one click is one edit", 1, store.edits)
         val fixed = stored()
         assertEquals(before - historyKey, fixed - historyKey)
         assertNotEquals(before[historyKey], fixed[historyKey])
@@ -290,6 +292,7 @@ class LanHabitsTest {
     fun aFutureDayADayOfAnotherYearOrAnUnreadableDayStoresNothing() {
         val before = stored()
         val bytes = file().readBytes()
+        store.edits = 0
         listOf(
             "2026-12-11" to "A future day can't be ticked.",
             "2027-01-04" to "A future day can't be ticked.",
@@ -307,6 +310,7 @@ class LanHabitsTest {
         val missing = site.post("/tasks/habit-day?project=$tracker&habit=$read", cookie)
         assertEquals(400, missing.status)
         assertTrue(missing.bodyText().contains(LanPages.escape("That day couldn't be read.")))
+        assertEquals("a refused day makes no edit", 0, store.edits)
         assertEquals(before, stored())
         assertTrue(bytes.contentEquals(file().readBytes()))
     }
@@ -316,6 +320,7 @@ class LanHabitsTest {
         val others = site.seed { createProject(name = "Others", type = ProjectType.HABIT_TRACKER)!! }
         val stretch = habit(others, "Stretch")
         val before = stored()
+        store.edits = 0
         for (target in listOf(
             "/tasks/habit-day?project=$tracker&habit=999",
             "/tasks/habit-day?project=$tracker&habit=$stretch",
@@ -329,6 +334,7 @@ class LanHabitsTest {
         val gone = site.post("/tasks/habit-day?project=999&habit=$read", cookie, "date" to "2026-12-05")
         assertEquals(404, gone.status)
         assertTrue(gone.bodyText().contains("This project is no longer on the phone."))
+        assertEquals("an unknown habit or project makes no edit", 0, store.edits)
         assertEquals(before, stored())
     }
 

@@ -118,9 +118,13 @@ internal class MutableClock(var now: Instant) : Clock() {
 internal class PhoneFirstStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
     var phoneEdit: (suspend () -> Unit)? = null
 
+    /** How many edits reached the file through this store, the phone's own [phoneEdit] included. */
+    var edits = 0
+
     override val data: Flow<Preferences> = real.data
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        edits++
         phoneEdit?.let { edit ->
             phoneEdit = null
             edit()
