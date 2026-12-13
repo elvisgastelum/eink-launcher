@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -111,4 +112,19 @@ internal class MutableClock(var now: Instant) : Clock() {
     override fun withZone(zone: ZoneId): Clock = fixed(now, zone)
 
     override fun instant(): Instant = now
+}
+
+/** The real tasks file; [phoneEdit] runs just before the computer's next edit, as if the phone saved first. */
+internal class PhoneFirstStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
+    var phoneEdit: (suspend () -> Unit)? = null
+
+    override val data: Flow<Preferences> = real.data
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        phoneEdit?.let { edit ->
+            phoneEdit = null
+            edit()
+        }
+        return real.updateData(transform)
+    }
 }

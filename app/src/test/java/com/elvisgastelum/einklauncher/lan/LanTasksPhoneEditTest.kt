@@ -1,7 +1,5 @@
 package com.elvisgastelum.einklauncher.lan
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.tasks.TasksDataStore
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
@@ -10,7 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -33,21 +30,6 @@ import java.io.File
 class LanTasksPhoneEditTest {
     @get:Rule
     val temp = TemporaryFolder()
-
-    /** The real tasks file; [phoneEdit] runs just before the computer's next edit, as if the phone saved first. */
-    private class PhoneFirstStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
-        var phoneEdit: (suspend () -> Unit)? = null
-
-        override val data: Flow<Preferences> = real.data
-
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-            phoneEdit?.let { edit ->
-                phoneEdit = null
-                edit()
-            }
-            return real.updateData(transform)
-        }
-    }
 
     private val job = Job()
     private lateinit var store: PhoneFirstStore
