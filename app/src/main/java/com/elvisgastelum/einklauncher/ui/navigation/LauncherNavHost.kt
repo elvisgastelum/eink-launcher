@@ -30,6 +30,7 @@ import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
+import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCounts
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.eink.RefreshEvent
@@ -37,7 +38,9 @@ import com.elvisgastelum.einklauncher.ui.actions.ActionSheet
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.components.PopUpState
 import com.elvisgastelum.einklauncher.ui.firstrun.FirstRunScreen
+import com.elvisgastelum.einklauncher.ui.home.CollectRunningTask
 import com.elvisgastelum.einklauncher.ui.home.FavoriteMove
+import com.elvisgastelum.einklauncher.ui.home.HomeRunningTimer
 import com.elvisgastelum.einklauncher.ui.home.HomeScreen
 import com.elvisgastelum.einklauncher.ui.gestures.ProvideLauncherGestures
 import com.elvisgastelum.einklauncher.ui.gestures.launcherGestures
@@ -107,6 +110,10 @@ fun LauncherNavHost(
     val visibleApps = remember(apps) { apps.orEmpty().filterNot { it.isHidden } }
     // The last open task counts outlive Home, so Home has them on its first frame each time it shows.
     val homeTaskCounts = remember { mutableStateOf<TaskCounts?>(null) }
+    // MVP-129: the running task, kept as the counts are, and the task whose page home's running line asks Tasks to
+    // open.
+    val homeRunningTask = remember { mutableStateOf<Task?>(null) }
+    var openTaskPage by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val latestApps by rememberUpdatedState(apps.orEmpty())
     val latestOnFlash by rememberUpdatedState(onFlash)
@@ -175,6 +182,11 @@ fun LauncherNavHost(
                                             shown = settings.tasksOnHome != TasksOnHome.OFF,
                                             into = homeTaskCounts,
                                         )
+                                        CollectRunningTask(
+                                            tasksRepository,
+                                            shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                            into = homeRunningTask,
+                                        )
                                         HomeScreen(
                                             favorites = remember(favorites, apps) { resolveFavorites(favorites, apps.orEmpty()) },
                                             settings = settings,
@@ -195,6 +207,12 @@ fun LauncherNavHost(
                                                 )
                                             },
                                             sharing = rememberHomeSharing(),
+                                            running = homeRunningTask.value?.let { task ->
+                                                HomeRunningTimer(task = task, now = tasksRepository::now) {
+                                                    openTaskPage = task.id
+                                                    navigator.openTasks()
+                                                }
+                                            },
                                         )
                                     }
                                     Destination.LIST -> AppListScreen(
@@ -220,10 +238,17 @@ fun LauncherNavHost(
                                             shown = settings.tasksOnHome != TasksOnHome.OFF,
                                             into = homeTaskCounts,
                                         )
+                                        CollectRunningTask(
+                                            tasksRepository,
+                                            shown = settings.tasksOnHome != TasksOnHome.OFF,
+                                            into = homeRunningTask,
+                                        )
                                         TasksRoute(
                                             repository = tasksRepository,
                                             onClose = { navigator.back() },
                                             onGoHome = navigator::goHome,
+                                            openTaskPage = openTaskPage,
+                                            onTaskPageOpened = { openTaskPage = null },
                                         )
                                     }
                                     Destination.LAN_SHARING -> LanSharingRoute(onBack = { navigator.back() })
