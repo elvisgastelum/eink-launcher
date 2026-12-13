@@ -103,6 +103,10 @@ class FavoriteMove(val key: AppKey, val onUp: () -> Unit, val onDown: () -> Unit
  * While LAN sharing runs, [sharing] is non-null and the sharing sign (screen 29) sits above the bottom row on every
  * page: a tap on it calls [onOpenLanSharing] and its Stop calls [HomeSharing.onStop]. The favorites give up the rows
  * the sign needs, so the rows per page and the page count are measured with it, and they come back when it goes.
+ *
+ * While a task's timer runs (MVP-129), [running] is non-null and a thin line under the status line names the task and
+ * its minutes ([HomeTimerLine]); a tap on it calls [HomeRunningTimer.onOpen]. It is part of the header, so the rows per
+ * page are measured with it. It hides during a move.
  */
 @Composable
 fun HomeScreen(
@@ -119,6 +123,7 @@ fun HomeScreen(
     onOpenLanSharing: () -> Unit = {},
     move: FavoriteMove? = null,
     sharing: HomeSharing? = null,
+    running: HomeRunningTimer? = null,
 ) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     // Last measured page count, saved with the page so a restored page is not clamped to 0 before the first measure.
@@ -224,6 +229,8 @@ fun HomeScreen(
                                 HomeMovingLine(favorites[movingIndex].label)
                             } else {
                                 HomeStatusLine(settings, taskCounts = taskCounts, onOpenTasks = onOpenTasks)
+                                // MVP-129: the running task's line.
+                                if (running != null) HomeTimerLine(running)
                             }
                         }
                     }.map { it.measure(loose) }

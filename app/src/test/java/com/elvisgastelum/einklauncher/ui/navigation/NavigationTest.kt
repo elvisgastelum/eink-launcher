@@ -44,6 +44,9 @@ import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_ROW_TAG
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.ui.home.HOME_TIMER_LINE_TAG
+import com.elvisgastelum.einklauncher.ui.tasks.development.TASK_PAGE_TAG
 import kotlinx.coroutines.flow.first
 import com.elvisgastelum.einklauncher.domain.model.AppEntry
 import com.elvisgastelum.einklauncher.domain.model.AppKey
@@ -812,5 +815,52 @@ class NavigationTest {
         assertEquals(1, lan.server.stops)
         assertFalse(tagExists(HOME_SHARING_SIGN_TAG))
         compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+    }
+
+    private fun waitForTag(tag: String) {
+        var guard = 0
+        while (!tagExists(tag) && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertTrue("missing: $tag", tagExists(tag))
+    }
+
+    @Test
+    fun theHomeTimerLineOpensTheTaskPageAndBackReturnsThroughTheListToHome() {
+        runBlocking {
+            val project = tasksRepository.createProject("Launcher", ProjectType.DEVELOPMENT)!!
+            val id = tasksRepository.add(text = "Write the hub copy", projectId = project, state = DevelopmentState.TO_DO)
+            tasksRepository.startTimer(id!!)
+        }
+        show()
+        waitForTag(HOME_TIMER_LINE_TAG)
+        compose.onNodeWithTag(HOME_TIMER_LINE_TAG).performClick()
+        settle()
+        waitForTag(TASK_PAGE_TAG)
+        waitForText("Write the hub copy")
+        assertEquals(Destination.TASKS, navigator.destination.value)
+
+        pressBack()
+        var guard = 0
+        while (tagExists(TASK_PAGE_TAG) && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertFalse(tagExists(TASK_PAGE_TAG))
+        waitForText("Write the hub copy")
+        assertEquals(Destination.TASKS, navigator.destination.value)
+
+        pressBack()
+        waitForTag(HOME_TIMER_LINE_TAG)
+        assertEquals(Destination.HOME, navigator.destination.value)
+    }
+
+    @Test
+    fun homeHasNoTimerLineWhenNoTaskRuns() {
+        show()
+        compose.onNodeWithTag(HOME_SCREEN_TAG).assertIsDisplayed()
+        letStoresCatchUp()
+        assertFalse(tagExists(HOME_TIMER_LINE_TAG))
     }
 }
