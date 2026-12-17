@@ -38,6 +38,11 @@ data class Project(
     // Shopping (MVP-132).
     /** The Shopping list's aisles and items bought before; null until set. Kept whatever the type. */
     val shopping: ShoppingData? = null,
+    // Epics (MVP-131): see [EpicRules]. Kept whatever the type.
+    /** A Development project's epics, in the order they were made. Each task names its own ([Task.epicId]). */
+    val epics: List<Epic> = emptyList(),
+    /** The least id a new epic can take, so a deleted epic's id is never given again; null until one is made. */
+    val nextEpicId: Long? = null,
 ) {
     companion object {
         /** Inbox, the To-do project that holds every task stored before projects existed. */
