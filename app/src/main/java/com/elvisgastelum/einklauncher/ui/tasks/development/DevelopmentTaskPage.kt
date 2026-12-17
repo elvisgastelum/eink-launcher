@@ -44,7 +44,6 @@ import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
-import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import com.elvisgastelum.einklauncher.ui.components.TextAction
 import com.elvisgastelum.einklauncher.ui.nomotion.noMotionClickable
@@ -212,12 +211,6 @@ internal fun DevelopmentTaskPage(
         }
         bottomBar?.invoke()
     }
-}
-
-private fun priorityWord(priority: TaskPriority): String = when (priority) {
-    TaskPriority.HIGH -> "High"
-    TaskPriority.MEDIUM -> "Medium"
-    TaskPriority.LOW -> "Low"
 }
 
 /** The project line and Back, on every page. */
