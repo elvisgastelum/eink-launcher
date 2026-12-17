@@ -35,6 +35,7 @@ import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistAddHint
 import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistMenuItems
 import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistStatusLine
 import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentScreen
+import com.elvisgastelum.einklauncher.ui.tasks.development.StatsPage
 import com.elvisgastelum.einklauncher.ui.tasks.habits.HabitsRoute
 import com.elvisgastelum.einklauncher.ui.tasks.shopping.ShoppingPages
 import com.elvisgastelum.einklauncher.ui.tasks.shopping.amountLabel
@@ -163,6 +164,8 @@ fun TasksRoute(
     val shoppingPages = rememberShoppingPages()
     // Habit heat maps (MVP-135): a Habit tracker's year page, opened from its "⋯" menu.
     var habitYearShown by rememberSaveable { mutableStateOf(false) }
+    // MVP-130: a Development project's Stats page, opened from its "⋯" menu.
+    var statsShown by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -199,6 +202,8 @@ fun TasksRoute(
         backlogOpen = false
         taskPageFor = null
         habitYearShown = false
+        // MVP-130
+        statsShown = false
     }
     // MVP-128: closing a task's page follows that task, so the list (which the page replaced) opens on the page holding it.
     fun closeTaskPage() {
@@ -208,6 +213,8 @@ fun TasksRoute(
     // A later handler wins, so Back first closes a page, then ends a move, then cancels an edit, then leaves the Backlog.
     BackHandler(enabled = backlogOpen) { backlogOpen = false }
     BackHandler(enabled = editingId != null) { endEdit() }
+    // MVP-130: Back leaves the Stats page for the list.
+    BackHandler(enabled = statsShown) { statsShown = false }
     BackHandler(enabled = movingId != null) { movingId = null }
     BackHandler(enabled = showingCompleted) { leaveCompleted() }
     BackHandler(enabled = taskPageFor != null) { closeTaskPage() }
@@ -285,6 +292,9 @@ fun TasksRoute(
     // never comes back by itself and its Back handler never holds a Back press for a page that is not shown.
     val taskPageGone = taskPageFor != null && (!isDevelopment || projectTasks.none { it.id == taskPageFor })
     LaunchedEffect(taskPageGone) { if (taskPageGone) taskPageFor = null }
+    // MVP-130: the Stats page ends once the open project is no longer a Development one.
+    val statsGone = statsShown && !isDevelopment
+    LaunchedEffect(statsGone) { if (statsGone) statsShown = false }
     // A checklist page whose checklist was deleted ends by itself.
     val checklistPageProject = checklistPageFor?.let { id -> projects.firstOrNull { it.id == id } }
     val checklistPageGone = checklistPage != null && checklistPageProject == null
@@ -363,6 +373,8 @@ fun TasksRoute(
                     }
                     // Habit heat maps (MVP-135).
                     ProjectType.HABIT_TRACKER -> listOf(TaskMenuItem("Year") { habitYearShown = true })
+                    // MVP-130: Stats.
+                    ProjectType.DEVELOPMENT -> listOf(TaskMenuItem("Stats") { statsShown = true })
                     else -> emptyList()
                 },
                 onDelete = {
@@ -540,6 +552,19 @@ fun TasksRoute(
                 modifier = modifier,
                 onGoHome = onGoHome,
             )
+        } else if (isDevelopment && statsShown) {
+            // MVP-130: the Stats page; it only reads the project's tasks.
+            key(project.id) {
+                StatsPage(
+                    tasks = projectTasks,
+                    projectId = project.id,
+                    projectName = project.name,
+                    calendar = calendar,
+                    zone = zone,
+                    onBack = { statsShown = false },
+                    modifier = modifier,
+                )
+            }
         } else if (isDevelopment) {
             // A Development project's own list and Backlog page (MVP-127, ui/tasks/development).
             key(project.id) {
