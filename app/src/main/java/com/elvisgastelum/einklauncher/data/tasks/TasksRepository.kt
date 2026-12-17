@@ -15,6 +15,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
+import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
@@ -57,6 +58,8 @@ import java.util.Locale
  * The task flows below show every task of every project. Home and the LAN hub read only [counts], which counts the
  * tasks of To-do and Development projects ([TaskRules.countedTasks]) and the habits left today; auto clear still
  * clears only the tasks of To-do projects ([TaskRules.toDoTasks]).
+ * A Development project's epics are optional fields of its project entry (`epics`, `nextEpic`), and a task's epic one of
+ * its task entry (`epic`; see EpicCodec): written only when set, and kept under every type.
  * Habit tracker projects keep their habits and every day of their history under the optional `habits`, `habit_history`
  * and `next_habit_id` ([habits], [habitHistory]); a file without them has no habits.
  * [clock] gives "now" for done times and auto clear; [zone] and [locale] give "today" and the week rule;
@@ -143,7 +146,8 @@ class TasksRepository(
     /**
      * Adds a Medium task to [projectId] at the end of the list; returns its id, or null for blank text (nothing stored).
      * The Today tab passes today's date; a Development project passes the new task's [state]; a Checklist passes the
-     * [group] its step goes in; a Shopping suggestion passes the [amount] and [aisle] it remembers.
+     * [group] its step goes in; a Shopping suggestion passes the [amount] and [aisle] it remembers; an epic's Backlog page
+     * passes its [epicId], which is stored only if the project still lists that epic when the edit runs.
      */
     suspend fun add(
         text: String,
@@ -153,11 +157,22 @@ class TasksRepository(
         group: String? = null,
         amount: Int? = null,
         aisle: String? = null,
+        epicId: Long? = null,
     ): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added = 0L
         dataStore.edit { prefs ->
-            added = addIn(prefs, text, dueDate, projectId, state = state, group = group, amount = amount, aisle = aisle)
+            added = addIn(
+                prefs,
+                text,
+                dueDate,
+                projectId,
+                state = state,
+                group = group,
+                amount = amount,
+                aisle = aisle,
+                epicId = epicId,
+            )
         }
         return added
     }
@@ -172,13 +187,17 @@ class TasksRepository(
         group: String?,
         amount: Int?,
         aisle: String?,
+        epicId: Long? = null,
     ): Long {
         val current = readTasks(prefs)
         // Ids are never reused, even after deleting the newest task.
         val id = maxOf(prefs[TasksKeys.NEXT_ID] ?: 1L, (current.maxOfOrNull { it.id } ?: 0L) + 1)
         val next = TaskRules.add(current, id, text, dueDate, projectId, state = state, group = group)
         // Shopping (MVP-132).
-        writeTasks(prefs, ShoppingRules.setAisle(ShoppingRules.setAmount(next, id, amount), id, aisle))
+        val shopped = ShoppingRules.setAisle(ShoppingRules.setAmount(next, id, amount), id, aisle)
+        // Epics (MVP-131).
+        val grouped = if (epicId == null) shopped else EpicRules.setEpic(shopped, readProjects(prefs), id = id, epicId = epicId)
+        writeTasks(prefs, grouped)
         prefs[TasksKeys.NEXT_ID] = id + 1
         return id
     }
@@ -369,6 +388,63 @@ class TasksRepository(
     /** Set…: makes the total of task [id] [minutes] whole minutes, never below 0; a running timer keeps running. */
     suspend fun setMinutes(id: Long, minutes: Int) =
         clock.instant().let { now -> update { TimerRules.setMinutes(it, id, minutes, now) } }
+
+    // Epics (MVP-131): they live in their project's entry and each task names its own ([EpicRules]). Each is one edit.
+
+    /**
+     * Makes an epic named [name] (trimmed) with an optional [goal] after the last one of project [projectId]; with
+     * [taskId], that task of the project joins it in the same edit. Returns its id, or null, with nothing stored, for a
+     * blank name or a project that is gone. Ids are never given twice ([EpicRules.nextId]).
+     */
+    suspend fun createEpic(projectId: Long, name: String, goal: String? = null, taskId: Long? = null): Long? {
+        if (EpicRules.normalizeName(name) == null) return null
+        var created: Long? = null
+        dataStore.edit { prefs ->
+            val stored = prefs[TasksKeys.PROJECTS]
+            val projects = readProjects(prefs)
+            val project = projects.firstOrNull { it.id == projectId } ?: return@edit
+            val tasks = readTasks(prefs)
+            val id = EpicRules.nextId(project, tasks, ProjectCodec.storedEpicIds(stored, projectId))
+            if (id > EpicRules.MAX_ID) return@edit
+            val next = EpicRules.create(projects, projectId = projectId, id = id, name = name, goal = goal)
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(stored, next)
+            if (taskId != null) {
+                val joined = EpicRules.setEpic(tasks, next, id = taskId, epicId = id)
+                if (joined != tasks) writeTasks(prefs, joined)
+            }
+            created = id
+        }
+        return created
+    }
+
+    /** Gives epic [id] of project [projectId] a new [name] and [goal] (blank is none); a blank name changes nothing. */
+    suspend fun editEpic(projectId: Long, id: Long, name: String, goal: String?) =
+        updateProjects { EpicRules.edit(it, projectId = projectId, id = id, name = name, goal = goal) }
+
+    /** Deletes epic [id] of project [projectId] and takes its tasks out of it, in one edit; the tasks stay. */
+    suspend fun deleteEpic(projectId: Long, id: Long) {
+        dataStore.edit { prefs ->
+            val projects = readProjects(prefs)
+            val next = EpicRules.delete(projects, projectId = projectId, id = id)
+            if (next == projects) return@edit
+            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
+            val tasks = readTasks(prefs)
+            val cleared = EpicRules.clear(tasks, projectId = projectId, epicId = id)
+            if (cleared != tasks) writeTasks(prefs, cleared)
+        }
+    }
+
+    /**
+     * Puts task [taskId] in epic [epicId] if its project still lists that epic when the edit runs, else changes nothing;
+     * null takes it out of its epic.
+     */
+    suspend fun setEpic(taskId: Long, epicId: Long?) {
+        dataStore.edit { prefs ->
+            val tasks = readTasks(prefs)
+            val next = EpicRules.setEpic(tasks, readProjects(prefs), id = taskId, epicId = epicId)
+            if (next != tasks) writeTasks(prefs, next)
+        }
+    }
 
     /** Adds [name] after the last aisle of project [projectId]; a blank or listed name changes nothing. */
     suspend fun addAisle(projectId: Long, name: String) =
