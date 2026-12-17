@@ -113,8 +113,9 @@ internal class LanTasks(
         val form = LanFileActions.readForm(request) ?: refuse(message(400, "The form could not be read.", "Open Tasks", TASKS_PATH))
         if (request.path == HABIT_DAY_PATH) return@answer fixDay(request, form)
         val place = place(request)
-        // Only a board's forms name a view: one left open while the phone changed the project's type changes nothing.
-        if (place.board == null && "view" in request.query) {
+        // A board's forms always name a view and a list's never do, so a page left open while the phone made the project
+        // a Development one, or another type, changes nothing.
+        if ((place.board != null) != ("view" in request.query)) {
             refuse(message(409, TYPE_CHANGED, "Open ${place.project.name}", place.listHref))
         }
         when (request.path) {
