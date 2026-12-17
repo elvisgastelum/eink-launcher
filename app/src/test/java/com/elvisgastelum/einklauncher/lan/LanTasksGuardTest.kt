@@ -31,6 +31,8 @@ class LanTasksGuardTest {
     private var checklist = 0L
     private var task = 0L
     private var bought = 0L
+    private var work = 0L
+    private var card = 0L
 
     @Before
     fun setUp() {
@@ -41,6 +43,8 @@ class LanTasksGuardTest {
         task = site.seed { add(text = "Pay rent", projectId = inbox)!! }
         bought = site.seed { add(text = "Milk", projectId = shop)!! }
         site.seed { setDone(bought, true) }
+        work = site.seed { createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
+        card = site.seed { add(text = "Pay rent too", projectId = work)!! }
     }
 
     @After
@@ -58,6 +62,10 @@ class LanTasksGuardTest {
             "/tasks/clear-checked?project=$shop" to arrayOf("confirm" to "1"),
             "/tasks/reset?project=$checklist" to arrayOf("confirm" to "1"),
             "/tasks/date?project=$checklist" to arrayOf("date" to "2026-12-19"),
+            "/tasks/move?project=$work&task=$card" to arrayOf("from" to "to_do", "state" to "done"),
+            "/tasks/add?project=$work" to arrayOf("text" to "Hacked"),
+            "/tasks/edit?project=$work&task=$card" to arrayOf("text" to "Hacked"),
+            "/tasks/delete?project=$work&task=$card" to arrayOf("confirm" to "1"),
         )
 
     /** Every page: the list, and each dialog. */
@@ -71,6 +79,10 @@ class LanTasksGuardTest {
             "/tasks/delete?project=$inbox&task=$task",
             "/tasks/clear-checked?project=$shop",
             "/tasks/reset?project=$checklist",
+            "/tasks?project=$work",
+            "/tasks?project=$work&view=list",
+            "/tasks?project=$work&view=backlog",
+            "/tasks/edit?project=$work&task=$card&view=list",
         )
 
     private fun stored(): Pair<List<Task>, String> = site.tasks() to site.projects().toString()
@@ -108,7 +120,7 @@ class LanTasksGuardTest {
 
     @Test
     fun postOnlyRoutesOpenedWithoutASessionGoToThePinPage() {
-        listOf("/tasks/add?project=$inbox", "/tasks/done?project=$inbox&task=$task").forEach { target ->
+        listOf("/tasks/add?project=$inbox", "/tasks/done?project=$inbox&task=$task", "/tasks/move?project=$work&task=$card").forEach { target ->
             val response = site.get(target)
             assertEquals(target, 303, response.status)
             assertEquals(target, "/", response.header("Location"))
@@ -165,7 +177,7 @@ class LanTasksGuardTest {
     @Test
     fun changesAreAcceptedOnlyAsPostAndPagesOnlyAsGet() {
         val cookie = site.signIn()
-        listOf("/tasks/add?project=$inbox", "/tasks/done?project=$inbox&task=$task").forEach { target ->
+        listOf("/tasks/add?project=$inbox", "/tasks/done?project=$inbox&task=$task", "/tasks/move?project=$work&task=$card").forEach { target ->
             val response = site.get(target, cookie)
             assertEquals(target, 405, response.status)
             assertEquals(target, "POST", response.header("Allow"))
@@ -190,6 +202,7 @@ class LanTasksGuardTest {
         listOf(
             "/tasks/add?project=$inbox",
             "/tasks/done?project=$inbox&task=$task",
+            "/tasks/move?project=$work&task=$card",
             "/tasks/date",
             "/tasks?project=1\r\nSet-Cookie: x=y",
             "/tasks/../files",

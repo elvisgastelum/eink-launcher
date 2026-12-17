@@ -67,9 +67,10 @@ sealed interface Dialog {
  * (screens 26, 27, 27b, 27c and 30 in `docs/design/redesign/`): the PIN page, the hub at `/` that opens
  * Files or Tasks, the file pages at `/files`, and the Tasks pages at `/tasks` ([LanTaskPages]). The file and
  * Tasks pages start with a top line whose [title] links back to the hub.
- * There are two scripts, both inline and
- * named by hash in the Content-Security-Policy: the PIN page's auto-submit, and the files page's upload,
- * drop and menu helpers ([LanAssets.FILES_SCRIPT]). Every action also works without the files script.
+ * There are three scripts, all inline and
+ * named by hash in the Content-Security-Policy: the PIN page's auto-submit, the files page's upload,
+ * drop and menu helpers ([LanAssets.FILES_SCRIPT]), and a Development project's drag and drop
+ * ([LanAssets.BOARD_SCRIPT]). Every action also works without the files and board scripts.
  *
  * Every name from the phone goes through [escape], and every path in a link through the `…Href` helpers.
  * Dialogs are their own GET pages (`/new-folder`, `/rename`, `/move`, `/delete`) that show the folder
@@ -86,13 +87,14 @@ class LanPages(private val title: String, private val clock: Clock) {
     private val taskPages = LanTaskPages(title)
 
     /**
-     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Three styles: every
+     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Four styles: every
      * page's, the Tasks pages', which add [LanAssets.TASKS_STYLE] so the other pages stay as they were, and a Habit
-     * tracker's, which adds [LanAssets.HABITS_STYLE] to the Tasks pages' so they stay as they were too.
+     * tracker's and a Development project's, which add [LanAssets.HABITS_STYLE] and [LanAssets.BOARD_STYLE] to the Tasks
+     * pages' so they stay as they were too.
      */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)} ${sha256(HABITS_PAGE_STYLE)}; " +
-            "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)}; " +
+        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)} ${sha256(HABITS_PAGE_STYLE)} ${sha256(BOARD_PAGE_STYLE)}; " +
+            "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)} ${sha256(LanAssets.BOARD_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
     /**
@@ -144,10 +146,17 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
 
     /**
      * Screens 31 to 31e: one project's tasks as a list that matches the phone ([LanTaskPages]), with [dialog] drawn
-     * over it when one is open.
+     * over it when one is open. A Development project's board takes its script along, except behind a dialog.
      */
-    internal fun tasksPage(view: TasksView, dialog: TasksDialog? = null): String =
-        layout(pageTitle = "Tasks · ${escape(title)}", body = taskPages.body(view, dialog), style = TASKS_PAGE_STYLE)
+    internal fun tasksPage(view: TasksView, dialog: TasksDialog? = null): String {
+        val draggable = view.board?.mode == BoardMode.BOARD && dialog == null
+        val script = if (draggable) "\n<script>${LanAssets.BOARD_SCRIPT}</script>" else ""
+        return layout(
+            pageTitle = "Tasks · ${escape(title)}",
+            body = taskPages.body(view, dialog) + script,
+            style = if (view.board != null) BOARD_PAGE_STYLE else TASKS_PAGE_STYLE,
+        )
+    }
 
     /** A Habit tracker's page: its habits' year, this month or the list ([LanHabitPages]). */
     internal fun habitsPage(view: HabitsView): String =
@@ -653,5 +662,8 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
 
         /** A Habit tracker's page: the Tasks pages' style and the squares' ([LanAssets.HABITS_STYLE]). */
         private const val HABITS_PAGE_STYLE = TASKS_PAGE_STYLE + LanAssets.HABITS_STYLE
+
+        /** A Development project's pages: the Tasks pages' style and the board's ([LanAssets.BOARD_STYLE]). */
+        private const val BOARD_PAGE_STYLE = TASKS_PAGE_STYLE + LanAssets.BOARD_STYLE
     }
 }

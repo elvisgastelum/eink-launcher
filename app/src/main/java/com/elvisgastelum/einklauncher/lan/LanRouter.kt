@@ -109,7 +109,7 @@ class LanRouter(
             "/delete" -> if (isGet) actions.deletePage(request, keepAlive) else writeAction(request) { actions.delete(request, keepAlive) }
             "/upload" -> writeAction(request) { actions.upload(request, keepAlive) }
             "/selection" -> writeAction(request) { actions.selection(request, keepAlive) }
-            // The Tasks dialogs are GET pages that change nothing; their POSTs, Add and the tick box change tasks.
+            // The Tasks dialogs are GET pages that change nothing; their POSTs, Add, the tick box and a board's moves change tasks.
             in LanTasks.DIALOG_ROUTES -> if (isGet) withTasks { it.dialogPage(request) } else writeAction(request) { withTasks { it.write(request) } }
             in LanTasks.WRITE_ROUTES -> writeAction(request) { withTasks { it.write(request) } }
             else -> message(404, "Page not found.", emptyList())
@@ -348,7 +348,7 @@ class LanRouter(
         /**
          * Only this site's own hub, folder, Tasks and dialog pages, which change nothing on a GET; never another
          * host, a scheme or a header break. An old `/?path=` folder link is kept: the hub sends it on to `/files`.
-         * The Tasks writes that have no dialog (Add and the tick box) are never a way back.
+         * The Tasks writes that have no dialog (Add, the tick box and a board's moves) are never a way back.
          */
         private fun safeNext(raw: String?): String {
             if (raw == null || raw.any { it.code !in 0x21..0x7E }) return LanPages.HUB_PATH

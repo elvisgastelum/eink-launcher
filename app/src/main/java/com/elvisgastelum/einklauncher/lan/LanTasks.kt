@@ -5,6 +5,10 @@ import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.data.tasks.TasksSnapshot
 import com.elvisgastelum.einklauncher.domain.habits.Habit
 import com.elvisgastelum.einklauncher.domain.habits.HabitRules
+import com.elvisgastelum.einklauncher.domain.tasks.BoardMove
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
+import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
@@ -36,8 +40,10 @@ import java.time.format.DateTimeParseException
  *   against a fresh [TasksRepository.snapshot] with the phone's limits: text not blank, an amount of 1 to 999, a
  *   listed aisle or group, a real date, a known priority. Nothing is cached between requests.
  * - A Habit tracker shows its habits' days ([LanHabitPages]); a click on a day of this year up to today ticks or unticks
- *   it as the phone's month page does, and nothing else changes it from here. Development projects show a note that
- *   they open on the phone, and nothing changes them from here until their own pages (MVP-137).
+ *   it as the phone's month page does, and nothing else changes it from here.
+ * - A Development project shows its board, its list or its Backlog screen ([LanBoardPages], MVP-137), kept by `view` and
+ *   `epic` in every link. Each change to one of its tasks is checked again inside the edit that makes it, so a page the
+ *   phone has moved on from changes nothing, or only the task it names. It has no tick box and no timer here.
  * - A file that cannot be read shows a page saying so, never an empty list; a change the file cannot take (a full
  *   disk) shows a page saying so too, and nothing changes.
  */
@@ -68,20 +74,23 @@ internal class LanTasks(
         if (project?.type == ProjectType.HABIT_TRACKER) {
             return@answer HttpResponse.html(200, pages.habitsPage(HabitsView(read = read, project = project, mode = HabitsMode.of(request.query["view"]))))
         }
+        if (project?.type == ProjectType.DEVELOPMENT) {
+            return@answer HttpResponse.html(200, pages.tasksPage(placeOf(request, snapshot, project).view()))
+        }
         HttpResponse.html(200, pages.tasksPage(TasksView(snapshot, project, tab)))
     }
 
     /** A dialog route's GET: the list behind the dialog, dimmed; or for Edit the list with the row as a field. */
     fun dialogPage(request: HttpRequest): HttpResponse = answer {
         val place = place(request)
-        val view = TasksView(place.snapshot, place.project, place.tab)
+        val view = place.view()
         val dialog: TasksDialog = when (request.path) {
             EDIT_PATH -> {
                 val task = taskOf(request, place)
-                return@answer HttpResponse.html(200, pages.tasksPage(view.copy(editing = TaskEdit(task.id, task.text))))
+                return@answer HttpResponse.html(200, pages.tasksPage(place.editing(task, TaskEdit(task.id, task.text))))
             }
             DATE_PATH -> dateDialog(request, place)
-            PRIORITY_PATH -> TasksDialog.Priority(toDoTask(request, place, NO_PRIORITY))
+            PRIORITY_PATH -> TasksDialog.Priority(datedTask(request, place, NO_PRIORITY))
             DELETE_PATH -> TasksDialog.Delete(taskOf(request, place))
             CLEAR_CHECKED_PATH -> {
                 requireType(place, ProjectType.SHOPPING, NO_CLEAR_CHECKED)
@@ -104,9 +113,15 @@ internal class LanTasks(
         val form = LanFileActions.readForm(request) ?: refuse(message(400, "The form could not be read.", "Open Tasks", TASKS_PATH))
         if (request.path == HABIT_DAY_PATH) return@answer fixDay(request, form)
         val place = place(request)
+        // Only a board's forms name a view: one left open while the phone changed the project's type changes nothing.
+        if (place.board == null && "view" in request.query) {
+            refuse(message(409, TYPE_CHANGED, "Open ${place.project.name}", place.listHref))
+        }
         when (request.path) {
             ADD_PATH -> add(request, place, form)
+            MOVE_PATH -> move(request, place, form)
             DONE_PATH -> {
+                if (place.board != null) refuse(badInput(place, NO_TICK))
                 val task = taskOf(request, place)
                 val done = when (form.single("done")) {
                     "1" -> true
@@ -121,31 +136,35 @@ internal class LanTasks(
                 val text = TaskRules.normalizeText(typed) ?: refuse(
                     HttpResponse.html(
                         400,
-                        pages.tasksPage(TasksView(place.snapshot, place.project, place.tab, TaskEdit(task.id, typed, EMPTY_TEXT))),
+                        pages.tasksPage(place.editing(task, TaskEdit(task.id, typed, EMPTY_TEXT))),
                     ),
                 )
-                store(place) { repository.setText(task.id, text) }
+                change(request, place, task, onBoard = { TaskRules.setText(it, task.id, text) }) { repository.setText(task.id, text) }
             }
             DATE_PATH -> {
                 val date = dateOf(place, form.single("date"))
                 if ("task" in request.query) {
-                    val task = toDoTask(request, place, NO_DUE_DATE)
-                    store(place) { repository.setDueDate(task.id, date) }
+                    val task = datedTask(request, place, NO_DUE_DATE)
+                    change(request, place, task, onBoard = { TaskRules.setDueDate(it, task.id, date) }) {
+                        repository.setDueDate(task.id, date)
+                    }
                 } else {
                     requireType(place, ProjectType.CHECKLIST, NO_PROJECT_DATE)
                     store(place) { repository.setProjectDate(place.project.id, date) }
                 }
             }
             PRIORITY_PATH -> {
-                val task = toDoTask(request, place, NO_PRIORITY)
+                val task = datedTask(request, place, NO_PRIORITY)
                 val raw = form.single("priority")
                 val priority = TaskPriority.entries.firstOrNull { it.storageId == raw }
                     ?: refuse(badInput(place, "Pick High, Medium or Low."))
-                store(place) { repository.setPriority(task.id, priority) }
+                change(request, place, task, onBoard = { TaskRules.setPriority(it, task.id, priority) }) {
+                    repository.setPriority(task.id, priority)
+                }
             }
             DELETE_PATH -> {
                 val task = taskOf(request, place)
-                store(place) { repository.delete(task.id) }
+                change(request, place, task, onBoard = { TaskRules.delete(it, task.id) }) { repository.delete(task.id) }
             }
             CLEAR_CHECKED_PATH -> {
                 requireType(place, ProjectType.SHOPPING, NO_CLEAR_CHECKED)
@@ -162,8 +181,9 @@ internal class LanTasks(
 
     /**
      * Adds to the end of the list the way the phone's add field does for the project's type. The project is checked
-     * again inside the edit: if the phone deleted it, or made it a type the computer can't change, since this request's
-     * read, nothing is added and the page says how the project is now.
+     * again inside the edit: if the phone deleted it, or made it a type this add is not for, since this request's read,
+     * nothing is added and the page says how the project is now. A Development project's task goes to To do, as drawn on
+     * the board, and in the epic the page is filtered to, in the same edit; once that epic is gone nothing is added.
      */
     private fun add(request: HttpRequest, place: Place, form: LanFileActions.Form) {
         val text = TaskRules.normalizeText(form.single("text").orEmpty()) ?: refuse(badInput(place, EMPTY_TEXT))
@@ -174,22 +194,72 @@ internal class LanTasks(
         val group = if (project.type == ProjectType.CHECKLIST) groupOf(place, form.single("group")) else null
         // As on the phone: Today gives today's date, This week the week's last day, All none.
         val dueDate = if (project.type == ProjectType.TO_DO) place.snapshot.calendar.lastDueDate(place.tab) else null
+        val onBoard = place.board != null
         val added = store(place) {
             repository.addIfProjectIs(
-                types = COMPUTER_TYPES,
+                types = if (onBoard) setOf(ProjectType.DEVELOPMENT) else LIST_TYPES,
                 text = text,
                 projectId = project.id,
                 dueDate = dueDate,
                 group = group,
                 amount = amount,
                 aisle = aisle,
+                state = if (onBoard) DevelopmentState.TO_DO else null,
+                epicId = place.board?.epic?.id,
             )
         }
-        if (added == null) {
-            // A fresh read refuses with the 404 (gone) or 403 (phone-only type) page; the fallback is the 404.
-            this.place(request)
-            refuse(message(404, "This project is no longer on the phone.", "Open Tasks", TASKS_PATH))
+        if (added == null) nothingStored(request, place)
+    }
+
+    /**
+     * `POST /tasks/move?project=&task=`: moves a Development task to the column `state` from `from`, the one its page
+     * showed it in, and next to the tasks `before` (right above it) or `after` (right below it) when the form names them.
+     * A drop and every move in a ⋯ menu send this; the place is decided by those ids, never by a position, in the same
+     * edit as the state ([TasksRepository.moveOnBoard]). It never starts a timer.
+     */
+    private fun move(request: HttpRequest, place: Place, form: LanFileActions.Form) {
+        requireType(place, ProjectType.DEVELOPMENT, NO_MOVE)
+        val task = taskOf(request, place)
+        val state = { key: String ->
+            DevelopmentState.fromStorageId(form.single(key)) ?: refuse(badInput(place, "Pick a state for the task."))
         }
+        val neighbour = { key: String ->
+            form.single(key)?.takeIf { it.isNotEmpty() }?.let { idOf(it) ?: refuse(badInput(place, "That place couldn't be read.")) }
+        }
+        val move = BoardMove(
+            taskId = task.id,
+            from = state("from"),
+            to = state("state"),
+            before = neighbour("before"),
+            after = neighbour("after"),
+        )
+        if (!store(place) { repository.moveOnBoard(place.project.id, move) }) nothingStored(request, place)
+    }
+
+    /**
+     * One change to [task]: [onBoard] for a Development project's, made only while it is still that project's
+     * ([TasksRepository.changeDevelopmentTask]), or [onList] for any other type's.
+     */
+    private fun change(
+        request: HttpRequest,
+        place: Place,
+        task: Task,
+        onBoard: (List<Task>) -> List<Task>,
+        onList: suspend () -> Unit,
+    ) {
+        if (place.board == null) return store(place) { onList() }
+        if (!store(place) { repository.changeDevelopmentTask(place.project.id, task.id, onBoard) }) nothingStored(request, place)
+    }
+
+    /**
+     * An edit found the file changed since this request's read and stored nothing: a fresh read refuses with the page that
+     * says how it is now (the project, epic or task is gone, or the project's type changed), or the board moved on.
+     */
+    private fun nothingStored(request: HttpRequest, place: Place): Nothing {
+        val now = this.place(request)
+        if (now.project.type != place.project.type) refuse(message(409, TYPE_CHANGED, "Open ${now.project.name}", now.listHref))
+        if ("task" in request.query) taskOf(request, now)
+        refuse(message(409, BOARD_CHANGED, "Open ${now.project.name}", now.listHref))
     }
 
     /**
@@ -230,9 +300,9 @@ internal class LanTasks(
             ?: refuse(message(status = 404, text = HABIT_GONE, linkLabel = "Open ${place.project.name}", linkHref = place.listHref))
     }
 
-    /** The Due date dialog of a To-do task (`?task=`), or the date of a Checklist (no task). */
+    /** The Due date dialog of a To-do or Development task (`?task=`), or the date of a Checklist (no task). */
     private fun dateDialog(request: HttpRequest, place: Place): TasksDialog.Date {
-        val task = if ("task" in request.query) toDoTask(request, place, NO_DUE_DATE) else null
+        val task = if ("task" in request.query) datedTask(request, place, NO_DUE_DATE) else null
         if (task == null) requireType(place, ProjectType.CHECKLIST, NO_PROJECT_DATE)
         val current = if (task != null) task.dueDate else place.project.date
         // A picked day or a browsed month that does not read is left out, as if it had not been sent.
@@ -248,7 +318,21 @@ internal class LanTasks(
         if (project.type !in COMPUTER_TYPES) {
             refuse(message(403, phoneOnlyNote(project.type), "Open ${project.name}", listHref(project.id)))
         }
-        return Place(snapshot, project, tabOf(request.query["tab"]))
+        return placeOf(request, snapshot, project)
+    }
+
+    /** [project] as the request shows it: on its tab, or for a Development project in its view and epic, which must exist. */
+    private fun placeOf(request: HttpRequest, snapshot: TasksSnapshot, project: Project): Place {
+        if (project.type != ProjectType.DEVELOPMENT) return Place(snapshot, project, tabOf(request.query["tab"]))
+        val epic = if ("epic" in request.query) {
+            val id = idOf(request.query["epic"])
+            project.epics.firstOrNull { it.id == id }
+                ?: refuse(message(404, "This epic is no longer on the phone.", "Open ${project.name}", listHref(project.id)))
+        } else {
+            null
+        }
+        val board = BoardView(mode = BoardMode.of(request.query["view"]), epic = epic, now = repository.now())
+        return Place(snapshot, project, TaskFilter.ALL, board)
     }
 
     private fun projectOf(snapshot: TasksSnapshot, raw: String?): Project {
@@ -264,8 +348,9 @@ internal class LanTasks(
             ?: refuse(message(404, "This task is no longer on the phone.", "Open ${place.project.name}", place.listHref))
     }
 
-    private fun toDoTask(request: HttpRequest, place: Place, refusal: String): Task {
-        requireType(place, ProjectType.TO_DO, refusal)
+    /** The task in `?task=` of a project whose tasks have a due date and a priority: To-do or Development. */
+    private fun datedTask(request: HttpRequest, place: Place, refusal: String): Task {
+        if (place.board == null) requireType(place, ProjectType.TO_DO, refusal)
         return taskOf(request, place)
     }
 
@@ -321,10 +406,29 @@ internal class LanTasks(
         refuse(message(503, "Tasks can't be saved on the phone right now. Try again in a moment.", "Open ${place.project.name}", place.listHref))
     }
 
-    /** One project of the request, with its tasks; only types the computer may change. */
-    private class Place(val snapshot: TasksSnapshot, val project: Project, val tab: TaskFilter) {
+    /** One project of the request, with its tasks; a Development project's [board] says which of its pages. */
+    private class Place(val snapshot: TasksSnapshot, val project: Project, val tab: TaskFilter, val board: BoardView? = null) {
         val projectTasks: List<Task> = snapshot.tasks.filter { it.projectId == project.id }
-        val listHref: String get() = listHref(project.id, tab)
+        val listHref: String get() = listHref(project.id, tab, board?.place)
+
+        fun view() = TasksView(snapshot, project, tab, board = board)
+
+        /**
+         * The page with the row or card of [task] as a field. A Development task the phone moved to or from the Backlog, or
+         * out of the epic, since the page was drawn is edited on the page that shows it now.
+         */
+        fun editing(task: Task, edit: TaskEdit): TasksView {
+            val shown = board?.let {
+                val inBacklog = DevelopmentStateRules.stateOf(task) == DevelopmentState.BACKLOG
+                val mode = when {
+                    inBacklog -> BoardMode.BACKLOG
+                    it.mode == BoardMode.BACKLOG -> BoardMode.BOARD
+                    else -> it.mode
+                }
+                it.copy(mode = mode, epic = it.epic?.takeIf { epic -> EpicRules.epicOf(task, project.epics) == epic })
+            }
+            return view().copy(editing = edit, board = shown)
+        }
     }
 
     /** The answer a check gave up with; [answer] turns it back into that answer. */
@@ -351,15 +455,19 @@ internal class LanTasks(
         const val CLEAR_CHECKED_PATH = "/tasks/clear-checked"
         const val RESET_PATH = "/tasks/reset"
         const val HABIT_DAY_PATH = "/tasks/habit-day"
+        const val MOVE_PATH = "/tasks/move"
 
         /** GET pages that only show a dialog (or the edit field); a POST to the same address saves it. */
         val DIALOG_ROUTES = setOf(EDIT_PATH, DATE_PATH, PRIORITY_PATH, DELETE_PATH, CLEAR_CHECKED_PATH, RESET_PATH)
 
-        /** Every route that changes tasks: the dialogs' POSTs, Add, the tick box, and a habit's day. */
-        val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH + HABIT_DAY_PATH
+        /** Every route that changes tasks: the dialogs' POSTs, Add, the tick box, a habit's day, and a board's moves. */
+        val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH + HABIT_DAY_PATH + MOVE_PATH
 
-        /** The types the computer shows as lists and whose tasks it may change; Development and Habit tracker are not. */
-        val COMPUTER_TYPES = setOf(ProjectType.SIMPLE_LIST, ProjectType.SHOPPING, ProjectType.CHECKLIST, ProjectType.TO_DO)
+        /** The types the computer shows as plain lists. */
+        val LIST_TYPES = setOf(ProjectType.SIMPLE_LIST, ProjectType.SHOPPING, ProjectType.CHECKLIST, ProjectType.TO_DO)
+
+        /** The types whose tasks the computer may change: the lists and Development projects; Habit tracker is not one. */
+        val COMPUTER_TYPES = LIST_TYPES + ProjectType.DEVELOPMENT
 
         /** Room for a long task (several thousand characters once encoded) and the other fields. */
         const val MAX_FORM_BYTES = 16 * 1024L
@@ -372,14 +480,14 @@ internal class LanTasks(
         private const val NO_PROJECT_DATE = "Only a Checklist has a date."
         private const val NO_CLEAR_CHECKED = "Only a Shopping list has Clear checked."
         private const val NO_RESET = "Only a Checklist has Reset."
+        private const val NO_TICK = "Move a Development task to another state instead."
+        private const val NO_MOVE = "Only Development tasks move between states."
+        private const val TYPE_CHANGED = "This project's type changed on the phone, so nothing was changed."
+        private const val BOARD_CHANGED = "The board changed on the phone, so nothing was moved. Open it again."
         private const val HABIT_GONE = "This habit is no longer on the phone."
 
-        /**
-         * What the computer says of a project whose tasks it does not change: a Development project opens on the phone for
-         * now, and a Habit tracker changes only by its habits' days.
-         */
+        /** What the computer says of a project whose tasks it does not change: a Habit tracker changes only by its days. */
         fun phoneOnlyNote(type: ProjectType): String = when (type) {
-            ProjectType.DEVELOPMENT -> "Development projects open on the phone for now."
             ProjectType.HABIT_TRACKER -> "Habit trackers have no tasks to change here."
             else -> "This project opens on the phone for now."
         }
@@ -401,9 +509,12 @@ internal class LanTasks(
         fun idOf(raw: String?): Long? =
             raw?.takeIf { it.length in 1..MAX_ID_DIGITS && it.all { c -> c in '0'..'9' } }?.toLong()
 
-        /** `/tasks?project=3&tab=today`; every part is digits or a fixed word, so nothing needs encoding. */
-        fun listHref(projectId: Long, tab: TaskFilter = TaskFilter.ALL): String =
-            "$TASKS_PATH?project=$projectId" + tabParam(tab)?.let { "&tab=$it" }.orEmpty()
+        /**
+         * `/tasks?project=3&tab=today`, or a Development project's `&view=list&epic=2`; every part is digits or a fixed
+         * word, so nothing needs encoding.
+         */
+        fun listHref(projectId: Long, tab: TaskFilter = TaskFilter.ALL, board: BoardPlace? = null): String =
+            "$TASKS_PATH?project=$projectId" + tabParam(tab)?.let { "&tab=$it" }.orEmpty() + board?.query.orEmpty()
 
         /** A Habit tracker's page in [mode]: `/tasks?project=3`, `&view=month` or `&view=list`. */
         fun habitsHref(projectId: Long, mode: HabitsMode): String = listHref(projectId) + mode.param?.let { "&view=$it" }.orEmpty()
@@ -413,15 +524,25 @@ internal class LanTasks(
             "$HABIT_DAY_PATH?project=$projectId&habit=$habitId" + mode.param?.let { "&view=$it" }.orEmpty()
 
         /** A dialog or write route of [projectId], for [taskId] when it is about one task. */
-        fun actionHref(route: String, projectId: Long, tab: TaskFilter = TaskFilter.ALL, taskId: Long? = null): String =
-            "$route?project=$projectId" + taskId?.let { "&task=$it" }.orEmpty() + tabParam(tab)?.let { "&tab=$it" }.orEmpty()
+        fun actionHref(
+            route: String,
+            projectId: Long,
+            tab: TaskFilter = TaskFilter.ALL,
+            taskId: Long? = null,
+            board: BoardPlace? = null,
+        ): String = "$route?project=$projectId" + taskId?.let { "&task=$it" }.orEmpty() +
+            tabParam(tab)?.let { "&tab=$it" }.orEmpty() + board?.actionQuery.orEmpty()
 
         /**
          * Where a POST sent after the session ended goes back to: its project's list when `?project=` is an id,
-         * else `/tasks`. Built from the parsed id, never from the raw query.
+         * else `/tasks`. Built from the parsed ids and words, never from the raw query. A board's view and epic are kept;
+         * a habit's day goes back to its year, as its `view` is not a board's.
          */
-        fun signedOutHref(request: HttpRequest): String =
-            idOf(request.query["project"])?.let { listHref(it, tabOf(request.query["tab"])) } ?: TASKS_PATH
+        fun signedOutHref(request: HttpRequest): String {
+            val project = idOf(request.query["project"]) ?: return TASKS_PATH
+            val board = BoardPlace(mode = BoardMode.of(request.query["view"]), epicId = idOf(request.query["epic"]))
+            return listHref(project, tabOf(request.query["tab"]), board.takeIf { request.path != HABIT_DAY_PATH })
+        }
 
         fun parseDate(raw: String): LocalDate? = try {
             if (raw.length == ISO_DATE_LENGTH) LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE) else null

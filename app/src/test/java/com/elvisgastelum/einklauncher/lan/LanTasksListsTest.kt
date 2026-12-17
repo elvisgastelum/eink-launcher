@@ -460,12 +460,8 @@ class LanTasksListsTest {
     // Types and safety
 
     @Test
-    fun developmentProjectsOpenOnThePhoneOnlyAndHabitTrackersShowTheirHabits() {
-        val dev = site.seed { createProject("Build", ProjectType.DEVELOPMENT)!! }
+    fun habitTrackersShowTheirHabitsAndHaveNoTasksToChange() {
         val habit = site.seed { createProject("Water", ProjectType.HABIT_TRACKER)!! }
-        val devPage = page("/tasks?project=$dev")
-        assertTrue(devPage.contains("Development projects open on the phone for now."))
-        assertFalse(devPage.contains("""class="add""""))
         val habitPage = page("/tasks?project=$habit")
         assertFalse(habitPage.contains("open on the phone for now"))
         assertTrue(habitPage.contains("""<nav class="tabs" aria-label="View">"""))
@@ -473,13 +469,11 @@ class LanTasksListsTest {
         assertFalse(habitPage.contains("""class="add""""))
 
         val before = site.tasks()
-        val add = post("/tasks/add?project=$dev", "text" to "Ship")
-        assertEquals(403, add.status)
         val habitAdd = post("/tasks/add?project=$habit", "text" to "Ship")
         assertEquals(403, habitAdd.status)
         assertTrue(habitAdd.bodyText().contains("Habit trackers have no tasks to change here."))
-        val inbox = site.seed { add(text = "Anything", projectId = dev) }
-        val tick = post("/tasks/done?project=$dev&task=$inbox", "done" to "1")
+        val inbox = site.seed { add(text = "Anything", projectId = habit) }
+        val tick = post("/tasks/done?project=$habit&task=$inbox", "done" to "1")
         assertEquals(403, tick.status)
         assertEquals(before.size + 1, site.tasks().size)
         assertNull(site.task(inbox!!)!!.doneAt)

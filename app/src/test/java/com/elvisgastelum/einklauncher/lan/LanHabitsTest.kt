@@ -221,7 +221,8 @@ class LanHabitsTest {
         assertTrue(habitsCss.startsWith(tasksCss))
         assertFalse(tasksCss.contains(".habit{"))
         val csp = site.get("/tasks?project=$tracker", cookie).header("Content-Security-Policy")!!
-        assertTrue(csp, csp.contains("style-src $hubHash $tasksHash $habitsHash;"))
+        // The fourth style is a Development project's page (LanBoardTest).
+        assertTrue(csp, csp.contains("style-src $hubHash $tasksHash $habitsHash '"))
         assertTrue(csp, csp.startsWith("default-src 'none';"))
         assertFalse(csp, csp.contains("unsafe-inline"))
         assertFalse(site.get("/tasks?project=$tracker", cookie).bodyText().contains(" style=\""))

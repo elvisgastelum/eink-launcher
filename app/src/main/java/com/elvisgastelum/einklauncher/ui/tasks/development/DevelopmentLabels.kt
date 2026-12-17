@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
+import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
 
 /** Test tag of each task's state box: its 48 dp touch target, described as "<task>, <state>" (for example "Milk, To do"). */
 internal const val STATE_BOX_TAG = "stateBox"
@@ -56,6 +57,13 @@ internal const val EFFORT_TITLE = "Effort"
 
 /** Planned effort as the Effort pop-up and accessibility services say it: "1 pt", "3 pts". */
 internal fun effortLabel(points: Int): String = if (points == 1) "1 pt" else "$points pts"
+
+/** A priority as the task page and the computer's board say it: "High", "Medium" or "Low". */
+internal fun priorityWord(priority: TaskPriority): String = when (priority) {
+    TaskPriority.HIGH -> "High"
+    TaskPriority.MEDIUM -> "Medium"
+    TaskPriority.LOW -> "Low"
+}
 
 // Spent effort (MVP-130).
 

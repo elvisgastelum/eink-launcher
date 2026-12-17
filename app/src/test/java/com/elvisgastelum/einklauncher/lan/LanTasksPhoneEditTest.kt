@@ -76,8 +76,8 @@ class LanTasksPhoneEditTest {
 
         val response = site.post("/tasks/add?project=$errands", cookie, "text" to "Post a letter")
 
-        assertEquals(403, response.status)
-        assertTrue(response.bodyText().contains("Development projects open on the phone for now."))
+        assertEquals(409, response.status)
+        assertTrue(response.bodyText().contains("This project&#39;s type changed on the phone, so nothing was changed."))
         assertEquals(ProjectType.DEVELOPMENT, site.project(errands).type)
         assertTrue(site.tasks().isEmpty())
     }

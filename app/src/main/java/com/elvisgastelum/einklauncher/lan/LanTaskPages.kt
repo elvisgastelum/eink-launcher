@@ -12,7 +12,6 @@ import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import com.elvisgastelum.einklauncher.domain.tasks.shopping.ShoppingRules
 import com.elvisgastelum.einklauncher.lan.LanPages.Companion.HUB_PATH
 import com.elvisgastelum.einklauncher.lan.LanPages.Companion.escape
-import com.elvisgastelum.einklauncher.lan.LanTasks.Companion.actionHref
 import com.elvisgastelum.einklauncher.lan.LanTasks.Companion.listHref
 import com.elvisgastelum.einklauncher.ui.tasks.DueDateChoice
 import com.elvisgastelum.einklauncher.ui.tasks.TASK_TABS
@@ -35,13 +34,22 @@ import com.elvisgastelum.einklauncher.ui.tasks.weekdayLetters
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** What one Tasks page shows: [project] (null when there are none) of [snapshot], on [tab], with [editing] as a field. */
+/**
+ * What one Tasks page shows: [project] (null when there are none) of [snapshot], on [tab], with [editing] as a field. A
+ * Development project's page has its [board] instead of a tab. Its links and forms keep both, so each comes back here.
+ */
 internal data class TasksView(
     val snapshot: TasksSnapshot,
     val project: Project?,
     val tab: TaskFilter = TaskFilter.ALL,
     val editing: TaskEdit? = null,
-)
+    val board: BoardView? = null,
+) {
+    fun listHref(project: Project): String = LanTasks.listHref(project.id, tab, board?.place)
+
+    fun actionHref(route: String, project: Project, taskId: Long? = null): String =
+        LanTasks.actionHref(route, project.id, tab, taskId, board?.place)
+}
 
 /** The row of [taskId] turned into a field holding [text] (screen 31a); [error] says why a Save was refused. */
 internal data class TaskEdit(val taskId: Long, val text: String, val error: String? = null)
@@ -69,15 +77,16 @@ internal sealed interface TasksDialog {
  * - Shopping: the aisles in the list's order, then "In the cart", each item with its amount ("×2").
  * - Checklist: its groups, the line with its date and progress, and Set date and Reset in its ⋯ menu.
  * - To-do: All, Today and This week, the open tasks of the tab (High first with "!", Low grey), and Done last.
- * - Development: one line saying it opens on the phone for now.
+ * - Development: its board, its list or its Backlog screen ([LanBoardPages]).
  * - Habit tracker: its habits' days ([habitsBody], [LanHabitPages]).
  *
- * Plain HTML forms do every change, so nothing needs a script: a tick box is a button that POSTs, each ⋯ menu holds
+ * Plain HTML forms do every change, so nothing needs a script (the board's only adds drag and drop): a tick box is a button that POSTs, each ⋯ menu holds
  * links to dialogs that are their own GET pages, and each dialog POSTs to its own address. Every name and text from
  * the phone goes through [escape].
  */
 internal class LanTaskPages(private val title: String) {
     private val habitPages = LanHabitPages()
+    private val boardPages = LanBoardPages()
 
     fun body(view: TasksView, dialog: TasksDialog?): String {
         val project = view.project
@@ -89,6 +98,7 @@ internal class LanTaskPages(private val title: String) {
                 """<p class="empty">No projects yet.</p>"""
             project.type !in LanTasks.COMPUTER_TYPES -> header(view, project) + "\n" +
                 """<p class="empty">${escape(LanTasks.phoneOnlyNote(project.type))}</p>"""
+            view.board != null -> boardPages.content(view, project, view.board, addForm(view, project))
             else -> header(view, project) + "\n" + list(view, project)
         }
         val dialogBlock = if (project != null && shownDialog != null) "\n" + dialogBlock(view, project, shownDialog) else ""
@@ -147,13 +157,13 @@ ${habitPages.content(view)}
     private fun projectActions(view: TasksView, project: Project): List<Pair<String, String>> = when (project.type) {
         ProjectType.SHOPPING ->
             if (projectTasks(view, project).any { it.isDone }) {
-                listOf("Clear checked" to actionHref(LanTasks.CLEAR_CHECKED_PATH, project.id, view.tab))
+                listOf("Clear checked" to view.actionHref(LanTasks.CLEAR_CHECKED_PATH, project))
             } else {
                 emptyList()
             }
         ProjectType.CHECKLIST -> listOf(
-            "Set date" to actionHref(LanTasks.DATE_PATH, project.id, view.tab),
-            "Reset" to actionHref(LanTasks.RESET_PATH, project.id, view.tab),
+            "Set date" to view.actionHref(LanTasks.DATE_PATH, project),
+            "Reset" to view.actionHref(LanTasks.RESET_PATH, project),
         )
         else -> emptyList()
     }
@@ -213,7 +223,7 @@ ${habitPages.content(view)}
     /** The add field as on the phone, with the amount and aisle of a Shopping item or the group of a Checklist step. */
     private fun addForm(view: TasksView, project: Project): String {
         val hint = when (project.type) {
-            ProjectType.TO_DO -> "Add a task"
+            ProjectType.TO_DO, ProjectType.DEVELOPMENT -> "Add a task"
             ProjectType.CHECKLIST -> checklistAddHint(project)
             else -> "Add to ${project.name}"
         }
@@ -237,7 +247,7 @@ ${habitPages.content(view)}
             }
             else -> ""
         }
-        return """<form class="add" method="post" action="${escape(actionHref(LanTasks.ADD_PATH, project.id, view.tab))}">""" +
+        return """<form class="add" method="post" action="${escape(view.actionHref(LanTasks.ADD_PATH, project))}">""" +
             """<label class="vh" for="add-text">${escape(hint)}</label>""" +
             """<input class="field" id="add-text" name="text" type="text" placeholder="${escape(hint)}" autocomplete="off" required>""" +
             """$extra<button class="btn filled" type="submit">Add</button></form>"""
@@ -254,11 +264,7 @@ ${habitPages.content(view)}
             if (toDo && !task.isDone && task.priority == TaskPriority.LOW) "low" else null,
         )
         val rowClass = if (classes.isEmpty()) "" else """ class="${classes.joinToString(" ")}""""
-        val bang = if (toDo && !task.isDone && task.priority == TaskPriority.HIGH) {
-            """<b class="bang" aria-hidden="true">!</b><span class="vh">High priority: </span>"""
-        } else {
-            ""
-        }
+        val bang = if (toDo && !task.isDone) highMark(task) else ""
         val snapshot = view.snapshot
         val detail = when {
             toDo && task.isDone -> task.doneAt?.let { doneLabel(it, snapshot.calendar.today, snapshot.zone, snapshot.locale) }
@@ -266,45 +272,28 @@ ${habitPages.content(view)}
             project.type == ProjectType.SHOPPING -> amountLabel(task.amount)
             else -> null
         }
-        val actions = buildList {
-            add("Edit" to actionHref(LanTasks.EDIT_PATH, project.id, view.tab, task.id))
-            if (toDo && !task.isDone) {
-                add("Set date" to actionHref(LanTasks.DATE_PATH, project.id, view.tab, task.id))
-                add("Priority" to actionHref(LanTasks.PRIORITY_PATH, project.id, view.tab, task.id))
-            }
-            add("Delete" to actionHref(LanTasks.DELETE_PATH, project.id, view.tab, task.id))
-        }
-        val menu = """<details class="menu"><summary aria-label="Actions for $text"><span aria-hidden="true">⋯</span></summary>""" +
-            """<div class="menu-list">${links(actions)}</div></details>"""
+        val menu = taskMenu(task, links = taskActions(view, project, task, dated = toDo && !task.isDone))
         return "<tr$rowClass><td class=\"c\">${tickBox(view, project, task)}</td><td class=\"n\">$bang$text</td>" +
             "<td class=\"d\">${detail?.let(::escape).orEmpty()}</td><td class=\"a\">$menu</td></tr>"
     }
 
     /** A box that ticks an open task or unticks (restores) a done one: a button, so it works without a script. */
     private fun tickBox(view: TasksView, project: Project, task: Task): String {
-        val action = escape(actionHref(LanTasks.DONE_PATH, project.id, view.tab, task.id))
+        val action = escape(view.actionHref(LanTasks.DONE_PATH, project, task.id))
         val next = if (task.isDone) "0" else "1"
         return """<form class="tick-form" method="post" action="$action"><input type="hidden" name="done" value="$next">""" +
             """<button class="tick" type="submit" role="checkbox" aria-checked="${task.isDone}" aria-label="${escape(task.text)}"></button></form>"""
     }
 
-    private fun editRow(view: TasksView, project: Project, task: Task, edit: TaskEdit): String {
-        val invalid = if (edit.error != null) """ aria-invalid="true" aria-describedby="edit-msg"""" else ""
-        val message = edit.error?.let { """<p class="msg" id="edit-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
-        val action = escape(actionHref(LanTasks.EDIT_PATH, project.id, view.tab, task.id))
-        return """<tr class="editing"><td class="c"></td><td class="n" colspan="3">""" +
-            """<form class="edit" method="post" action="$action"><label class="vh" for="edit-text">Task</label>""" +
-            """<input class="field" id="edit-text" name="text" type="text" value="${escape(edit.text)}" autocomplete="off" required autofocus$invalid>""" +
-            """$message<div class="actions"><a class="btn plain" href="${escape(listHref(project.id, view.tab))}">Cancel</a>""" +
-            """<button class="btn filled" type="submit">Save</button></div></form></td></tr>"""
-    }
+    private fun editRow(view: TasksView, project: Project, task: Task, edit: TaskEdit): String =
+        """<tr class="editing"><td class="c"></td><td class="n" colspan="3">${taskEditForm(view, project, task, edit)}</td></tr>"""
 
     private fun dialogBlock(view: TasksView, project: Project, dialog: TasksDialog): String {
-        val cancel = """<a class="btn plain" href="${escape(listHref(project.id, view.tab))}">Cancel</a>"""
+        val cancel = """<a class="btn plain" href="${escape(view.listHref(project))}">Cancel</a>"""
         val (heading, body) = when (dialog) {
             is TasksDialog.Date -> (if (dialog.task != null) "Due date" else "Date") to dateBody(view, project, dialog, cancel)
             is TasksDialog.Priority -> "Priority" to message(dialog.task.text) +
-                """<form method="post" action="${escape(actionHref(LanTasks.PRIORITY_PATH, project.id, view.tab, dialog.task.id))}">""" +
+                """<form method="post" action="${escape(view.actionHref(LanTasks.PRIORITY_PATH, project, dialog.task.id))}">""" +
                 TaskPriority.entries.joinToString("", prefix = """<div class="choice-list">""", postfix = "</div>") { priority ->
                     val classes = listOfNotNull(
                         "choice-btn",
@@ -316,12 +305,12 @@ ${habitPages.content(view)}
                         """${escape(priority.choiceLabel())}</button>"""
                 } + """<div class="actions">$cancel</div></form>"""
             is TasksDialog.Delete -> "Delete this task?" to message("\"${dialog.task.text}\" is deleted from the phone.") +
-                confirm(actionHref(LanTasks.DELETE_PATH, project.id, view.tab, dialog.task.id), "Delete", cancel)
+                confirm(view.actionHref(LanTasks.DELETE_PATH, project, dialog.task.id), "Delete", cancel)
             is TasksDialog.ClearChecked -> clearCheckedQuestion(dialog.count) to message(clearCheckedMessage(dialog.count)) +
-                confirm(actionHref(LanTasks.CLEAR_CHECKED_PATH, project.id, view.tab), "Clear", cancel)
+                confirm(view.actionHref(LanTasks.CLEAR_CHECKED_PATH, project), "Clear", cancel)
             TasksDialog.Reset -> "Reset this checklist?" to
                 message("Every step of \"${project.name}\" is unticked. Nothing is deleted.") +
-                confirm(actionHref(LanTasks.RESET_PATH, project.id, view.tab), "Reset", cancel)
+                confirm(view.actionHref(LanTasks.RESET_PATH, project), "Reset", cancel)
         }
         return """<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">""" +
             """<h2 id="dialog-title">${escape(heading)}</h2>$body</div>"""
@@ -335,7 +324,7 @@ ${habitPages.content(view)}
         val snapshot = view.snapshot
         val today = snapshot.calendar.today
         val locale = snapshot.locale
-        val base = actionHref(LanTasks.DATE_PATH, project.id, view.tab, dialog.task?.id)
+        val base = view.actionHref(LanTasks.DATE_PATH, project, dialog.task?.id)
         val save = escape(base)
         val chosen = currentDueDateChoice(dialog.current, today)
         val quick = DueDateChoice.entries.filter { it != DueDateChoice.PICK }.joinToString("") { choice ->
@@ -379,8 +368,41 @@ ${habitPages.content(view)}
         """<form method="post" action="${escape(action)}"><input type="hidden" name="confirm" value="1">""" +
             """<div class="actions">$cancel<button class="btn filled" type="submit">${escape(label)}</button></div></form>"""
 
-    private fun links(items: List<Pair<String, String>>): String =
-        items.joinToString("") { (label, href) -> """<a href="${escape(href)}">${escape(label)}</a>""" }
-
     private fun projectTasks(view: TasksView, project: Project): List<Task> = view.snapshot.tasks.filter { it.projectId == project.id }
+}
+
+private fun links(items: List<Pair<String, String>>): String =
+    items.joinToString("") { (label, href) -> """<a href="${escape(href)}">${escape(label)}</a>""" }
+
+/** What a task's ⋯ menu links to: Edit, Set date and Priority when [dated], and Delete. */
+internal fun taskActions(view: TasksView, project: Project, task: Task, dated: Boolean): List<Pair<String, String>> = buildList {
+    add("Edit" to view.actionHref(LanTasks.EDIT_PATH, project, task.id))
+    if (dated) {
+        add("Set date" to view.actionHref(LanTasks.DATE_PATH, project, task.id))
+        add("Priority" to view.actionHref(LanTasks.PRIORITY_PATH, project, task.id))
+    }
+    add("Delete" to view.actionHref(LanTasks.DELETE_PATH, project, task.id))
+}
+
+/** The ⋯ menu of [task]: [forms] that change it at once, if any, then [links]. */
+internal fun taskMenu(task: Task, links: List<Pair<String, String>>, forms: String = ""): String =
+    """<details class="menu"><summary aria-label="Actions for ${escape(task.text)}"><span aria-hidden="true">⋯</span></summary>""" +
+        """<div class="menu-list">$forms${links(links)}</div></details>"""
+
+/** The "!" before a High task's text; nothing for any other. */
+internal fun highMark(task: Task): String = if (task.priority == TaskPriority.HIGH) {
+    """<b class="bang" aria-hidden="true">!</b><span class="vh">High priority: </span>"""
+} else {
+    ""
+}
+
+/** The field [task]'s text is edited in, with Cancel and Save, and why a Save was refused. */
+internal fun taskEditForm(view: TasksView, project: Project, task: Task, edit: TaskEdit): String {
+    val invalid = if (edit.error != null) """ aria-invalid="true" aria-describedby="edit-msg"""" else ""
+    val message = edit.error?.let { """<p class="msg" id="edit-msg" role="alert">${escape(it)}</p>""" }.orEmpty()
+    val action = escape(view.actionHref(LanTasks.EDIT_PATH, project, task.id))
+    return """<form class="edit" method="post" action="$action"><label class="vh" for="edit-text">Task</label>""" +
+        """<input class="field" id="edit-text" name="text" type="text" value="${escape(edit.text)}" autocomplete="off" required autofocus$invalid>""" +
+        """$message<div class="actions"><a class="btn plain" href="${escape(view.listHref(project))}">Cancel</a>""" +
+        """<button class="btn filled" type="submit">Save</button></div></form>"""
 }
