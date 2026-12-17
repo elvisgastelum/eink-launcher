@@ -828,11 +828,7 @@ class NavigationTest {
 
     @Test
     fun theHomeTimerLineOpensTheTaskPageAndBackReturnsThroughTheListToHome() {
-        runBlocking {
-            val project = tasksRepository.createProject("Launcher", ProjectType.DEVELOPMENT)!!
-            val id = tasksRepository.add(text = "Write the hub copy", projectId = project, state = DevelopmentState.TO_DO)
-            tasksRepository.startTimer(id!!)
-        }
+        startATask()
         show()
         waitForTag(HOME_TIMER_LINE_TAG)
         compose.onNodeWithTag(HOME_TIMER_LINE_TAG).performClick()
@@ -842,18 +838,62 @@ class NavigationTest {
         assertEquals(Destination.TASKS, navigator.destination.value)
 
         pressBack()
-        var guard = 0
-        while (tagExists(TASK_PAGE_TAG) && guard++ < 250) {
-            Thread.sleep(20)
-            settle()
-        }
-        assertFalse(tagExists(TASK_PAGE_TAG))
+        waitForNoTag(TASK_PAGE_TAG)
         waitForText("Write the hub copy")
         assertEquals(Destination.TASKS, navigator.destination.value)
 
         pressBack()
         waitForTag(HOME_TIMER_LINE_TAG)
         assertEquals(Destination.HOME, navigator.destination.value)
+    }
+
+    /** A Development task whose minutes count. */
+    private fun startATask() = runBlocking {
+        val project = tasksRepository.createProject("Launcher", ProjectType.DEVELOPMENT)!!
+        val id = tasksRepository.add(text = "Write the hub copy", projectId = project, state = DevelopmentState.TO_DO)
+        tasksRepository.startTimer(id!!)
+    }
+
+    private fun waitForNoTag(tag: String) {
+        var guard = 0
+        while (tagExists(tag) && guard++ < 250) {
+            Thread.sleep(20)
+            settle()
+        }
+        assertFalse("still shown: $tag", tagExists(tag))
+    }
+
+    @Test
+    fun theHomeTimerLineHidesWhileTasksOnHomeIsOff() {
+        startATask()
+        show()
+        waitForTag(HOME_TIMER_LINE_TAG)
+
+        currentSettings = LauncherSettings(firstRunDone = true, tasksOnHome = TasksOnHome.OFF)
+        waitForNoTag(HOME_TIMER_LINE_TAG)
+        letStoresCatchUp()
+        assertFalse(tagExists(HOME_TIMER_LINE_TAG))
+
+        currentSettings = LauncherSettings(firstRunDone = true)
+        waitForTag(HOME_TIMER_LINE_TAG)
+    }
+
+    @Test
+    fun theHomeTimerLineHidesDuringAFavoriteMove() {
+        startATask()
+        show()
+        waitForTag(HOME_TIMER_LINE_TAG)
+
+        compose.onNode(hasText("App b") and hasClickAction()).performTouchInput { longClick() }
+        settle()
+        compose.onNode(hasText("Move") and hasClickAction()).performClick()
+        settle()
+        compose.onNode(hasText("Moving App b", substring = true)).assertExists()
+        assertFalse(tagExists(HOME_TIMER_LINE_TAG))
+
+        compose.onNode(hasText("Done") and hasClickAction()).performClick()
+        settle()
+        waitForTag(HOME_TIMER_LINE_TAG)
     }
 
     @Test
