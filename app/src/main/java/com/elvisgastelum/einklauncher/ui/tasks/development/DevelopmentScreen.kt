@@ -26,9 +26,12 @@ import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
+import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
+import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.StateChange
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
+import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
 import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import com.elvisgastelum.einklauncher.ui.components.LocalPopUps
 import com.elvisgastelum.einklauncher.ui.components.TextAction
@@ -45,6 +48,7 @@ import com.elvisgastelum.einklauncher.ui.tasks.timer.spentTag
 import com.elvisgastelum.einklauncher.ui.tasks.timer.spentText
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -52,7 +56,13 @@ import java.util.Locale
  * A Development project (design page 02): the Tasks screen with its title, ⋯ and add field, showing the project's
  * [tasks] in the sections In progress, In review, To do and Done, priority order in each, then "Backlog · n ›". While
  * [backlogOpen] it is the Backlog page instead: "Backlog" with Back (which, as the system Back the caller handles, calls
- * [onBacklogOpenChange] with false), the Backlog tasks under "No epic", and a field that adds to the Backlog.
+ * [onBacklogOpenChange] with false), the Backlog tasks by epic, and a field that adds to the Backlog.
+ *
+ * Epics (MVP-131): the list has the tabs All, Epics, Today and This week ([DevelopmentTab], not stored). Today and This
+ * week show the open tasks due by then, and Add there gives the new task that day. Epics lists the [project]'s epics; a tap
+ * on one opens its page, whose "Backlog · n ›" opens the Backlog page with only its tasks, where Add puts a task in it.
+ * [epicPages] holds the tab, the open epic and the New epic or Edit epic page. The task menu's "Epic…" sets or clears the
+ * task's epic. An edit started on an epic's page shows the All list with the field until it ends.
  *
  * Tapping a box moves its task one state forward (Done stays Done) and long-pressing it picks any state in the "Move
  * to" pop-up; each change is one write through [repository]. Tapping a task's text opens its page
@@ -60,7 +70,7 @@ import java.util.Locale
  * closes by itself when its task is deleted): its state boxes set the state like the box does, its chips set the planned
  * effort, and its due date and priority values call [onPickDueDate] and [onPickPriority]. Long-pressing the text opens
  * the task menu: "Move to…" (the same pop-up), "Effort…" (a pop-up of the planned effort; choosing the current one clears
- * it), then the caller's [menuItems]. After a change the Undo bar, on the list or on the page it was made on, names the
+ * it), "Epic…", then the caller's [menuItems]. After a change the Undo bar, on the list or on the page it was made on, names the
  * task and its new state; Undo puts back what the task held. The bar stays until the next action: another change, Add
  * or Save, starting to type, a menu, the title, ⋯, or opening or leaving the Backlog page or a task page (by Back or the
  * system Back). Every action also calls [onAction], so the caller stops keeping a new task in view, as a tap on a To-do
@@ -78,8 +88,9 @@ import java.util.Locale
 @Composable
 internal fun DevelopmentScreen(
     repository: TasksRepository,
-    projectName: String,
+    project: Project,
     tasks: List<Task>,
+    epicPages: EpicPagesState,
     backlogOpen: Boolean,
     onBacklogOpenChange: (Boolean) -> Unit,
     taskPageId: Long?,
@@ -91,7 +102,7 @@ internal fun DevelopmentScreen(
     zone: ZoneId,
     text: String,
     onTextChange: (String) -> Unit,
-    onSubmit: (text: String, state: DevelopmentState) -> Unit,
+    onSubmit: (text: String, state: DevelopmentState, dueDate: LocalDate?, epicId: Long?) -> Unit,
     editingId: Long?,
     followId: Long?,
     onAddingStart: () -> Unit,
@@ -115,7 +126,7 @@ internal fun DevelopmentScreen(
     val undoing = remember { mutableSetOf<Long>() }
     // The page the Undo belongs to: leaving or opening the Backlog or a task page by any way (the system Back included)
     // ends it. Saved, so a configuration change keeps it.
-    val pageKey = "$backlogOpen/$taskPageId"
+    val pageKey = "$backlogOpen/$taskPageId/${epicPages.tab}/${epicPages.openId}"
     var undoPage by rememberSaveable { mutableStateOf(pageKey) }
     val pageLeft = undoPage != pageKey
     LaunchedEffect(pageLeft) {
@@ -177,6 +188,17 @@ internal fun DevelopmentScreen(
             },
         )
     }
+    // Epics (MVP-131): New epic… opens the editor, whose epic the task then joins.
+    val epics = project.epics
+    val pickEpic: (Task) -> Unit = { task ->
+        act()
+        popUps.showEpicChoice(
+            epics = epics,
+            current = EpicRules.epicOf(task, epics),
+            onEpic = { epic -> scope.launchWrite { repository.setEpic(taskId = task.id, epicId = epic?.id) } },
+            onNew = { epicPages.openNew(taskId = task.id) },
+        )
+    }
     // Time spent (MVP-129): the minutes shown are worked out at this reading, which changes once a minute.
     val reading = rememberMinuteReading(repository::now, zone)
     val now = reading.time.toInstant()
@@ -195,6 +217,7 @@ internal fun DevelopmentScreen(
                 TaskMenuItem(if (TimerRules.isRunning(task)) PAUSE_TASK else START_TASK) { startOrPause(task) },
                 TaskMenuItem("$MOVE_TO_TITLE…") { pickState(task) },
                 TaskMenuItem("$EFFORT_TITLE…") { pickEffort(task) },
+                TaskMenuItem("$EPIC_TITLE…", value = EpicRules.epicOf(task, epics)?.name) { pickEpic(task) },
             ) + menuItems(task),
         )
     }
@@ -221,11 +244,33 @@ internal fun DevelopmentScreen(
     }
     // The running task's row shows its minutes (MVP-129).
     val timerTag: (Task) -> String? = { if (TimerRules.isRunning(it)) spentTag(TimerRules.minutes(it, now)) else null }
-    val entries = remember(tasks, calendar, locale, backlogOpen, now) {
-        if (backlogOpen) {
-            backlogEntries(tasks, ::taskTitle, subtitle, timerTag)
-        } else {
-            listEntries(tasks, ::taskTitle, subtitle, timerTag)
+    val openEpic = epicPages.openId?.let { id -> epics.firstOrNull { it.id == id } }
+    // A deleted epic closes its page.
+    val epicGone = epicPages.openId != null && openEpic == null
+    LaunchedEffect(epicGone) { if (epicGone) epicPages.closeEpic() }
+    // An edit needs the add field, which the Epics tab and an epic's page do not have: the All list shows until it ends.
+    val epicsShown = epicPages.tab == DevelopmentTab.EPICS && editingId == null
+    val tab = if (epicPages.tab == DevelopmentTab.EPICS && !epicsShown) DevelopmentTab.ALL else epicPages.tab
+    // The project's learned rate, worked out again only when the tasks or the project change.
+    val rate = remember(tasks, project.id) { EffortStats.rate(tasks, project.id) }
+    val epicTasks = remember(tasks, epics, openEpic) {
+        if (openEpic == null) tasks else tasks.filter { EpicRules.epicOf(it, epics) == openEpic }
+    }
+    val entries = remember(tasks, epics, calendar, locale, backlogOpen, now, tab, openEpic, epicsShown) {
+        when {
+            // From an epic's page, only that epic's.
+            backlogOpen -> backlogEntries(epicTasks, ::taskTitle, subtitle, timerTag, epics)
+            epicsShown && openEpic != null ->
+                epicPageEntries(openEpic, epicTasks, EpicRules.totals(epicTasks, rate, now), ::taskTitle, subtitle, timerTag)
+            epicsShown -> epicListEntries(epics, tasks, rate, now)
+            else -> listEntries(
+                tasks = tab.filter?.takeIf { it != TaskFilter.ALL }
+                    ?.let { filter -> tasks.filter { calendar.matches(it, filter) } } ?: tasks,
+                title = ::taskTitle,
+                subtitle = subtitle,
+                timerTag = timerTag,
+                backlogCount = DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG).size,
+            )
         }
     }
     val pageTask = taskPageId?.let { id -> tasks.firstOrNull { it.id == id } }
@@ -233,6 +278,32 @@ internal fun DevelopmentScreen(
     val pageGone = taskPageId != null && pageTask == null
     LaunchedEffect(pageGone) { if (pageGone) onTaskPageChange(null) }
     val newState = if (backlogOpen) DevelopmentState.BACKLOG else DevelopmentState.TO_DO
+    // Back on an epic's page leaves it, after what opened over it has closed.
+    BackHandler(enabled = openEpic != null && !backlogOpen && taskPageId == null && editingId == null) {
+        act()
+        epicPages.closeEpic()
+    }
+    BackHandler(enabled = epicPages.editor != EpicEditor.NONE) { epicPages.closeEditor() }
+    if (epicPages.editor != EpicEditor.NONE) {
+        EpicEditorPage(
+            state = epicPages,
+            onSubmit = {
+                val (name, goal, target) = Triple(epicPages.name, epicPages.goal, epicPages.editorFor)
+                val creating = epicPages.editor == EpicEditor.NEW
+                epicPages.closeEditor()
+                scope.launchWrite {
+                    if (creating) {
+                        repository.createEpic(project.id, name = name, goal = goal, taskId = target)?.let(epicPages::showCreated)
+                    } else if (target != null) {
+                        repository.editEpic(projectId = project.id, id = target, name = name, goal = goal)
+                    }
+                }
+            },
+            onBack = epicPages::closeEditor,
+            modifier = modifier,
+        )
+        return
+    }
     // Composed after the caller's Back handlers, so Back closes the Time spent page first.
     BackHandler(enabled = pageTask != null && minutesPageOpen) { minutesPageOpen = false }
     if (pageTask != null && minutesPageOpen) {
@@ -255,12 +326,11 @@ internal fun DevelopmentScreen(
     }
     if (pageTask != null) {
         val running = TimerRules.isRunning(pageTask)
-        // The project's learned rate, worked out again only when the tasks or the project change.
-        val rate = remember(tasks, pageTask.projectId) { EffortStats.rate(tasks, pageTask.projectId) }
         val minutes = TimerRules.minutes(pageTask, now)
         DevelopmentTaskPage(
             task = pageTask,
-            projectName = projectName,
+            projectName = project.name,
+            epicName = EpicRules.epicOf(pageTask, epics)?.name,
             calendar = calendar,
             locale = locale,
             onSetState = { state -> move(pageTask, state) },
@@ -311,8 +381,92 @@ internal fun DevelopmentScreen(
         )
         return
     }
-    // The list and the Backlog page each start on their first page with a fresh field focus.
-    key(backlogOpen) {
+    val list: @Composable (Long?, Modifier) -> Unit = { follow, listModifier ->
+        DevelopmentPagedList(
+            entries = entries,
+            followId = follow,
+            onTap = { task, item -> move(task, item.state.next()) },
+            onPick = pickState,
+            onOpen = openMenu,
+            onOpenPage = { task ->
+                act()
+                onTaskPageChange(task.id)
+            },
+            onOpenBacklog = {
+                act()
+                onBacklogOpenChange(true)
+            },
+            modifier = listModifier,
+            followEpicId = epicPages.shownId,
+            onOpenEpic = { epic ->
+                act()
+                epicPages.openEpic(epic.id)
+            },
+            onNewEpic = {
+                act()
+                epicPages.openNew()
+            },
+        )
+    }
+    val tabs: @Composable () -> Unit = {
+        DevelopmentTabs(tab) { next ->
+            act()
+            epicPages.showTab(next)
+        }
+    }
+    val switchProject: (() -> Unit)? = onTitleClick?.let { click ->
+        {
+            act()
+            click()
+        }
+    }
+    val projectMenu: (() -> Unit)? = onMenu?.let { menu ->
+        {
+            act()
+            menu()
+        }
+    }
+    // The Epics tab and an epic's page (MVP-131); each epic's page starts on its first page.
+    if (epicsShown && !backlogOpen) {
+        key(openEpic?.id) {
+            EpicsScreen(
+                title = openEpic?.name ?: title,
+                actionLabel = if (openEpic != null) "Back" else "Close",
+                onAction = if (openEpic != null) {
+                    {
+                        act()
+                        epicPages.closeEpic()
+                    }
+                } else {
+                    onClose
+                },
+                onMenu = openEpic?.let { epic ->
+                    {
+                        act()
+                        popUps.showEpicMenu(
+                            epic = epic,
+                            taskCount = epicTasks.size,
+                            onEdit = { epicPages.openEdit(epic) },
+                            onDelete = {
+                                epicPages.closeEpic()
+                                scope.launchWrite { repository.deleteEpic(projectId = project.id, id = epic.id) }
+                            },
+                        )
+                    }
+                } ?: projectMenu,
+                modifier = modifier,
+                crumb = project.name.takeIf { openEpic != null },
+                onTitleClick = switchProject.takeIf { openEpic == null },
+                menuDescription = if (openEpic != null) "Epic menu" else "Project menu",
+                tabs = tabs.takeIf { openEpic == null },
+                bottomBar = undoBar,
+                list = { list(followId, Modifier.weight(1f).padding(start = EInkTheme.sizes.Margin)) },
+            )
+        }
+        return
+    }
+    // The list, each of its tabs and the Backlog page each start on their first page with a fresh field focus.
+    key(backlogOpen, tab) {
         TasksScreen(
             tab = null,
             onTabChange = {},
@@ -324,7 +478,8 @@ internal fun DevelopmentScreen(
             locale = locale,
             onSubmit = {
                 act()
-                onSubmit(it, newState)
+                val dueDate = if (backlogOpen) null else tab.filter?.let(calendar::lastDueDate)
+                onSubmit(it, newState, dueDate, openEpic?.id?.takeIf { backlogOpen })
             },
             onToggleDone = {},
             onOpenCompleted = {},
@@ -345,37 +500,11 @@ internal fun DevelopmentScreen(
                 onAddingStart()
             },
             title = if (backlogOpen) "Backlog" else title,
-            onTitleClick = onTitleClick?.takeUnless { backlogOpen }?.let { click ->
-                {
-                    act()
-                    click()
-                }
-            },
-            onMenu = onMenu?.takeUnless { backlogOpen }?.let { menu ->
-                {
-                    act()
-                    menu()
-                }
-            },
-            hint = if (backlogOpen) "Add to Backlog" else "Add to $projectName",
-            list = { follow, listModifier ->
-                DevelopmentPagedList(
-                    entries = entries,
-                    followId = follow,
-                    onTap = { task, item -> move(task, item.state.next()) },
-                    onPick = pickState,
-                    onOpen = openMenu,
-                    onOpenPage = { task ->
-                        act()
-                        onTaskPageChange(task.id)
-                    },
-                    onOpenBacklog = {
-                        act()
-                        onBacklogOpenChange(true)
-                    },
-                    modifier = listModifier,
-                )
-            },
+            onTitleClick = switchProject.takeUnless { backlogOpen },
+            onMenu = projectMenu.takeUnless { backlogOpen },
+            hint = if (backlogOpen) "Add to Backlog" else "Add to ${project.name}",
+            list = list,
+            tabs = tabs.takeUnless { backlogOpen },
             bottomBar = undoBar,
             closeLabel = if (backlogOpen) "Back" else "Close",
         )

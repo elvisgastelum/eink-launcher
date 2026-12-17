@@ -36,6 +36,7 @@ import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistMenuItems
 import com.elvisgastelum.einklauncher.ui.tasks.checklist.checklistStatusLine
 import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentScreen
 import com.elvisgastelum.einklauncher.ui.tasks.development.StatsPage
+import com.elvisgastelum.einklauncher.ui.tasks.development.rememberEpicPages
 import com.elvisgastelum.einklauncher.ui.tasks.habits.HabitsRoute
 import com.elvisgastelum.einklauncher.ui.tasks.shopping.ShoppingPages
 import com.elvisgastelum.einklauncher.ui.tasks.shopping.amountLabel
@@ -76,7 +77,8 @@ import java.util.Locale
  *
  * A To-do project shows today's Tasks screen limited to its own tasks, with its Completed bar and page (Clear list
  * deletes only its done tasks). A Development project shows its own list and Backlog page ([DevelopmentScreen]); its task
- * menu adds Set date and Priority to Edit and Delete, and its Backlog page closes with Back or the system Back. A Habit
+ * menu adds Set date and Priority to Edit and Delete, its Backlog page closes with Back or the system Back, and its tabs
+ * add Epics (MVP-131) to the To-do ones, starting on All each time it opens. A Habit
  * tracker project shows its habits ([HabitsRoute]). A Simple list shows its items only, in their manual order, checked
  * ones below, added with no date to that project, a tap checking or unchecking one, and a long-press menu of Edit and
  * Delete.
@@ -166,6 +168,8 @@ fun TasksRoute(
     var habitYearShown by rememberSaveable { mutableStateOf(false) }
     // MVP-130: a Development project's Stats page, opened from its "⋯" menu.
     var statsShown by rememberSaveable { mutableStateOf(false) }
+    // Epics (MVP-131): a Development project's tab, its open epic and the epic editor.
+    val epicPages = rememberEpicPages()
     val scope = rememberCoroutineScope()
     val popUps = LocalPopUps.current
     fun endEdit() {
@@ -204,6 +208,7 @@ fun TasksRoute(
         habitYearShown = false
         // MVP-130
         statsShown = false
+        epicPages.close()
     }
     // MVP-128: closing a task's page follows that task, so the list (which the page replaced) opens on the page holding it.
     fun closeTaskPage() {
@@ -295,6 +300,9 @@ fun TasksRoute(
     // MVP-130: the Stats page ends once the open project is no longer a Development one.
     val statsGone = statsShown && !isDevelopment
     LaunchedEffect(statsGone) { if (statsGone) statsShown = false }
+    // Epics (MVP-131): they end with the Development project too.
+    val epicPagesGone = epicPages.isOpen && !isDevelopment
+    LaunchedEffect(epicPagesGone) { if (epicPagesGone) epicPages.close() }
     // A checklist page whose checklist was deleted ends by itself.
     val checklistPageProject = checklistPageFor?.let { id -> projects.firstOrNull { it.id == id } }
     val checklistPageGone = checklistPage != null && checklistPageProject == null
@@ -419,14 +427,23 @@ fun TasksRoute(
         popUps.showTaskMenu(title = task.text, items = taskMenuItems(task))
     }
     // Add, or Save during an edit: a new task goes to [projectId] with [dueDate] and, in a Development project, [state];
-    // a Checklist step goes in [group].
-    fun submitField(text: String, projectId: Long, dueDate: LocalDate?, state: DevelopmentState? = null, group: String? = null) {
+    // a Checklist step goes in [group], and a task added on an epic's Backlog page (MVP-131) in the epic [epicId].
+    fun submitField(
+        text: String,
+        projectId: Long,
+        dueDate: LocalDate?,
+        state: DevelopmentState? = null,
+        group: String? = null,
+        epicId: Long? = null,
+    ) {
         val id = editingId
         if (id != null) {
             scope.launchWrite { repository.setText(id, text) }
             endEdit()
         } else {
-            scope.launchWrite { repository.add(text, dueDate, projectId, state = state, group = group)?.let { addedId = it } }
+            scope.launchWrite {
+                repository.add(text, dueDate, projectId, state = state, group = group, epicId = epicId)?.let { addedId = it }
+            }
             fieldText = ""
         }
     }
@@ -559,6 +576,7 @@ fun TasksRoute(
                     tasks = projectTasks,
                     projectId = project.id,
                     projectName = project.name,
+                    epics = project.epics,
                     calendar = calendar,
                     zone = zone,
                     onBack = { statsShown = false },
@@ -570,8 +588,9 @@ fun TasksRoute(
             key(project.id) {
                 DevelopmentScreen(
                     repository = repository,
-                    projectName = project.name,
+                    project = project,
                     tasks = projectTasks,
+                    epicPages = epicPages,
                     backlogOpen = backlogOpen,
                     onBacklogOpenChange = { open ->
                         addedId = null
@@ -588,7 +607,9 @@ fun TasksRoute(
                     zone = zone,
                     text = fieldText,
                     onTextChange = { fieldText = it },
-                    onSubmit = { text, state -> submitField(text, project.id, dueDate = null, state = state) },
+                    onSubmit = { text, state, dueDate, epicId ->
+                        submitField(text, project.id, dueDate = dueDate, state = state, epicId = epicId)
+                    },
                     editingId = editingId,
                     followId = addedId,
                     onAddingStart = { addedId = null },

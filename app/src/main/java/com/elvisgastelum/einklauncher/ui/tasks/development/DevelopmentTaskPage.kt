@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -57,7 +58,8 @@ import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import java.util.Locale
 
 /**
- * A Development task's page (MVP-128), shown instead of the list: the [projectName] with Back ([onBack]), then the
+ * A Development task's page (MVP-128), shown instead of the list: the [projectName], followed by "› [epicName]" when
+ * the task is in an epic (MVP-131), with Back ([onBack]), then the
  * task's text, its five state boxes (tap one to call [onSetState]), the planned effort chips 1 2 3 5 8 13 (a tap calls
  * [onSetEffort] with the points, a tap on the chosen one with null), and the due date ([onPickDueDate]) and priority
  * ([onPickPriority]) values. The optional [bottomBar] (the Undo bar) ends the page.
@@ -74,6 +76,7 @@ import java.util.Locale
 internal fun DevelopmentTaskPage(
     task: Task,
     projectName: String,
+    epicName: String? = null,
     calendar: TaskCalendar,
     locale: Locale,
     onSetState: (DevelopmentState) -> Unit,
@@ -140,7 +143,7 @@ internal fun DevelopmentTaskPage(
             modifier = Modifier.weight(1f),
         ) { shown ->
             Column(Modifier.fillMaxSize().padding(start = space, top = space, end = space)) {
-                Header(projectName, onBack)
+                Header(projectName, epicName, onBack)
                 Box(
                     Modifier
                         .weight(1f)
@@ -219,20 +222,29 @@ private fun priorityWord(priority: TaskPriority): String = when (priority) {
 
 /** The project line and Back, on every page. */
 @Composable
-private fun Header(projectName: String, onBack: () -> Unit) {
+private fun Header(projectName: String, epicName: String?, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = EInkTheme.sizes.MinTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Epics come later (MVP-131): the "project › epic" line is the project for now.
-        Text(
-            text = projectName,
-            style = EInkTheme.typography.sectionHeader,
-            color = EInkTheme.colors.content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        val name: @Composable (String, Modifier) -> Unit = { text, modifier ->
+            Text(
+                text = text,
+                style = EInkTheme.typography.sectionHeader,
+                color = EInkTheme.colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = modifier,
+            )
+        }
+        // The names share the width left of Back, each cut with an ellipsis; the marker is never cut (MVP-131).
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            name(projectName, Modifier.weight(1f, fill = false))
+            if (epicName != null) {
+                name(" › ", Modifier.clearAndSetSemantics {})
+                name(epicName, Modifier.weight(1f, fill = false))
+            }
+        }
         TextAction("Back", onClick = onBack)
     }
 }
