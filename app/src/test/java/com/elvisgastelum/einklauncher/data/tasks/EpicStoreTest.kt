@@ -154,7 +154,7 @@ class EpicStoreTest {
                 """"epics":[{"id":1,"name":"Hub launch","goal":"Edit files"},{"id":2,"name":"Dots"}],"nextEpic":3}""",
             JSONArray(handle.stored()[projectsKey]!!).getJSONObject(1).toString(),
         )
-        assertEquals(listOf(Epic(1, "Hub launch", "Edit files"), Epic(2, "Dots")), handle.epics(6L))
+        assertEquals(listOf(Epic(1, name = "Hub launch", goal = "Edit files"), Epic(2, "Dots")), handle.epics(6L))
         assertEquals(emptyList<Epic>(), handle.epics(7L))
         assertEquals(tasksJson(), handle.stored()[projectTasksKey])
         assertOtherKeysUnchanged(handle)
@@ -320,7 +320,7 @@ class EpicStoreTest {
         val tasks = handle.repo.tasks.first()
 
         handle.repo.setProjectType(6L, ProjectType.SIMPLE_LIST)
-        assertEquals(listOf(Epic(1, "Hub", "Edit files")), handle.epics(6L))
+        assertEquals(listOf(Epic(1, name = "Hub", goal = "Edit files")), handle.epics(6L))
         assertEquals(1L, handle.epicOf(3L))
         handle.repo.setProjectType(6L, ProjectType.DEVELOPMENT)
 

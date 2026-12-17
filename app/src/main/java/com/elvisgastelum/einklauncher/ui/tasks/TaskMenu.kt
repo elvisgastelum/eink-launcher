@@ -73,13 +73,13 @@ private fun ColumnScope.MenuItems(items: List<TaskMenuItem>, onChoose: (TaskMenu
     // How many rows fit, known after the first measure; until then everything counts as one page.
     var perPage by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var page by remember { mutableIntStateOf(0) }
-    val pages = pageCount(items.size, perPage)
+    val pages = pageCount(rows = items.size, perPage = perPage)
     BoxWithConstraints(Modifier.weight(1f, fill = false)) {
         val fit = (maxHeight / rowHeight).toInt().coerceAtLeast(1)
         SideEffect { perPage = fit }
-        val shown = page.coerceIn(0, pageCount(items.size, fit) - 1)
+        val shown = page.coerceIn(0, pageCount(rows = items.size, perPage = fit) - 1)
         Column {
-            items.drop(shown * fit).take(fit).forEach { item -> MenuRow(item.label, item.value) { onChoose(item) } }
+            items.drop(shown * fit).take(fit).forEach { item -> MenuRow(label = item.label, value = item.value) { onChoose(item) } }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

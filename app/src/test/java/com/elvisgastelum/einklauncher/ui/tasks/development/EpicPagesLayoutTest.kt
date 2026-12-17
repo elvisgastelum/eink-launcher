@@ -3,6 +3,8 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.TextSize
@@ -117,17 +120,37 @@ class EpicPagesLayoutTest {
 
     private fun waitFor(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000, condition)
 
-    private fun boundsOf(matcher: SemanticsMatcher): Rect = compose.onNode(matcher).fetchSemanticsNode().boundsInRoot
-
-    private fun assertInside(label: String, bounds: Rect) {
+    /** Inside the screen and as large as it was laid out: boundsInRoot is cut to what the list shows, size is not. */
+    private fun assertInside(label: String, node: SemanticsNode): Rect {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bounds = node.boundsInRoot
+        assertTrue("$label $bounds is empty", bounds.width > 0f && bounds.height > 0f)
+        assertTrue("$label $bounds is cut from ${node.size}", bounds.width >= node.size.width - 1f && bounds.height >= node.size.height - 1f)
         assertTrue("$label $bounds is not inside $screen", bounds.left >= 0f && bounds.top >= 0f &&
             bounds.right <= screen.right + 1f && bounds.bottom <= screen.bottom + 1f)
+        return bounds
     }
 
-    private fun assertShown(label: String) {
-        waitFor { found(hasText(label)) }
-        assertInside(label, boundsOf(hasText(label)))
+    private fun assertInside(label: String, matcher: SemanticsMatcher): Rect =
+        assertInside(label, compose.onNode(matcher).fetchSemanticsNode())
+
+    /** The text [label] is on the screen, whole: neither cut nor squeezed. */
+    private fun assertShown(label: String, substring: Boolean = false) {
+        val text = hasText(label, substring = substring) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val node = compose.onNode(text, useUnmergedTree = true).fetchSemanticsNode()
+        assertInside(label, node)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        // The text as it wants to be drawn, against the size it got (hasVisualOverflow is also set for text that fits).
+        val paragraph = layouts.single().multiParagraph
+        for (line in 0 until paragraph.lineCount) {
+            val width = paragraph.getLineRight(line) - paragraph.getLineLeft(line)
+            assertFalse("$label is cut", paragraph.isLineEllipsized(line) || width > node.size.width + 1f)
+        }
+        assertTrue("$label is cut at the bottom", paragraph.height <= node.size.height + 1f)
     }
 
     private fun tab(label: String) = hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -137,9 +160,8 @@ class EpicPagesLayoutTest {
         val min = with(compose.density) { 48.dp.toPx() }
         val tabs = listOf("All", "Epics", "Today", "This week").map { label ->
             waitFor { found(tab(label)) }
-            boundsOf(tab(label)).also {
+            assertInside(label, tab(label)).also {
                 assertTrue("$label is ${it.width} x ${it.height} px", it.width >= min - 1f && it.height >= min - 1f)
-                assertInside(label, it)
             }
         }
         // One line when they fit; a tab that does not goes on whole under them.
@@ -154,12 +176,11 @@ class EpicPagesLayoutTest {
         compose.onNode(tab("Epics")).performClick()
         waitFor { found(hasText("+ New epic")) }
         assertShown("+ New epic")
-        waitFor { found(hasText("0 of 21 pts", substring = true)) }
-        assertInside("epic line", boundsOf(hasText("0 of 21 pts", substring = true)))
+        assertShown("0 of 21 pts", substring = true)
         compose.onNode(hasText(longEpic.take(12), substring = true)).performClick()
         listOf("21 pts", "Back", "Planned", "Total").forEach(::assertShown)
-        assertInside("Left", boundsOf(hasText("Left")))
-        assertInside("Backlog", boundsOf(hasTestTag(BACKLOG_LINK_TAG)))
+        assertShown("Left")
+        assertInside("Backlog", hasTestTag(BACKLOG_LINK_TAG))
         compose.onNodeWithTag(BACKLOG_LINK_TAG).performClick()
         waitFor { found(hasText("Add to Backlog")) }
         assertShown("8 pts")
@@ -178,9 +199,9 @@ class EpicPagesLayoutTest {
                 compose.waitForIdle()
             }
             assertTrue("$label is on no page of the menu", found(inPopUp(label)))
-            assertInside(label, boundsOf(inPopUp(label)))
+            assertInside(label, inPopUp(label))
             assertTrue("Cancel is not shown with $label", found(inPopUp("Cancel")))
-            assertInside("Cancel", boundsOf(inPopUp("Cancel")))
+            assertInside("Cancel", inPopUp("Cancel"))
         }
     }
 

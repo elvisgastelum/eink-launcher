@@ -182,7 +182,7 @@ class EpicsRouteTest {
             repository.setEffort(id, points)
             repository.setMinutes(id, minutes)
             repository.setState(id, DevelopmentState.DONE)
-            if (epic != null) repository.setEpic(id, epic)
+            if (epic != null) repository.setEpic(taskId = id, epicId = epic)
         }
     }
 
@@ -191,7 +191,7 @@ class EpicsRouteTest {
      * the rate: (1620 + 380) min over (29 + 21) pts is 40 min a point. Two tasks of the epic are in the Backlog.
      */
     private fun seedHub() {
-        hub = runBlocking { repository.createEpic(work, "Hub launch", "Ship the hub")!! }
+        hub = runBlocking { repository.createEpic(work, name = "Hub launch", goal = "Ship the hub")!! }
         listOf(8 to 330, 8 to 330, 5 to 330, 5 to 330, 3 to 300).forEachIndexed { i, (pts, min) -> done("Old $i", pts, min) }
         done("Ship PIN", 13, 200, hub)
         done("Fix dots", 8, 180, hub)
@@ -478,7 +478,7 @@ class EpicsRouteTest {
         longPressText("Plan")
         popUpAction("Epic…").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { popUpExists("Gone") }
-        runBlocking { repository.deleteEpic(work, gone) }
+        runBlocking { repository.deleteEpic(projectId = work, id = gone) }
         popUpAction("Gone").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { !popUpOpen() }
         compose.waitUntil(timeoutMillis = 5_000) { store.settled }
@@ -646,7 +646,7 @@ class EpicsRouteTest {
 
     @Test
     fun aSecondTapOnCreateMakesOneEpicAndLeavesTheEpicWithTheTasksIdAlone() {
-        repeat(3) { runBlocking { repository.createEpic(work, "Epic ${it + 1}", "Goal ${it + 1}") } }
+        repeat(3) { runBlocking { repository.createEpic(work, name = "Epic ${it + 1}", goal = "Goal ${it + 1}") } }
         val task = add("Plan rollout", DevelopmentState.TO_DO)
         assertTrue("an epic has the task's id", task in 1L..3L)
         show()
@@ -661,6 +661,8 @@ class EpicsRouteTest {
         compose.runOnUiThread { repeat(2) { create() } }
         waitForStored("Plan rollout") { it.epicId == 4L }
         compose.waitForIdle()
+        // A second write would still be on its way.
+        compose.waitUntil(timeoutMillis = 5_000) { store.settled }
         val epics = runBlocking { repository.projects.first() }.single { it.id == work }.epics
         assertEquals(listOf("Epic 1", "Epic 2", "Epic 3", "Hub launch"), epics.map { it.name })
         assertEquals(listOf("Goal 1", "Goal 2", "Goal 3", null), epics.map { it.goal })
@@ -668,7 +670,7 @@ class EpicsRouteTest {
 
     /** Edit a task of the open epic's page, with the keyboard closed so the tabs show. */
     private fun editFromHubPageWithTheTabsShown() {
-        hub = runBlocking { repository.createEpic(work, "Hub launch", "Ship the hub")!! }
+        hub = runBlocking { repository.createEpic(work, name = "Hub launch", goal = "Ship the hub")!! }
         add("Plan rollout", DevelopmentState.TO_DO, hub)
         add("Later A", DevelopmentState.BACKLOG, hub)
         add("Loose idea", DevelopmentState.BACKLOG)
