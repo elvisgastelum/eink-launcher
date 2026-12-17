@@ -30,20 +30,24 @@ internal object TaskCodec {
      * none; a Development task's planned `effort` (MVP-128) is written only when set, and a missing one, or a value off
      * [EffortRules.SCALE], reads as none; its time spent (MVP-129), `minutes` (a whole number from 1 to
      * [TimerRules.MAX_MINUTES]) and `startedAt` (an instant, while it runs), is written only when set, and a missing,
-     * malformed or out of range one reads as none.
+     * malformed or out of range one reads as none; its `epic` (MVP-131, see [EpicCodec]) is written only when set, and an
+     * unreadable one reads as none and is kept by [encodeOver].
      */
     const val FORMAT_VERSION = 2
+
+    /** A stored entry's values that this build reads as none: its `state` and its `epic`; null when it has none such. */
+    private class Unread(val state: Any?, val epic: Any?)
 
     fun encode(tasks: List<Task>): String = encode(tasks, emptyMap())
 
     /**
-     * Writes [tasks] over the stored [json] without losing a `state` this build cannot read (a state from a newer build,
-     * or a value that is not text): a task that reads as no state keeps the value its stored entry has, until it gets a
-     * state of its own. Only `state` is kept; other fields are written from [tasks].
+     * Writes [tasks] over the stored [json] without losing a `state` or an `epic` this build cannot read (a state from a
+     * newer build, or a value of another kind): a task that reads as having none keeps the value its stored entry has,
+     * until it gets one of its own. Only these two are kept; other fields are written from [tasks].
      */
-    fun encodeOver(json: String?, tasks: List<Task>): String = encode(tasks, unreadStates(json))
+    fun encodeOver(json: String?, tasks: List<Task>): String = encode(tasks, unread(json))
 
-    private fun encode(tasks: List<Task>, keptStates: Map<Long, Any>): String {
+    private fun encode(tasks: List<Task>, kept: Map<Long, Unread>): String {
         val array = JSONArray()
         tasks.forEach { task ->
             val entry = JSONObject()
@@ -55,7 +59,7 @@ internal object TaskCodec {
             task.dueDate?.let { entry.put("due", it.toString()) }
             task.doneAt?.let { entry.put("doneAt", it.toString()) }
             // Optional, added with Development projects (MVP-127): only tasks that have a state store one.
-            val state: Any? = task.state?.storageId ?: keptStates[task.id]
+            val state: Any? = task.state?.storageId ?: kept[task.id]?.state
             state?.let { entry.put("state", it) }
             ChecklistCodec.writeTask(entry, task)
             // Shopping (MVP-132): optional, written only when set, so a task without them is stored as before.
@@ -66,6 +70,9 @@ internal object TaskCodec {
             // Time spent (MVP-129): optional, after effort, written only when set.
             task.spentMinutes.takeIf { it > 0 }?.let { entry.put("minutes", it) }
             task.startedAt?.let { entry.put("startedAt", it.toString()) }
+            // Epic (MVP-131): optional, written last and only when set.
+            val epic: Any? = task.epicId ?: kept[task.id]?.epic
+            epic?.let { entry.put(EpicCodec.TASK_KEY, it) }
             array.put(entry)
         }
         return array.toString()
@@ -87,18 +94,20 @@ internal object TaskCodec {
         return tasks
     }
 
-    /** The stored `state` of each task, by id, that [decode] reads as no state: the entry [decode] keeps for that id. */
-    private fun unreadStates(json: String?): Map<Long, Any> {
+    /** What each task's stored entry, the one [decode] keeps for its id, holds that reads as none, by task id. */
+    private fun unread(json: String?): Map<Long, Unread> {
         val array = parse(json) ?: return emptyMap()
         val seen = mutableSetOf<Long>()
-        val states = mutableMapOf<Long, Any>()
+        val kept = mutableMapOf<Long, Unread>()
         for (index in 0 until array.length()) {
-            val entry = array.optJSONObject(index)
+            val entry = array.optJSONObject(index) ?: continue
             val task = decodeEntry(entry, readsProject = true) ?: continue
-            if (!seen.add(task.id) || task.state != null) continue
-            entry?.opt("state")?.let { states[task.id] = it }
+            if (!seen.add(task.id)) continue
+            val state = if (task.state == null) entry.opt("state") else null
+            val epic = if (task.epicId == null) entry.opt(EpicCodec.TASK_KEY) else null
+            if (state != null || epic != null) kept[task.id] = Unread(state, epic)
         }
-        return states
+        return kept
     }
 
     private fun parse(json: String?): JSONArray? {
@@ -149,6 +158,8 @@ internal object TaskCodec {
             } catch (_: DateTimeParseException) {
                 null
             },
+            // Epic (MVP-131): an id no epic has is kept, and shows as no epic.
+            epicId = EpicCodec.readId(entry.opt(EpicCodec.TASK_KEY)),
         ).let { ChecklistCodec.readTask(entry, it) }
     }
 
