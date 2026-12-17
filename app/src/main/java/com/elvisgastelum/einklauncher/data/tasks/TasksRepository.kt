@@ -12,6 +12,8 @@ import com.elvisgastelum.einklauncher.domain.habits.HabitRules
 import com.elvisgastelum.einklauncher.domain.habits.HabitStats
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClear
 import com.elvisgastelum.einklauncher.domain.tasks.AutoClearDelay
+import com.elvisgastelum.einklauncher.domain.tasks.BoardMove
+import com.elvisgastelum.einklauncher.domain.tasks.BoardRules
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
@@ -709,7 +711,8 @@ class TasksRepository(
     /**
      * [add] for the computer: the same write, made only if [projectId] is still stored, and still of one of [types], when
      * the edit runs. Returns the new task's id, or null when the text is blank or the project is gone or of another type
-     * (nothing stored), so a project the phone deleted in between never gets a task.
+     * (nothing stored), so a project the phone deleted in between never gets a task. With [epicId] the project must also
+     * still list that epic, so a task added to an epic's board never lands outside it.
      */
     suspend fun addIfProjectIs(
         types: Set<ProjectType>,
@@ -719,14 +722,58 @@ class TasksRepository(
         group: String? = null,
         amount: Int? = null,
         aisle: String? = null,
+        state: DevelopmentState? = null,
+        epicId: Long? = null,
     ): Long? {
         if (TaskRules.normalizeText(text) == null) return null
         var added: Long? = null
         dataStore.edit { prefs ->
-            if (readProjects(prefs).none { it.id == projectId && it.type in types }) return@edit
-            added = addIn(prefs, text, dueDate, projectId, state = null, group = group, amount = amount, aisle = aisle)
+            val project = readProjects(prefs).firstOrNull { it.id == projectId && it.type in types } ?: return@edit
+            if (epicId != null && project.epics.none { it.id == epicId }) return@edit
+            added = addIn(
+                prefs,
+                text,
+                dueDate,
+                projectId,
+                state = state,
+                group = group,
+                amount = amount,
+                aisle = aisle,
+                epicId = epicId,
+            )
         }
         return added
+    }
+
+    // The computer's board (MVP-137): every change to a Development project's task is checked inside its edit.
+
+    /**
+     * A move on the computer's board: the state and the place in one edit ([BoardRules.move]), at the clock's instant.
+     * Returns false, with nothing stored, when the task is no longer one of [projectId]'s, that project is no longer a
+     * Development project, or the board was out of date. A move that is already made is true and writes nothing.
+     */
+    suspend fun moveOnBoard(projectId: Long, move: BoardMove): Boolean {
+        val now = clock.instant()
+        return changeDevelopmentTask(projectId, move.taskId) { BoardRules.move(it, move, now) }
+    }
+
+    /**
+     * One edit that stores [change] of the tasks, made only if task [id] is still stored in [projectId] and that project
+     * is still a Development project when the edit runs. Returns false, with nothing stored, when it is not or [change]
+     * gives null.
+     */
+    internal suspend fun changeDevelopmentTask(projectId: Long, id: Long, change: (List<Task>) -> List<Task>?): Boolean {
+        var made = false
+        dataStore.edit { prefs ->
+            made = false
+            if (readProjects(prefs).none { it.id == projectId && it.type == ProjectType.DEVELOPMENT }) return@edit
+            val tasks = readTasks(prefs)
+            if (tasks.none { it.id == id && it.projectId == projectId }) return@edit
+            val next = change(tasks) ?: return@edit
+            if (next != tasks) writeTasks(prefs, next)
+            made = true
+        }
+        return made
     }
 
     // The computer's habit pages (MVP-139): the habits come with the same read as the projects, and a day is fixed only
