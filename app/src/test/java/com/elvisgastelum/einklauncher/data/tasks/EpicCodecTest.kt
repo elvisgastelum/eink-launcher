@@ -126,6 +126,18 @@ class EpicCodecTest {
     }
 
     @Test
+    fun aGoalThatIsNotTextReadsAsNoneAndStaysUntilTheEpicGetsAGoalOfItsOwn() {
+        val json = projectJson(""","epics":[{"id":1,"name":"A","goal":5},{"id":2,"name":"B","goal":null}],"nextEpic":3""")
+        val read = ProjectCodec.decode(json).single()
+        assertEquals(listOf(Epic(1, "A"), Epic(2, "B")), read.epics)
+        assertEquals(json, ProjectCodec.encodeOver(json, listOf(read)))
+        val renamed = EpicRules.edit(listOf(read), projectId = 6, id = 1, name = "A2", goal = null)
+        assertEquals(json.replace("\"A\"", "\"A2\""), ProjectCodec.encodeOver(json, renamed))
+        val withGoal = EpicRules.edit(listOf(read), projectId = 6, id = 1, name = "A", goal = "Go")
+        assertEquals(json.replace("\"goal\":5", "\"goal\":\"Go\""), ProjectCodec.encodeOver(json, withGoal))
+    }
+
+    @Test
     fun deletingAnEpicAlsoDropsTheUnreadableAndRepeatedEntriesWithItsId() {
         val json = projectJson(",$mixed")
         val read = ProjectCodec.decode(json).single()

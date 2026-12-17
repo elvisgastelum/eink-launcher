@@ -611,6 +611,7 @@ fun TasksRoute(
                         submitField(text, project.id, dueDate = dueDate, state = state, epicId = epicId)
                     },
                     editingId = editingId,
+                    onEndEdit = ::endEdit,
                     followId = addedId,
                     onAddingStart = { addedId = null },
                     menuItems = ::taskMenuItems,

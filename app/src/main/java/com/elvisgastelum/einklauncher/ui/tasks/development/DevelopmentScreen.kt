@@ -104,6 +104,7 @@ internal fun DevelopmentScreen(
     onTextChange: (String) -> Unit,
     onSubmit: (text: String, state: DevelopmentState, dueDate: LocalDate?, epicId: Long?) -> Unit,
     editingId: Long?,
+    onEndEdit: () -> Unit,
     followId: Long?,
     onAddingStart: () -> Unit,
     menuItems: (Task) -> List<TaskMenuItem>,
@@ -259,9 +260,21 @@ internal fun DevelopmentScreen(
     val entries = remember(tasks, epics, calendar, locale, backlogOpen, now, tab, openEpic, epicsShown) {
         when {
             // From an epic's page, only that epic's.
-            backlogOpen -> backlogEntries(epicTasks, ::taskTitle, subtitle, timerTag, epics)
-            epicsShown && openEpic != null ->
-                epicPageEntries(openEpic, epicTasks, EpicRules.totals(epicTasks, rate, now), ::taskTitle, subtitle, timerTag)
+            backlogOpen -> backlogEntries(
+                tasks = epicTasks,
+                title = ::taskTitle,
+                subtitle = subtitle,
+                timerTag = timerTag,
+                epics = epics,
+            )
+            epicsShown && openEpic != null -> epicPageEntries(
+                epic = openEpic,
+                tasks = epicTasks,
+                totals = EpicRules.totals(epicTasks, rate, now),
+                title = ::taskTitle,
+                subtitle = subtitle,
+                timerTag = timerTag,
+            )
             epicsShown -> epicListEntries(epics, tasks, rate, now)
             else -> listEntries(
                 tasks = tab.filter?.takeIf { it != TaskFilter.ALL }
@@ -288,14 +301,21 @@ internal fun DevelopmentScreen(
         EpicEditorPage(
             state = epicPages,
             onSubmit = {
-                val (name, goal, target) = Triple(epicPages.name, epicPages.goal, epicPages.editorFor)
-                val creating = epicPages.editor == EpicEditor.NEW
+                val name = epicPages.name
+                val goal = epicPages.goal
+                val edited = epicPages.editedEpicId
+                val joining = epicPages.joiningTaskId
+                val editor = epicPages.editor
+                // The first tap closes the editor, so a second one before the page is drawn again finds it closed.
                 epicPages.closeEditor()
-                scope.launchWrite {
-                    if (creating) {
-                        repository.createEpic(project.id, name = name, goal = goal, taskId = target)?.let(epicPages::showCreated)
-                    } else if (target != null) {
-                        repository.editEpic(projectId = project.id, id = target, name = name, goal = goal)
+                when (editor) {
+                    EpicEditor.NONE -> Unit
+                    EpicEditor.NEW -> scope.launchWrite {
+                        repository.createEpic(projectId = project.id, name = name, goal = goal, taskId = joining)
+                            ?.let(epicPages::showCreated)
+                    }
+                    EpicEditor.EDIT -> if (edited != null) {
+                        scope.launchWrite { repository.editEpic(projectId = project.id, id = edited, name = name, goal = goal) }
                     }
                 }
             },
@@ -394,6 +414,8 @@ internal fun DevelopmentScreen(
             },
             onOpenBacklog = {
                 act()
+                // Only an epic's page opens that epic's Backlog; the list, also while it shows for an edit, opens the whole one.
+                if (!epicsShown) epicPages.showTab(tab)
                 onBacklogOpenChange(true)
             },
             modifier = listModifier,
@@ -411,6 +433,8 @@ internal fun DevelopmentScreen(
     val tabs: @Composable () -> Unit = {
         DevelopmentTabs(tab) { next ->
             act()
+            // The Epics tab has no field to edit in.
+            if (next == DevelopmentTab.EPICS && editingId != null) onEndEdit()
             epicPages.showTab(next)
         }
     }
