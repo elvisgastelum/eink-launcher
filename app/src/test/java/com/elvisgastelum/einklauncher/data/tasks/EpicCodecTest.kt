@@ -40,7 +40,7 @@ class EpicCodecTest {
 
     @Test
     fun epicsAndTheNextIdAreWrittenLastAndTheGoalOnlyWhenSet() {
-        val epics = listOf(Epic(1, "Hub launch", "Edit files"), Epic(2, "Dots"))
+        val epics = listOf(Epic(1, name = "Hub launch", goal = "Edit files"), Epic(2, "Dots"))
         val withChecklist = project.copy(
             date = java.time.LocalDate.of(2026, 12, 20),
             groups = listOf("Pack"),
@@ -114,7 +114,7 @@ class EpicCodecTest {
         val json = projectJson(",$mixed")
         val read = ProjectCodec.decode(json).single()
 
-        assertEquals(listOf(Epic(1, "A"), Epic(3, "C", "Go")), read.epics)
+        assertEquals(listOf(Epic(1, "A"), Epic(3, name = "C", goal = "Go")), read.epics)
         assertEquals(4L, read.nextEpicId)
         assertEquals(
             projectJson(

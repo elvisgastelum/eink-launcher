@@ -136,7 +136,7 @@ class DevelopmentEntriesTest {
 
     @Test
     fun anEpicsPageHasItsGoalItsNumbersItsTasksByStateAndItsBacklog() {
-        val epic = Epic(1, "Hub launch", "edit files.")
+        val epic = Epic(1, name = "Hub launch", goal = "edit files.")
         val totals = EpicRules.totals(hubTasks, rate, now)
         assertEquals(
             listOf(

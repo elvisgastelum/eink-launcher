@@ -142,7 +142,7 @@ internal fun backlogEntries(
     return (epics + null).filter { it in groups }.flatMap { epic ->
         val inEpic = groups.getValue(epic)
         val points = EpicRules.points(inEpic).takeIf { it > 0 }?.let(::effortLabel)
-        listOf(DevelopmentEntry.Header(epic?.name ?: NO_EPIC, points)) +
+        listOf(DevelopmentEntry.Header(label = epic?.name ?: NO_EPIC, value = points)) +
             inEpic.map { item(it, DevelopmentState.BACKLOG, title = title, subtitle = subtitle, timerTag = timerTag) }
     }
 }
