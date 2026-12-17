@@ -402,8 +402,8 @@ internal fun UndoBar(label: String, onUndo: () -> Unit) {
 }
 
 /**
- * Keeps a pending Undo across a configuration change: the task, what it held, its new state, and where stopped minutes
- * resume and how many the stop added (MVP-129), as stored ids.
+ * Keeps a pending Undo across a configuration change: the task, what it held, its new state, as stored ids, and
+ * whether the move stopped its minutes (MVP-129).
  */
 private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
     save = { change ->
@@ -413,8 +413,7 @@ private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
                 it.fromState?.storageId,
                 it.fromDoneAt?.toString(),
                 it.to.storageId,
-                it.resumeFrom?.toString(),
-                it.foldedMinutes,
+                it.stoppedTimer,
             )
         }
     },
@@ -429,8 +428,7 @@ private val StateChangeSaver = Saver<StateChange?, List<Any?>>(
                 fromState = DevelopmentState.fromStorageId(saved[1] as? String),
                 fromDoneAt = (saved[2] as? String)?.let(Instant::parse),
                 to = to,
-                resumeFrom = (saved.getOrNull(4) as? String)?.let(Instant::parse),
-                foldedMinutes = saved.getOrNull(5) as? Int ?: 0,
+                stoppedTimer = saved.getOrNull(4) == true,
             )
         }
     },

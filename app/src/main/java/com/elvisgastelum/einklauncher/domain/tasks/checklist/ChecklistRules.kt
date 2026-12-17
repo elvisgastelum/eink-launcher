@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.domain.tasks.checklist
 
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TimerRules
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -63,9 +64,12 @@ object ChecklistRules {
     fun setDate(projects: List<Project>, id: Long, date: LocalDate?): List<Project> =
         projects.map { if (it.id == id) it.copy(date = date) else it }
 
-    /** Reset: unticks every step of [projectId]. It deletes nothing and changes no other field or project. */
+    /**
+     * Reset: unticks every step of [projectId] ([TimerRules.reopen]). It deletes nothing and changes no other field or
+     * project.
+     */
     fun reset(tasks: List<Task>, projectId: Long): List<Task> =
-        tasks.map { if (it.projectId == projectId && it.isDone) it.copy(doneAt = null) else it }
+        tasks.map { if (it.projectId == projectId) TimerRules.reopen(it) else it }
 
     fun progress(steps: List<Task>): Progress = Progress(done = steps.count { it.isDone }, total = steps.size)
 

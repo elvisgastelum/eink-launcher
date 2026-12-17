@@ -13,7 +13,7 @@ object TimerRules {
     /** What −5 and +5 take away and add. */
     const val STEP_MINUTES = 5
 
-    /** The most minutes a task holds; more reads and adds up to this. */
+    /** The most minutes a task holds: adding or setting more gives this. A stored value above it reads as none. */
     const val MAX_MINUTES = 999_999
 
     /** The states that stop a task's minutes when it moves to them. */
@@ -54,12 +54,19 @@ object TimerRules {
     fun stop(task: Task, now: Instant): Task = if (isRunning(task)) fold(task, now).copy(startedAt = null) else task
 
     /**
+     * [task] open again when it was done, stopped: a start a done task still holds never counted, so it goes with the
+     * done time. An open task is returned as it is.
+     */
+    fun reopen(task: Task): Task = if (task.isDone) task.copy(doneAt = null, startedAt = null) else task
+
+    /**
      * Start task: moves task [id] to In progress ([DevelopmentStateRules.setState], reopening a done task) and starts
-     * its minutes at [now]; any other running task stops. A task already running keeps its start; an unknown id
-     * changes nothing.
+     * its minutes at [now]; any other running task stops. A task already running keeps its start (a done one never
+     * runs, whatever start it holds); an unknown id changes nothing.
      */
     fun start(tasks: List<Task>, id: Long, now: Instant): List<Task> {
         val task = tasks.firstOrNull { it.id == id } ?: return tasks
+        val wasRunning = isRunning(task)
         val moved = if (DevelopmentStateRules.stateOf(task) == DevelopmentState.IN_PROGRESS) {
             tasks
         } else {
@@ -67,7 +74,7 @@ object TimerRules {
         }
         return moved.map {
             when {
-                it.id == id -> if (isRunning(it)) it else it.copy(startedAt = now)
+                it.id == id -> if (wasRunning) it else it.copy(startedAt = now)
                 else -> stop(it, now)
             }
         }

@@ -5,6 +5,7 @@ import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState.DONE
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState.IN_PROGRESS
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState.IN_REVIEW
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState.TO_DO
+import com.elvisgastelum.einklauncher.domain.tasks.checklist.ChecklistRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -74,6 +75,29 @@ class TimerRulesTest {
         val done = listOf(task(2, DONE, spentMinutes = 7, doneAt = at(-60)))
         assertEquals(listOf(task(2, IN_PROGRESS, spentMinutes = 7, startedAt = start)), TimerRules.start(done, 2, start))
         assertEquals(done, TimerRules.start(done, 9, start))
+    }
+
+    @Test
+    fun aStartLeftOnADoneTaskNeverCountsAgainOnceItIsReopened() {
+        val leftover = task(2, DONE, spentMinutes = 7, startedAt = at(-90), doneAt = at(-60))
+        val tasks = listOf(task(1, IN_PROGRESS, startedAt = start), leftover)
+
+        // Start task runs it from now, and only it.
+        val started = TimerRules.start(tasks, 2, at(5))
+        assertEquals(at(5), started.task(2).startedAt)
+        assertEquals(7, TimerRules.minutes(started.task(2), at(5)))
+        assertEquals(listOf(2L), started.filter(TimerRules::isRunning).map { it.id })
+
+        // Restore, a move to another state and Reset reopen it stopped, so the running task stays the only one.
+        val restored = TaskRules.setDone(tasks, 2, done = false, now = at(5))
+        val moved = DevelopmentStateRules.setState(tasks, 2, TO_DO, at(5))
+        val reset = ChecklistRules.reset(tasks, projectId = 5L)
+        listOf(restored, moved, reset).forEach { reopened ->
+            assertFalse(reopened.task(2).isDone)
+            assertNull(reopened.task(2).startedAt)
+            assertEquals(7, reopened.task(2).spentMinutes)
+            assertEquals(listOf(1L), reopened.filter(TimerRules::isRunning).map { it.id })
+        }
     }
 
     @Test
@@ -197,12 +221,6 @@ class TimerRulesTest {
         val running = task(1, IN_PROGRESS, spentMinutes = 6, startedAt = at(10))
         assertEquals(6, TimerRules.minutes(running, at(5)))
         assertEquals(at(5), TimerRules.fold(running, at(5)).startedAt)
-        // Stopped then, Undo counts on from the time the clock read.
-        val stopped = DevelopmentStateRules.setState(listOf(running), 1, IN_REVIEW, at(5))
-        val change = DevelopmentStateRules.change(listOf(running), 1, IN_REVIEW, now = at(5))!!
-        val undone = DevelopmentStateRules.undo(stopped, change).single()
-        assertEquals(at(5), undone.startedAt)
-        assertEquals(6, undone.spentMinutes)
 
         val doneWithAStart = task(2, DONE, spentMinutes = 4, startedAt = start, doneAt = at(3))
         assertFalse(TimerRules.isRunning(doneWithAStart))
@@ -225,43 +243,37 @@ class TimerRulesTest {
     }
 
     @Test
-    fun undoOfAMoveThatStoppedTheMinutesRunsThemAgainAsIfTheyNeverStopped() {
-        val running = TimerRules.start(listOf(task(1, spentMinutes = 4), task(2)), 1, start)
-        val change = DevelopmentStateRules.change(running, 1, DONE, now = at(10, 30))!!
-        val done = DevelopmentStateRules.setState(running, 1, DONE, at(10, 30))
+    fun undoOfAMoveThatStoppedTheMinutesRunsThemAgainFromTheUndo() {
+        val running = TimerRules.start(listOf(task(1), task(2)), 1, start)
+        val change = DevelopmentStateRules.change(running, 1, DONE)!!
+        val done = DevelopmentStateRules.setState(running, 1, DONE, at(30))
 
-        val undone = DevelopmentStateRules.undo(done, change)
+        // 30 minutes, Done, and Undo 14 hours later: still 30 minutes, "Running since" the Undo.
+        val late = at(30 + 14 * 60)
+        val undone = DevelopmentStateRules.undo(done, change, late).task(1)
+        assertEquals(task(1, IN_PROGRESS, spentMinutes = 30, startedAt = late), undone)
+        assertEquals(30, TimerRules.minutes(undone, late))
+        assertEquals(32, TimerRules.minutes(undone, late.plusSeconds(120)))
 
-        // Back as it was before the move: "Running since" keeps the time it started.
-        assertEquals(start, undone.task(1).startedAt)
-        assertEquals(4, undone.task(1).spentMinutes)
-        assertEquals(IN_PROGRESS, undone.task(1).state)
-        assertNull(undone.task(1).doneAt)
-        assertTrue(TimerRules.isRunning(undone.task(1)))
-        assertEquals(
-            TimerRules.minutes(running.task(1), at(20, 30)),
-            TimerRules.minutes(undone.task(1), at(20, 30)),
-        )
+        // An immediate Undo keeps the 30 minutes too.
+        val atOnce = DevelopmentStateRules.undo(done, change, at(30)).task(1)
+        assertEquals(task(1, IN_PROGRESS, spentMinutes = 30, startedAt = at(30)), atOnce)
 
-        // A change made to its minutes since the move is kept.
-        val raised = TimerRules.addMinutes(done, 1, 5, at(11))
-        val raisedBack = DevelopmentStateRules.undo(raised, change).task(1)
-        assertEquals(29, TimerRules.minutes(raisedBack, at(20, 30)))
-        assertEquals(start, raisedBack.startedAt)
-        // A total set below the minutes the move counted moves the start on just enough.
-        val lowered = TimerRules.setMinutes(done, 1, 3, at(11))
-        val loweredBack = DevelopmentStateRules.undo(lowered, change).task(1)
-        assertEquals(13, TimerRules.minutes(loweredBack, at(20, 30)))
-        assertEquals(at(7), loweredBack.startedAt)
+        // A change made to its total since the move is kept, up or down.
+        val raised = DevelopmentStateRules.undo(TimerRules.addMinutes(done, 1, 5, at(31)), change, at(40)).task(1)
+        assertEquals(35, TimerRules.minutes(raised, at(40)))
+        val lowered = DevelopmentStateRules.undo(TimerRules.setMinutes(done, 1, 3, at(31)), change, at(40)).task(1)
+        assertEquals(3, TimerRules.minutes(lowered, at(40)))
+        assertEquals(at(40), lowered.startedAt)
     }
 
     @Test
     fun undoKeepsTheMinutesStoppedWhenAnotherTaskRunsNow() {
         val running = TimerRules.start(listOf(task(1), task(2)), 1, start)
-        val change = DevelopmentStateRules.change(running, 1, IN_REVIEW, now = at(10))!!
+        val change = DevelopmentStateRules.change(running, 1, IN_REVIEW)!!
         val other = TimerRules.start(DevelopmentStateRules.setState(running, 1, IN_REVIEW, at(10)), 2, at(11))
 
-        val undone = DevelopmentStateRules.undo(other, change)
+        val undone = DevelopmentStateRules.undo(other, change, at(12))
 
         assertEquals(IN_PROGRESS, undone.task(1).state)
         assertEquals(10, undone.task(1).spentMinutes)
@@ -273,9 +285,16 @@ class TimerRulesTest {
     fun aMoveThatStopsNoMinutesRemembersNoTimer() {
         val running = TimerRules.start(listOf(task(1), task(2, IN_PROGRESS, spentMinutes = 9)), 1, start)
 
-        assertNull(DevelopmentStateRules.change(running, 1, TO_DO, now = at(5))!!.resumeFrom)
-        assertNull(DevelopmentStateRules.change(running, 2, DONE, now = at(5))!!.resumeFrom)
+        // To do keeps the running task's minutes going, and so does its Undo.
+        val toDo = DevelopmentStateRules.change(running, 1, TO_DO)!!
+        assertFalse(toDo.stoppedTimer)
+        val moved = DevelopmentStateRules.setState(running, 1, TO_DO, at(5))
+        assertEquals(running, DevelopmentStateRules.undo(moved, toDo, at(6)))
+        // Done stops none on a task that is not running, so its Undo starts none.
+        val change = DevelopmentStateRules.change(running, 2, DONE)!!
+        assertFalse(change.stoppedTimer)
         val stopped = DevelopmentStateRules.setState(running, 2, DONE, at(5))
         assertEquals(running.task(2).copy(state = DONE, doneAt = at(5)), stopped.task(2))
+        assertEquals(running, DevelopmentStateRules.undo(stopped, change, at(6)))
     }
 }

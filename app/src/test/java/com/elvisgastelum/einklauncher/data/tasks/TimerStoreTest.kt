@@ -313,21 +313,71 @@ class TimerStoreTest {
         assertEquals(mainEntriesWith(8 to inReview), storedTasks(handle.store))
         assertNull(handle.repo.running.first())
 
-        // Undo puts the entry back as it was: In progress, counting as if it had never stopped.
+        // Undo puts it back In progress with the minutes it had, running again from the Undo (10:10:15).
         handle.repo.undoState(review)
         clock.now = start.plus(Duration.ofMinutes(20))
         assertEquals(DevelopmentState.IN_PROGRESS, handle.task(8L).state)
-        assertEquals(20, TimerRules.minutes(handle.task(8L), clock.now))
+        assertEquals(19, TimerRules.minutes(handle.task(8L), clock.now))
         assertEquals(8L, handle.repo.running.first()?.id)
 
         writes = handle.store.writes
         handle.repo.setState(8L, DevelopmentState.DONE)
         assertEquals(writes + 1, handle.store.writes)
         val done = """{"id":8,"project":6,"text":"Plan the hub","priority":"medium","order":8,""" +
-            """"doneAt":"2026-12-12T10:20:00Z","state":"done","effort":3,"minutes":20}"""
+            """"doneAt":"2026-12-12T10:20:00Z","state":"done","effort":3,"minutes":19}"""
         assertEquals(mainEntriesWith(8 to done), storedTasks(handle.store))
         assertNull(handle.repo.running.first())
         assertOtherKeysAsMainWroteThem(handle.store)
+    }
+
+    @Test
+    fun undoRunsTheMinutesAgainFromTheUndoInOneEditAndTheTimeBetweenIsNotCounted() = test {
+        val handle = open()
+        storeMainFile(handle.store)
+        handle.repo.startTimer(8L)
+        clock.now = clock.now.plus(Duration.ofMinutes(30))
+        val done = handle.repo.setState(8L, DevelopmentState.DONE)!!
+
+        // 30 minutes, Done, and Undo 14 hours later: 30 minutes, running from the Undo.
+        clock.now = clock.now.plus(Duration.ofHours(14))
+        val writes = handle.store.writes
+        handle.repo.undoState(done)
+        assertEquals(writes + 1, handle.store.writes)
+        val back = """{"id":8,"project":6,"text":"Plan the hub","priority":"medium","order":8,""" +
+            """"state":"in_progress","effort":3,"minutes":30,"startedAt":"2026-12-13T00:30:00Z"}"""
+        assertEquals(mainEntriesWith(8 to back), storedTasks(handle.store))
+        assertEquals(30, TimerRules.minutes(handle.task(8L), clock.now))
+        clock.now = clock.now.plus(Duration.ofMinutes(5))
+        assertEquals(35, TimerRules.minutes(handle.task(8L), clock.now))
+
+        // An immediate Undo loses no whole minute.
+        val review = handle.repo.setState(8L, DevelopmentState.IN_REVIEW)!!
+        handle.repo.undoState(review)
+        assertEquals(35, handle.task(8L).spentMinutes)
+        assertEquals(clock.now, handle.task(8L).startedAt)
+        assertOtherKeysAsMainWroteThem(handle.store)
+    }
+
+    @Test
+    fun aDoneTaskHoldingAStartInTheFileReopensWithoutItAndNeverLeavesTwoTasksRunning() = test {
+        val leftover = """{"id":8,"project":6,"text":"Plan the hub","priority":"medium","order":8,""" +
+            """"doneAt":"2026-12-11T09:00:00Z","state":"done","effort":3,"minutes":4,"startedAt":"2026-12-11T08:00:00Z"}"""
+        val handle = open()
+        storeMainFile(handle.store)
+        handle.store.edit { it[projectTasksKey] = mainEntriesWith(8 to leftover) }
+        handle.repo.startTimer(7L)
+
+        // Restore: open again, stopped, with its minutes; the running task is still the only one.
+        handle.repo.setDone(8L, false)
+        assertNull(handle.task(8L).startedAt)
+        assertEquals(4, handle.task(8L).spentMinutes)
+        assertEquals(listOf(7L), handle.repo.tasks.first().filter(TimerRules::isRunning).map { it.id })
+
+        // Start task on it while Done: from now, not from the old start.
+        handle.store.edit { it[projectTasksKey] = mainEntriesWith(8 to leftover) }
+        handle.repo.startTimer(8L)
+        assertEquals(clock.now, handle.task(8L).startedAt)
+        assertEquals(4, TimerRules.minutes(handle.task(8L), clock.now))
     }
 
     @Test
