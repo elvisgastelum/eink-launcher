@@ -68,7 +68,7 @@ internal fun listEntries(
     timerTag: (Task) -> String? = { null },
     backlogCount: Int = DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG).size,
 ): List<DevelopmentEntry> = sectionEntries(tasks, title = title, subtitle = subtitle, timerTag = timerTag)
-    .ifEmpty { listOf(DevelopmentEntry.Note("Nothing to do.", "Type above to add a task.")) } +
+    .ifEmpty { listOf(DevelopmentEntry.Note(note = "Nothing to do.", prompt = "Type above to add a task.")) } +
     DevelopmentEntry.BacklogLink(backlogCount)
 
 /** The list's sections of [tasks] that have tasks, each under its header. */
@@ -99,7 +99,7 @@ internal fun epicListEntries(epics: List<Epic>, tasks: List<Task>, rate: EffortR
         val totals = EpicRules.totals(byEpic[epic.id].orEmpty(), rate, now)
         DevelopmentEntry.EpicRow(epic, epicSummary(totals), progress(totals))
     }.ifEmpty {
-        listOf(DevelopmentEntry.Note("No epics yet.", "An epic groups tasks toward one goal."))
+        listOf(DevelopmentEntry.Note(note = "No epics yet.", prompt = "An epic groups tasks toward one goal."))
     } + DevelopmentEntry.NewEpic
 }
 
@@ -118,7 +118,7 @@ internal fun epicPageEntries(
     listOfNotNull(epic.goal?.let { DevelopmentEntry.Goal("Goal: $it") }, progress(totals)) +
         epicValues(totals).map { (label, value) -> DevelopmentEntry.Value(label = label, value = value) } +
         sectionEntries(tasks, title = title, subtitle = subtitle, timerTag = timerTag).ifEmpty {
-            listOf(DevelopmentEntry.Note("Nothing to do.", "Pick this epic in a task's menu, under $EPIC_TITLE…"))
+            listOf(DevelopmentEntry.Note(note = "Nothing to do.", prompt = "Pick this epic in a task's menu, under $EPIC_TITLE…"))
         } +
         DevelopmentEntry.BacklogLink(DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG).size)
 
@@ -137,7 +137,7 @@ internal fun backlogEntries(
     epics: List<Epic> = emptyList(),
 ): List<DevelopmentEntry> {
     val backlog = DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG)
-    if (backlog.isEmpty()) return listOf(DevelopmentEntry.Note("Nothing in the Backlog.", "Type above to add a task."))
+    if (backlog.isEmpty()) return listOf(DevelopmentEntry.Note(note = "Nothing in the Backlog.", prompt = "Type above to add a task."))
     val groups = backlog.groupBy { EpicRules.epicOf(it, epics) }
     return (epics + null).filter { it in groups }.flatMap { epic ->
         val inEpic = groups.getValue(epic)

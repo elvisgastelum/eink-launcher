@@ -197,7 +197,7 @@ class EpicStoreTest {
         handle.repo.editEpic(projectId = 6L, id = 1L, name = " Hub launch ", goal = "  ")
         handle.repo.editEpic(projectId = 6L, id = 2L, name = "  ", goal = "ignored")
 
-        assertEquals(listOf(Epic(1, "Hub launch", null), Epic(2, "Dots", null)), handle.epics(6L))
+        assertEquals(listOf(Epic(1, name = "Hub launch", goal = null), Epic(2, name = "Dots", goal = null)), handle.epics(6L))
         assertOtherKeysUnchanged(handle)
     }
 

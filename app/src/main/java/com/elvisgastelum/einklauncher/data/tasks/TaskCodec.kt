@@ -105,7 +105,7 @@ internal object TaskCodec {
             if (!seen.add(task.id)) continue
             val state = if (task.state == null) entry.opt("state") else null
             val epic = if (task.epicId == null) entry.opt(EpicCodec.TASK_KEY) else null
-            if (state != null || epic != null) kept[task.id] = Unread(state, epic)
+            if (state != null || epic != null) kept[task.id] = Unread(state = state, epic = epic)
         }
         return kept
     }
