@@ -38,7 +38,8 @@ class EffortStatsTest {
         group = group,
     )
 
-    private fun rate(minutes: Long, points: Long, taskCount: Int = 5) = EffortRate(minutes, points, taskCount)
+    private fun rate(minutes: Long, points: Long, taskCount: Int = 5) =
+        EffortRate(minutes = minutes, points = points, taskCount = taskCount)
 
     private val rate60 = rate(minutes = 60, points = 1, taskCount = 0)
 

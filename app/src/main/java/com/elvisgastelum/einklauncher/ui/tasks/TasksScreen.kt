@@ -494,19 +494,33 @@ internal fun AddTaskRow(
 
 @Composable
 private fun TaskTabs(selected: TaskFilter, onTabChange: (TaskFilter) -> Unit, modifier: Modifier = Modifier) {
+    LabelTabs(
+        labels = TASK_TABS.map { it.tabLabel() },
+        selected = TASK_TABS.indexOf(selected),
+        onSelect = { onTabChange(TASK_TABS[it]) },
+        modifier = modifier,
+    )
+}
+
+/**
+ * A row of tabs with the given [labels], the one at index [selected] underlined; a tap on a tab calls [onSelect] with its
+ * index. Each tab is a 48 dp target. The Tasks tabs and the Stats page's both draw through this.
+ */
+@Composable
+internal fun LabelTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.L)) {
-        TASK_TABS.forEach { tab ->
-            val isSelected = tab == selected
+        labels.forEachIndexed { index, label ->
+            val isSelected = index == selected
             val min = EInkTheme.sizes.MinTouchTarget
             Box(
                 Modifier
                     .sizeIn(minWidth = min, minHeight = min)
-                    .noMotionClickable(role = Role.Tab) { onTabChange(tab) }
+                    .noMotionClickable(role = Role.Tab) { onSelect(index) }
                     .semantics { this.selected = isSelected },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(Modifier.width(IntrinsicSize.Max)) {
-                    Text(tab.tabLabel(), style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
+                    Text(label, style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
                     Box(
                         Modifier
                             .fillMaxWidth()

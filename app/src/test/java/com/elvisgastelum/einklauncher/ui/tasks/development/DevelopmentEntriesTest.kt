@@ -84,4 +84,17 @@ class DevelopmentEntriesTest {
         // A header with nothing under it (never built, but safe) is a block of its own.
         assertEquals(listOf(listOf(0)), entryBlocks(listOf(DevelopmentEntry.Header("X"))))
     }
+
+    @Test
+    fun theGenericBlocksFollowTheGivenHeaderRule() {
+        // 0 and 3 are headers: each goes with the entry after it; a last header has nothing after it.
+        val entries = listOf("#", "a", "b", "#", "c", "#")
+
+        assertEquals(
+            listOf(listOf(0, 1), listOf(2), listOf(3, 4), listOf(5)),
+            headerBlocks(entries) { it == "#" },
+        )
+        assertEquals(listOf(listOf(0), listOf(1)), headerBlocks(listOf("a", "b")) { false })
+        assertEquals(emptyList<List<Int>>(), headerBlocks(emptyList<String>()) { true })
+    }
 }
