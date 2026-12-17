@@ -48,9 +48,21 @@ object EpicRules {
         }
     }
 
-    /** Takes epic [id] off project [projectId]; [clear] takes it off its tasks, which the caller does in the same edit. */
+    /**
+     * Takes epic [id] off project [projectId]; [clear] takes it off its tasks, which the caller does in the same edit. The
+     * high mark goes above [id] first, so a file whose stored one is missing or too low never gives it again.
+     */
     fun delete(projects: List<Project>, projectId: Long, id: Long): List<Project> =
-        update(projects, projectId) { project -> project.copy(epics = project.epics.filter { it.id != id }) }
+        update(projects, projectId) { project ->
+            if (project.epics.none { it.id == id }) {
+                project
+            } else {
+                project.copy(
+                    epics = project.epics.filter { it.id != id },
+                    nextEpicId = maxOf(project.nextEpicId ?: 1L, id + 1),
+                )
+            }
+        }
 
     /** Takes every task of [projectId] out of epic [epicId]; nothing else about them changes. */
     fun clear(tasks: List<Task>, projectId: Long, epicId: Long): List<Task> =

@@ -82,6 +82,19 @@ class EpicRulesTest {
     }
 
     @Test
+    fun deletingTheNewestEpicNeverFreesItsIdWhenTheStoredNextIdIsMissingOrTooLow() {
+        val third = Epic(id = 3, name = "Third")
+        listOf(null, 2L).forEach { stored ->
+            val projects = listOf(project(1, epics = listOf(hub, third), nextEpicId = stored))
+
+            val deleted = EpicRules.delete(projects, projectId = 1, id = 3)
+
+            assertEquals("next $stored", 4L, EpicRules.nextId(deleted[0], emptyList()))
+            assertEquals("an unknown id changes nothing", projects, EpicRules.delete(projects, projectId = 1, id = 9))
+        }
+    }
+
+    @Test
     fun clearEmptiesTheEpicOnlyOnTasksOfThatProjectWithThatEpic() {
         val tasks = listOf(
             task(1, projectId = 1, epicId = 1),

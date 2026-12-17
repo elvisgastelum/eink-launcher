@@ -156,6 +156,8 @@ internal fun StatsRow(entry: StatsEntry, modifier: Modifier = Modifier) {
             text = entry.name.uppercase(),
             style = styles.header,
             color = content,
+            maxLines = GROUP_NAME_LINES,
+            overflow = TextOverflow.Ellipsis,
             modifier = tagged
                 .semantics { heading() }
                 .padding(top = styles.padding, bottom = styles.small),
@@ -263,9 +265,11 @@ internal fun statsHeightPx(
     styles: StatsStyles,
     widthPx: Int,
 ): Int = with(density) {
-    fun textHeight(text: String, style: TextStyle) = measurer.measure(
+    fun textHeight(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE) = measurer.measure(
         text = text,
         style = style,
+        overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+        maxLines = maxLines,
         constraints = Constraints(maxWidth = widthPx.coerceAtLeast(0)),
         density = density,
     ).size.height
@@ -285,7 +289,8 @@ internal fun statsHeightPx(
     }
     when (entry) {
         is StatsEntry.Group ->
-            textHeight(entry.name.uppercase(), styles.header) + styles.padding.roundToPx() + styles.small.roundToPx()
+            textHeight(entry.name.uppercase(), styles.header, maxLines = GROUP_NAME_LINES) +
+                styles.padding.roundToPx() + styles.small.roundToPx()
         is StatsEntry.Value -> rowHeight(label = entry.label, value = entry.value)
         is StatsEntry.Finished -> rowHeight(label = entry.title, value = entry.value, gap = styles.padding.roundToPx())
         is StatsEntry.FinishedHeader -> {
