@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +45,8 @@ internal const val PROJECT_NAME_FIELD_TAG = "projectNameField"
  * focus), and, for a new project, a "Type" label over the six types in enum order (the picked one underlined and
  * selected, [onTypeChange]) with the one-line description of the picked type under them. The main action at the bottom
  * centre, [actionLabel] (Create or Save), calls [onSubmit] and is greyed while [name] is blank or [actionEnabled] is
- * false. The caller owns the name and the type, so they outlive this page, and does the writing.
+ * false. The caller owns the name and the type, so they outlive this page, and does the writing. [extra] goes under the name
+ * and has the height left over the action, which it never pushes off the screen (an epic's goal).
  */
 @Composable
 internal fun ProjectPage(
@@ -59,6 +61,7 @@ internal fun ProjectPage(
     modifier: Modifier = Modifier,
     // Shopping (MVP-132): a caller's own condition, such as an aisle name that is not taken yet.
     actionEnabled: Boolean = true,
+    extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val space = EInkTheme.sizes.Margin
     val focusManager = LocalFocusManager.current
@@ -90,7 +93,7 @@ internal fun ProjectPage(
                 modifier = Modifier.padding(horizontal = space, vertical = EInkTheme.spacing.XS),
             )
         }
-        Spacer(Modifier.weight(1f))
+        if (extra != null) Column(Modifier.weight(1f), content = extra) else Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().padding(top = EInkTheme.spacing.S), contentAlignment = Alignment.Center) {
             TextAction(actionLabel, onClick = onSubmit, style = TextActionStyle.Main, enabled = name.isNotBlank() && actionEnabled)
         }

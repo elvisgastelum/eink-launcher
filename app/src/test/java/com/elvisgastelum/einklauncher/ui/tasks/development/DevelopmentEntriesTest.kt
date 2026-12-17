@@ -3,6 +3,8 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskPriority
+import com.elvisgastelum.einklauncher.ui.tasks.TabPlace
+import com.elvisgastelum.einklauncher.ui.tasks.tabPlaces
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
@@ -70,6 +72,14 @@ class DevelopmentEntriesTest {
             listOf("Nothing in the Backlog. / Type above to add a task."),
             describe(backlogEntries(listOf(task(2, DevelopmentState.TO_DO)), { it.text }, { null })),
         )
+    }
+
+    @Test
+    fun tabsShareOneLineWithANarrowerGapAndWrapOnlyWhenEvenTheLeastDoesNotFit() {
+        fun places(maxWidth: Int) = tabPlaces(widths = listOf(50, 60, 70), maxWidth = maxWidth, gap = 24, leastGap = 8)
+        assertEquals(listOf(TabPlace(0, 0), TabPlace(74, 0), TabPlace(158, 0)), places(maxWidth = 400))
+        assertEquals(listOf(TabPlace(0, 0), TabPlace(60, 0), TabPlace(130, 0)), places(maxWidth = 200))
+        assertEquals(listOf(TabPlace(0, 0), TabPlace(74, 0), TabPlace(0, 1)), places(maxWidth = 190))
     }
 
     @Test
