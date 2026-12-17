@@ -57,6 +57,14 @@ internal const val EFFORT_TITLE = "Effort"
 /** Planned effort as the Effort pop-up and accessibility services say it: "1 pt", "3 pts". */
 internal fun effortLabel(points: Int): String = if (points == 1) "1 pt" else "$points pts"
 
+// Spent effort (MVP-130).
+
+/** Label of the task page's last time spent row, at its left. */
+internal const val SPENT_EFFORT_LABEL = "Spent effort"
+
+/** The spent effort at the right of that row: "≈ 1 pt", "≈ 2 pts". */
+internal fun spentEffortLabel(points: Int): String = "≈ ${effortLabel(points)}"
+
 /**
  * A state's name under its box on the task page: short, so the five boxes share one row at most text sizes. Where one
  * would be cut, the page puts them in rows of three, or of two or one when three would cut a label ([taskPageLayout]).

@@ -61,7 +61,13 @@ class DevelopmentTaskPageLayoutTest {
 
     private val taps = mutableListOf<String>()
 
-    private fun show(size: TextSize, title: String, priority: TaskPriority = TaskPriority.MEDIUM, undoBar: Boolean = false) {
+    private fun show(
+        size: TextSize,
+        title: String,
+        priority: TaskPriority = TaskPriority.MEDIUM,
+        undoBar: Boolean = false,
+        timer: TaskPageTimer = TaskPageTimer(spent = "0 min", runningSince = null, running = false),
+    ) {
         val task = Task(
             id = 1,
             text = title,
@@ -83,7 +89,7 @@ class DevelopmentTaskPageLayoutTest {
                     onSetEffort = { taps += "effort $it" },
                     onPickDueDate = { taps += "due" },
                     onPickPriority = { taps += "priority" },
-                    timer = TaskPageTimer(spent = "0 min", runningSince = null, running = false),
+                    timer = timer,
                     onStartOrPause = { taps += "start" },
                     onAddMinutes = { taps += "minutes $it" },
                     onSetMinutes = { taps += "set" },
@@ -313,5 +319,40 @@ class DevelopmentTaskPageLayoutTest {
         compose.waitForIdle()
         assertEquals(2, layout!!.stateColumns)
         assertEquals(3, layout!!.effortColumns)
+    }
+
+    /** The last row of the time spent part (MVP-130) fits whole on a page above the Undo bar and clear of the dots. */
+    @Test
+    fun atXlTheSpentEffortRowIsWhollyOnAPageAboveTheUndoBarAndNotCut() {
+        show(
+            TextSize.XL,
+            longTitle,
+            undoBar = true,
+            timer = TaskPageTimer(
+                spent = "16666 h 39 min",
+                runningSince = "Running since 10:42",
+                running = true,
+                spentEffort = "≈ 13 pts",
+            ),
+        )
+        val label = onPage(hasText(SPENT_EFFORT_LABEL))
+        val value = onPage(hasText("≈ 13 pts"))
+        repeat(6) { if (found(label).isEmpty()) swipeToNextPage() }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bar = found(hasTestTag(UNDO_BAR_TAG)).single().boundsInRoot
+        val dotsStrip = root.right - minTargetPx()
+        listOf(label, value).forEach { matcher ->
+            val bounds = found(matcher).single().boundsInRoot
+            assertTrue("$bounds is not whole on the page", bounds.left >= root.left && bounds.right <= root.right && bounds.top >= root.top)
+            assertTrue("$bounds is under the Undo bar", bounds.bottom <= bar.top)
+        }
+        assertTrue("value is under the page dots", found(value).single().boundsInRoot.right <= dotsStrip)
+        listOf(label, value).forEach { matcher ->
+            val node = compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes()
+                .single { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }
+            val layout = textLayout(node)
+            assertEquals(1, layout.lineCount)
+            assertFalse(layout.isLineEllipsized(0))
+        }
     }
 }

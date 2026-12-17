@@ -97,7 +97,7 @@ internal fun DevelopmentTaskPage(
     // The parts' area, below the project line: measured, then paged by the parts' heights.
     var area by remember { mutableStateOf(IntSize.Zero) }
     val endInset = with(density) { PagedTextEndInset.roundToPx() }
-    val timerTexts = timer.spent to timer.runningSince
+    val timerTexts = Triple(timer.spent, timer.runningSince, timer.spentEffort)
     val layout = remember(task.text, due, priority, area, styles, density, measurer, endInset, timerTexts) {
         taskPageLayout(
             title = task.text,
@@ -111,6 +111,7 @@ internal fun DevelopmentTaskPage(
             endInsetPx = endInset,
             spent = timer.spent,
             runningSince = timer.runningSince,
+            spentEffort = timer.spentEffort,
         )
     }
     // Each task's page opens on its first page.
@@ -364,12 +365,20 @@ private fun EffortChip(
     }
 }
 
-/** What the task page's time spent part shows (MVP-129): the [spent] total, and [runningSince] while it [running]. */
-internal data class TaskPageTimer(val spent: String, val runningSince: String?, val running: Boolean)
+/**
+ * What the task page's time spent part shows (MVP-129): the [spent] total, and [runningSince] while it [running]; and
+ * (MVP-130) [spentEffort], the points those minutes are worth, as the last row, or null for none.
+ */
+internal data class TaskPageTimer(
+    val spent: String,
+    val runningSince: String?,
+    val running: Boolean,
+    val spentEffort: String? = null,
+)
 
 /**
  * The time spent part: the total, "Running since" while it runs, then its four buttons ([timerButtons]) in the [rows]
- * [taskPageLayout] packed them in, the first [firstWidth] wide.
+ * [taskPageLayout] packed them in, the first [firstWidth] wide, then the spent effort row when there is one.
  */
 @Composable
 private fun TimePart(
@@ -396,6 +405,25 @@ private fun TimePart(
                         modifier = if (index == 0) Modifier.width(firstWidth) else Modifier,
                     )
                 }
+            }
+        }
+        if (timer.spentEffort != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(styles.buttonGap)) {
+                Text(
+                    text = SPENT_EFFORT_LABEL,
+                    style = styles.value,
+                    color = EInkTheme.colors.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = timer.spentEffort,
+                    style = styles.value,
+                    color = EInkTheme.colors.content,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

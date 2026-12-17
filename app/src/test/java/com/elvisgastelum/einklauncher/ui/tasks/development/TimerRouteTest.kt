@@ -493,4 +493,75 @@ class TimerRouteTest {
             assertTrue("$label is ${bounds.width} x ${bounds.height}", bounds.width >= min && bounds.height >= min)
         }
     }
+
+    /** Finished tasks of [project], each [minutes] long at [points], for the learned rate (MVP-130). */
+    private fun finish(project: Long, count: Int, points: Int, minutes: Int) {
+        repeat(count) { index ->
+            val text = "Done $project $index"
+            val id = runBlocking { repository.add(text = text, projectId = project, state = DevelopmentState.TO_DO)!! }
+            runBlocking {
+                repository.setEffort(id, points)
+                repository.setMinutes(id, minutes)
+                repository.setState(id, DevelopmentState.DONE)
+            }
+            waitForStored(text) { it.effort == points && it.spentMinutes == minutes && it.isDone }
+        }
+    }
+
+    @Test
+    fun theTaskPageShowsSpentEffortOnlyOnceMinutesAreSpentAtTheDefaultRate() {
+        seed("Plan")
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        reach("0 min")
+        assertTrue(!onPageExists("Spent effort"))
+        onPageButton("+5").performClick()
+        reach("5 min")
+        waitForStored("Plan") { it.spentMinutes == 5 }
+        onPageButton("+5").performClick()
+        reach("10 min")
+        waitForStored("Plan") { it.spentMinutes == 10 }
+        runBlocking { repository.setMinutes(stored("Plan").id, 72) }
+        waitForStored("Plan") { it.spentMinutes == 72 }
+        reach("1 h 12 min")
+        reach("Spent effort")
+        reach("≈ 1 pt")
+    }
+
+    @Test
+    fun theSpentEffortFollowsTheProjectsLearnedRateAndNotAnotherProjects() {
+        val other = runBlocking { repository.createProject("Other", ProjectType.DEVELOPMENT)!! }
+        finish(project = other, count = 5, points = 1, minutes = 600)
+        finish(project = work, count = 5, points = 3, minutes = 120)
+        seed("Plan")
+        runBlocking { repository.setMinutes(stored("Plan").id, 72) }
+        waitForStored("Plan") { it.spentMinutes == 72 }
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        reach("1 h 12 min")
+        reach("Spent effort")
+        reach("≈ 2 pts")
+    }
+
+    @Test
+    fun theSpentEffortFollowsTheRunningTimerAfterATick() {
+        seed("Plan")
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        reach("Start task")
+        onPageButton("Start task").performClick()
+        reach("Pause")
+        waitForStored("Plan") { it.startedAt != null }
+        minutesLater(72)
+        tick()
+        reach("1 h 12 min")
+        reach("≈ 1 pt")
+        minutesLater(60)
+        tick()
+        reach("2 h 12 min")
+        reach("≈ 2 pts")
+    }
 }

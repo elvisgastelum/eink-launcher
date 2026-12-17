@@ -25,6 +25,7 @@ import com.elvisgastelum.einklauncher.data.tasks.TasksRepository
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRules
+import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
 import com.elvisgastelum.einklauncher.domain.tasks.StateChange
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
@@ -254,6 +255,9 @@ internal fun DevelopmentScreen(
     }
     if (pageTask != null) {
         val running = TimerRules.isRunning(pageTask)
+        // The project's learned rate, worked out again only when the tasks or the project change.
+        val rate = remember(tasks, pageTask.projectId) { EffortStats.rate(tasks, pageTask.projectId) }
+        val minutes = TimerRules.minutes(pageTask, now)
         DevelopmentTaskPage(
             task = pageTask,
             projectName = projectName,
@@ -273,7 +277,7 @@ internal fun DevelopmentScreen(
                 onPickPriority(pageTask)
             },
             timer = TaskPageTimer(
-                spent = spentText(TimerRules.minutes(pageTask, now)),
+                spent = spentText(minutes),
                 runningSince = TimerRules.runStart(pageTask, now)?.let { started ->
                     runningSinceText(
                         startedAt = started,
@@ -283,6 +287,7 @@ internal fun DevelopmentScreen(
                     )
                 },
                 running = running,
+                spentEffort = EffortStats.spentEffort(minutes, rate)?.let(::spentEffortLabel),
             ),
             onStartOrPause = {
                 act()
