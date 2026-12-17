@@ -2,8 +2,6 @@ package com.elvisgastelum.einklauncher.ui.settings.about
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
@@ -26,7 +24,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.data.settings.TextSize
@@ -39,7 +36,9 @@ import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.StoredSettings
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.settleUntilSettingsShow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,20 +97,21 @@ class AboutScreenTest {
         compose.setContent {
             // Mirrors LauncherNavHost: the host's handler is composed before settings.
             BackHandler { }
-            val settings by repository.settings.collectAsState(LauncherSettings(textSize = textSize))
-            EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
-                ProvideLauncherGestures(
-                    LauncherGestureActions(
-                        onDoubleTap = { doubleTaps++ },
-                    ),
-                ) {
-                    PopUpHost {
-                        SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+            StoredSettings(repository) { settings ->
+                EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
+                    ProvideLauncherGestures(
+                        LauncherGestureActions(
+                            onDoubleTap = { doubleTaps++ },
+                        ),
+                    ) {
+                        PopUpHost {
+                            SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                        }
                     }
                 }
             }
         }
-        settle()
+        compose.settleUntilSettingsShow(::settle)
     }
 
     private fun settle() {

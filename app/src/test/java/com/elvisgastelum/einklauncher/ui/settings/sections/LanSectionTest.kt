@@ -3,8 +3,6 @@ package com.elvisgastelum.einklauncher.ui.settings.sections
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -18,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.DeviceNameSource
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
@@ -28,7 +25,9 @@ import com.elvisgastelum.einklauncher.ui.lan.LocalLanSharing
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_SECTION_SCREEN_TAG
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.StoredSettings
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.settleUntilSettingsShow
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,22 +78,23 @@ class LanSectionTest {
     private fun show() {
         compose.setContent {
             BackHandler { }
-            val settings by repository.settings.collectAsState(LauncherSettings())
-            EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
-                CompositionLocalProvider(LocalLanSharing provides lan.deps) {
-                    PopUpHost {
-                        SettingsNavigation(
-                            repository = repository,
-                            settings = settings,
-                            apps = emptyList(),
-                            onClose = { },
-                            sections = defaultSettingsSections,
-                        )
+            StoredSettings(repository) { settings ->
+                EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
+                    CompositionLocalProvider(LocalLanSharing provides lan.deps) {
+                        PopUpHost {
+                            SettingsNavigation(
+                                repository = repository,
+                                settings = settings,
+                                apps = emptyList(),
+                                onClose = { },
+                                sections = defaultSettingsSections,
+                            )
+                        }
                     }
                 }
             }
         }
-        settle()
+        compose.settleUntilSettingsShow(::settle)
         reveal("LAN sharing")
         compose.onAllNodes(hasText("LAN sharing") and hasClickAction()).onFirst().performClick()
         settle()

@@ -2,8 +2,6 @@ package com.elvisgastelum.einklauncher.ui.settings.sections
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -24,7 +22,10 @@ import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.StoredSettings
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.settleUntilSettingsShow
+import com.elvisgastelum.einklauncher.ui.settleUntil
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,9 @@ class LayoutSectionTest {
     private val extraJob = Job()
     private lateinit var repository: SettingsRepository
 
+    /** The settings the screen was last drawn with. */
+    private var drawn: LauncherSettings? = null
+
     private fun newRepository(scopeJob: Job) = SettingsRepository(
         SettingsDataStore.create(CoroutineScope(Dispatchers.IO + scopeJob), File(tmp.root, "settings.preferences_pb")),
     )
@@ -79,20 +83,22 @@ class LayoutSectionTest {
     private fun show() {
         compose.setContent {
             BackHandler { }
-            val settings by repository.settings.collectAsState(LauncherSettings())
-            EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
-                PopUpHost {
-                    SettingsNavigation(
-                        repository = repository,
-                        settings = settings,
-                        apps = listOf(app("a"), app("b")),
-                        onClose = { },
-                        sections = defaultSettingsSections,
-                    )
+            StoredSettings(repository) { settings ->
+                drawn = settings
+                EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
+                    PopUpHost {
+                        SettingsNavigation(
+                            repository = repository,
+                            settings = settings,
+                            apps = listOf(app("a"), app("b")),
+                            onClose = { },
+                            sections = defaultSettingsSections,
+                        )
+                    }
                 }
             }
         }
-        settle()
+        compose.settleUntilSettingsShow(::settle)
         reveal("Home")
         compose.onAllNodes(hasText("Home") and hasClickAction()).onFirst().performClick()
         settle()
@@ -109,12 +115,11 @@ class LayoutSectionTest {
 
     private fun current() = runBlocking { repository.settings.first() }
 
-    private fun await(condition: (LauncherSettings) -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5000
-        while (!condition(current()) && System.currentTimeMillis() < deadline) Thread.sleep(20)
-        settle()
-        settle()
-    }
+    /** Waits until [condition] holds for the stored settings and for the ones on screen. */
+    private fun await(condition: (LauncherSettings) -> Boolean) =
+        compose.settleUntil("the expected settings are stored and drawn", ::settle) {
+            condition(current()) && drawn?.let(condition) == true
+        }
 
     private fun row() = hasText("Layout") and hasClickAction()
 

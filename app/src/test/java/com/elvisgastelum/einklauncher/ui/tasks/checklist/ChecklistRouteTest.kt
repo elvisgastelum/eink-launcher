@@ -202,13 +202,14 @@ class ChecklistRouteTest {
         step("Passport", id, done = true)
         step("Charger", id)
         step("Tickets", id)
+        // Made before the route shows, so the switcher, which lists the projects it opens with, has them.
+        makeProject("Ideas", ProjectType.SIMPLE_LIST)
+        makeProject("Chores", ProjectType.TO_DO)
         showChecklist()
         waitForText("Charger")
         statusLine().assert(hasText("1 of 3 done"))
         assertTrue(!exists("today") && !exists("tomorrow"))
         // A Simple list and a To-do show no such line.
-        makeProject("Ideas", ProjectType.SIMPLE_LIST)
-        makeProject("Chores", ProjectType.TO_DO)
         switchTo("Lisbon trip ▾", "Ideas")
         assertTrue(!statusLineExists())
         switchTo("Ideas ▾", "Chores")

@@ -2,8 +2,6 @@ package com.elvisgastelum.einklauncher.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -21,7 +19,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.LauncherTypeface
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
@@ -98,21 +95,15 @@ class SettingsTextFitTest {
         }
         compose.setContent {
             BackHandler { }
-            val settings by repository.settings.collectAsState(
-                LauncherSettings(textSize = textSize, typeface = LauncherTypeface.ATKINSON_HYPERLEGIBLE),
-            )
-            EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
-                PopUpHost {
-                    SettingsNavigation(repository = repository, settings = settings, apps = shownApps, onClose = { })
+            StoredSettings(repository) { settings ->
+                EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = textSize) {
+                    PopUpHost {
+                        SettingsNavigation(repository = repository, settings = settings, apps = shownApps, onClose = { })
+                    }
                 }
             }
         }
-        settle()
-        // Let the stored values reach the UI.
-        repeat(10) {
-            Thread.sleep(20)
-            settle()
-        }
+        compose.settleUntilSettingsShow(::settle)
     }
 
     private fun settle() {
@@ -274,6 +265,7 @@ class SettingsTextFitTest {
         openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
+        compose.settleUntilStoredListShows(::settle)
         val failures = mutableListOf<String>()
         // Select the second favorite so Up, Down and Remove are all enabled.
         click("Beta")
@@ -296,6 +288,7 @@ class SettingsTextFitTest {
         openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Favorites order") }
         click("Favorites order")
+        compose.settleUntilStoredListShows(::settle)
         val failures = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         var pages = 0
@@ -319,6 +312,7 @@ class SettingsTextFitTest {
         openMore()
         compose.revealOnPagedScreen(::settle) { shownTexts().contains("Hidden apps") }
         click("Hidden apps")
+        compose.settleUntilStoredListShows(::settle)
         val failures = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         var unhide = false

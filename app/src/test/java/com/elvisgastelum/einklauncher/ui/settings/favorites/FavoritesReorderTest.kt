@@ -140,6 +140,7 @@ class FavoritesReorderTest {
         select("a")
         control("Down").performClickAndSettle()
         host.await { favorites.first() == listOf(key("b"), key("a"), key("c")) }
+        host.awaitUi { host.appLabels() == listOf("App b", "App a", "App c") }
         assertEquals(listOf(key("b"), key("a"), key("c")), host.favorites())
         assertEquals(listOf("App b", "App a", "App c"), host.appLabels())
         assertSelected("a", true)
@@ -155,9 +156,11 @@ class FavoritesReorderTest {
         select("c")
         control("Up").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a"), key("c"), key("b")) }
+        host.awaitUi { host.appLabels() == listOf("App a", "App c", "App b") }
         assertSelected("c", true)
         control("Up").performClickAndSettle()
         host.await { favorites.first() == listOf(key("c"), key("a"), key("b")) }
+        host.awaitUi { host.appLabels() == listOf("App c", "App a", "App b") }
         assertEquals(listOf(key("c"), key("a"), key("b")), host.favorites())
         assertEquals(listOf("App c", "App a", "App b"), host.appLabels())
         assertSelected("c", true)
@@ -170,6 +173,7 @@ class FavoritesReorderTest {
         select("b")
         control("Remove").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a"), key("c")) }
+        host.awaitUi { host.appLabels() == listOf("App a", "App c") }
         assertEquals(listOf(key("a"), key("c")), host.favorites())
         assertEquals(listOf("App a", "App c"), host.appLabels())
         // Nothing is selected afterwards.
@@ -198,6 +202,7 @@ class FavoritesReorderTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
         control("Remove").performClickAndSettle()
         host.await { favorites.first() == listOf(key("a")) }
+        host.awaitUi { !host.exists("not installed") }
         assertFalse(host.exists("not installed"))
         assertEquals(listOf(key("a")), host.favorites())
     }
