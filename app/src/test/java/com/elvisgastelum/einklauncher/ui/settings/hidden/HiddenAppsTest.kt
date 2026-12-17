@@ -26,6 +26,7 @@ import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.paging.goToPageWithDots
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
 import com.elvisgastelum.einklauncher.ui.settings.SETTINGS_ROWS_TAG
+import com.elvisgastelum.einklauncher.ui.settings.settleUntilStoredListShows
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import com.elvisgastelum.einklauncher.domain.model.AppKey
 import com.elvisgastelum.einklauncher.ui.home.HOME_SCREEN_TAG
@@ -86,9 +87,7 @@ class HiddenAppsTest {
         assertEquals(listOf("App a"), host.appLabels())
         assertEquals(1, unhideButtons().fetchSemanticsNodes().size)
 
-        host.click("Back")
-        host.click("Back")
-        host.click("Close")
+        host.backToAppList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         assertEquals(listOf("App b", "App c"), host.appLabels())
         // The query filters: "c" matches "App c" only, so the other visible app "App b" is excluded.
@@ -115,9 +114,7 @@ class HiddenAppsTest {
         compose.onNodeWithText("No hidden apps.").assertIsDisplayed()
         assertEquals(listOf(key("b")), host.favorites())
 
-        host.click("Back")
-        host.click("Back")
-        host.click("Close")
+        host.backToAppList()
         compose.onNodeWithTag(APP_LIST_SCREEN_TAG).assertIsDisplayed()
         assertTrue(host.appLabels().contains("App a"))
         compose.onNodeWithTag(SEARCH_FIELD_TAG).performTextInput("App a")
@@ -195,8 +192,7 @@ class HiddenAppsTest {
                 PopUpHost { HiddenAppsScreen(repository = host.repository, apps = apps, onBack = {}) }
             }
         }
-        host.settle()
-        repeat(10) { Thread.sleep(20); host.settle() }
+        compose.settleUntilStoredListShows(host::settle)
     }
 
     /**

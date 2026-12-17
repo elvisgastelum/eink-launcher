@@ -2,8 +2,6 @@ package com.elvisgastelum.einklauncher.ui.settings.sections
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,7 +24,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.elvisgastelum.einklauncher.data.settings.LauncherSettings
 import com.elvisgastelum.einklauncher.data.settings.SettingsDataStore
 import com.elvisgastelum.einklauncher.data.settings.SettingsRepository
 import com.elvisgastelum.einklauncher.ui.components.TextActionStyle
@@ -35,7 +32,10 @@ import com.elvisgastelum.einklauncher.data.settings.TasksOnHome
 import com.elvisgastelum.einklauncher.ui.components.POP_UP_TAG
 import com.elvisgastelum.einklauncher.ui.components.PopUpHost
 import com.elvisgastelum.einklauncher.ui.settings.SettingsNavigation
+import com.elvisgastelum.einklauncher.ui.settings.StoredSettings
 import com.elvisgastelum.einklauncher.ui.settings.revealOnPagedScreen
+import com.elvisgastelum.einklauncher.ui.settings.settleUntilSettingsShow
+import com.elvisgastelum.einklauncher.ui.settleUntil
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,15 +74,16 @@ class HomeSectionTest {
         )
         compose.setContent {
             BackHandler { }
-            val settings by repository.settings.collectAsState(LauncherSettings())
-            EInkTheme {
-                dividerColor = EInkTheme.colors.divider
-                PopUpHost {
-                    SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+            StoredSettings(repository) { settings ->
+                EInkTheme {
+                    dividerColor = EInkTheme.colors.divider
+                    PopUpHost {
+                        SettingsNavigation(repository = repository, settings = settings, apps = emptyList(), onClose = { })
+                    }
                 }
             }
         }
-        settle()
+        compose.settleUntilSettingsShow(::settle)
         reveal("Home")
         click("Home")
     }
@@ -123,14 +124,7 @@ class HomeSectionTest {
         settle()
     }
 
-    private fun waitFor(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5000
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-            settle()
-        }
-        assertTrue("expected state not reached within 5s", condition())
-    }
+    private fun waitFor(condition: () -> Boolean) = compose.settleUntil("the expected state", ::settle, condition)
 
     private fun stored() = runBlocking { repository.settings.first() }
 
@@ -162,6 +156,7 @@ class HomeSectionTest {
     @Test
     fun footerNoteFieldKeepsTheCursorWhereItIsTodayForTheSavedNote() {
         runBlocking { repository.setFooterNote("Old note") }
+        waitFor { reveal("Footer note"); shows("Footer note", "Old note") }
         openFooterEditor()
         type("x")
         assertEquals("xOld note", fieldText())
@@ -212,7 +207,7 @@ class HomeSectionTest {
     @Test
     fun clearThenSaveRemovesTheNote() {
         runBlocking { repository.setFooterNote("Old note") }
-        reveal("Footer note")
+        waitFor { reveal("Footer note"); shows("Footer note", "Old note") }
         click("Footer note")
         click("Clear")
         click("Save")

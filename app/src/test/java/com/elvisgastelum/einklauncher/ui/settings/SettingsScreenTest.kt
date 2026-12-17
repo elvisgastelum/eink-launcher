@@ -6,12 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
@@ -26,6 +25,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.elvisgastelum.einklauncher.data.settings.AppRowLayout
 import com.elvisgastelum.einklauncher.data.settings.ClockFormat
@@ -48,6 +49,7 @@ import com.elvisgastelum.einklauncher.ui.settings.sections.SettingRow
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSection
 import com.elvisgastelum.einklauncher.ui.settings.sections.SettingsSectionScope
 import com.elvisgastelum.einklauncher.ui.settings.sections.defaultSettingsSections
+import com.elvisgastelum.einklauncher.ui.settleUntil
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +70,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The Gestures section's read-only lines, in order. */
 private val GESTURE_LINES = listOf(
@@ -112,12 +115,25 @@ class SettingsScreenTest {
     private var background = Color.Unspecified
     private var content = Color.Unspecified
     private var divider = Color.Unspecified
+
+    /** The settings the screen was last drawn with. */
+    private var drawn: LauncherSettings? = null
     private var closed = 0
     private var closedByHost = false
 
-    private fun newRepository(scopeJob: Job) = SettingsRepository(
-        SettingsDataStore.create(CoroutineScope(Dispatchers.IO + scopeJob), File(tmp.root, "settings.preferences_pb")),
-    )
+    /** How many writes the store has finished, those that left the value as it was included. */
+    private val writes = AtomicInteger()
+
+    private fun newRepository(scopeJob: Job): SettingsRepository {
+        val store =
+            SettingsDataStore.create(CoroutineScope(Dispatchers.IO + scopeJob), File(tmp.root, "settings.preferences_pb"))
+        return SettingsRepository(
+            object : DataStore<Preferences> by store {
+                override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                    store.updateData(transform).also { writes.incrementAndGet() }
+            },
+        )
+    }
 
     @Before
     fun setUp() {
@@ -142,24 +158,26 @@ class SettingsScreenTest {
             // Mirrors LauncherNavHost: the host's handler is composed before settings, so it only
             // fires when SettingsNavigation leaves Back alone.
             BackHandler { closedByHost = true }
-            val settings by repository.settings.collectAsState(LauncherSettings())
-            EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
-                background = EInkTheme.colors.background
-                content = EInkTheme.colors.content
-                divider = EInkTheme.colors.divider
-                PopUpHost {
-                    SettingsNavigation(
-                        repository = repository,
-                        settings = settings,
-                        apps = listOf(app("a"), app("b")),
-                        onClose = { closed++ },
-                        sections = sections,
-                    )
+            StoredSettings(repository) { settings ->
+                drawn = settings
+                EInkTheme(theme = settings.theme, typeface = settings.typeface, textSize = settings.textSize) {
+                    background = EInkTheme.colors.background
+                    content = EInkTheme.colors.content
+                    divider = EInkTheme.colors.divider
+                    PopUpHost {
+                        SettingsNavigation(
+                            repository = repository,
+                            settings = settings,
+                            apps = listOf(app("a"), app("b")),
+                            onClose = { closed++ },
+                            sections = sections,
+                        )
+                    }
                 }
             }
         }
         if (restoration != null) restoration.setContent(content) else compose.setContent(content)
-        settle()
+        compose.settleUntilSettingsShow(::settle)
     }
 
     private fun settle() {
@@ -173,12 +191,11 @@ class SettingsScreenTest {
 
     private fun current() = runBlocking { repository.settings.first() }
 
-    private fun await(condition: (LauncherSettings) -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5000
-        while (!condition(current()) && System.currentTimeMillis() < deadline) Thread.sleep(20)
-        settle()
-        settle()
-    }
+    /** Waits until [condition] holds for the stored settings and for the ones on screen. */
+    private fun await(condition: (LauncherSettings) -> Boolean) =
+        compose.settleUntil("the expected settings are stored and drawn", ::settle) {
+            condition(current()) && drawn?.let(condition) == true
+        }
 
     /** A setting row (name and value in one node) that can be tapped. */
     /** The colour [text] is drawn in, read from its text layout. */
@@ -451,6 +468,13 @@ class SettingsScreenTest {
 
     private fun plus() = compose.onNode(hasText("+") and hasClickAction())
 
+    /** Taps [button] and waits until its write is done, also when the write leaves the value, and the screen, as they were. */
+    private fun tapAndAwaitWrite(button: SemanticsNodeInteraction) {
+        val before = writes.get()
+        button.performClick()
+        compose.settleUntil("the tap's write is done", ::settle) { writes.get() > before }
+    }
+
     @Test
     fun stepperLowersFromThemeDefaultAndPersists() {
         showSection("Display")
@@ -480,8 +504,7 @@ class SettingsScreenTest {
         showSection("Display")
         await { it.flashEveryNFlipsOverride == 1 }
         reveal("Flash every")
-        minus().performClick()
-        settle()
+        tapAndAwaitWrite(minus())
         // "+" lands on 2 only if the minus write ran and clamped (setFlashEveryNFlips(0) would throw).
         plus().performClick()
         await { it.flashEveryNFlipsOverride == 2 }
@@ -489,8 +512,7 @@ class SettingsScreenTest {
 
         runBlocking { repository.setFlashEveryNFlips(100) }
         await { it.flashEveryNFlipsOverride == 100 }
-        plus().performClick()
-        settle()
+        tapAndAwaitWrite(plus())
         minus().performClick()
         await { it.flashEveryNFlipsOverride == 99 }
         assertEquals(99, current().flashEveryNFlipsOverride)
@@ -725,10 +747,11 @@ class SettingsScreenTest {
      * disposal gets a frame of its own before the content comes back.
      */
     private fun recreate(restoration: StateRestorationTester) {
+        drawn = null
         compose.mainClock.autoAdvance = true
         restoration.emulateSavedInstanceStateRestore()
         compose.mainClock.autoAdvance = false
-        settle()
+        compose.settleUntil("the restored settings are drawn", ::settle) { drawn != null }
     }
 
     @Test

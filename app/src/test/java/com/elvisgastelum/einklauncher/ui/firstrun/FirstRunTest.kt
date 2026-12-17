@@ -61,6 +61,7 @@ import com.elvisgastelum.einklauncher.ui.paging.assertTextClearsPageDots
 import com.elvisgastelum.einklauncher.ui.paging.hasPageDots
 import com.elvisgastelum.einklauncher.ui.paging.pageDotsPosition
 import com.elvisgastelum.einklauncher.ui.paging.tapPageDots
+import com.elvisgastelum.einklauncher.ui.settleUntil
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -190,15 +191,9 @@ class FirstRunTest {
 
     private fun favorites() = runBlocking { repository.favorites.first() }
 
-    /** Advances frames while polling: tap coroutines resume on the UI dispatcher, which only runs on frames. */
-    private fun awaitFavorites(count: Int) {
-        val deadline = System.currentTimeMillis() + 5000
-        while (favorites().size != count && System.currentTimeMillis() < deadline) {
-            settle()
-            Thread.sleep(20)
-        }
-        settle()
-        settle()
+    /** Waits until [count] favorites are stored and the screen counts them, so the rows show them too. */
+    private fun awaitFavorites(count: Int) = compose.settleUntil("$count favorites are stored and shown", ::settle) {
+        favorites().size == count && exists("$count of 24 selected")
     }
 
     /** Waits for an asynchronous UI result that changes no stored value (for example the limit message), which awaitFavorites cannot detect. */
