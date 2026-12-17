@@ -51,6 +51,11 @@ data class Task(
     val spentMinutes: Int = 0,
     /** When the running timer started counting; null while it is stopped. Only one open task has one. */
     val startedAt: Instant? = null,
+    /**
+     * The epic of the task's project it is in, by id ([Project.epics], MVP-131); null for none. An id the project does not
+     * list is no epic ([EpicRules.epicOf]). Kept under every type.
+     */
+    val epicId: Long? = null,
 ) {
     val isDone: Boolean get() = doneAt != null
 }
