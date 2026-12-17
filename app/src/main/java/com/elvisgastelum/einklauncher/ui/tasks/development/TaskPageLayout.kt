@@ -101,7 +101,7 @@ internal fun timerButtons(running: Boolean): List<String> =
  * Lays out a task page whose parts go in an area [areaWidthPx] by [areaHeightPx]: first at the whole width, and when the
  * parts take more than that one page, again at the width the page dots leave ([endInsetPx] less), paged by the parts'
  * measured heights. While the area is not measured yet everything is on one page. The time spent part shows [spent]
- * and, while the timer runs, [runningSince] under it.
+ * and, while the timer runs, [runningSince] under it; its last row, under the buttons, is [spentEffort] when not null.
  */
 internal fun taskPageLayout(
     title: String,
@@ -115,6 +115,7 @@ internal fun taskPageLayout(
     endInsetPx: Int,
     spent: String = spentText(0),
     runningSince: String? = null,
+    spentEffort: String? = null,
 ): TaskPageLayout = with(density) {
     val minTarget = styles.minTarget.roundToPx()
     val rowGap = styles.rowGap.roundToPx()
@@ -162,7 +163,16 @@ internal fun taskPageLayout(
         )
         val timeRows = listOf(measure(spent, styles.total, widthPx).height) +
             listOfNotNull(runningSince?.let { measure(it, styles.label, widthPx).height }) +
-            List(timerRows.size) { buttonRow }
+            List(timerRows.size) { buttonRow } +
+            // The spent effort row: one line, as tall as the taller of its label and value.
+            listOfNotNull(
+                spentEffort?.let {
+                    maxOf(
+                        measure(SPENT_EFFORT_LABEL, styles.value, maxLines = 1).height,
+                        measure(it, styles.value, maxLines = 1).height,
+                    )
+                },
+            )
         val dueSize = measure(due, styles.value)
         val prioritySize = measure(priority, styles.value)
         val separator = measure(TASK_PAGE_VALUE_SEPARATOR, styles.value)
