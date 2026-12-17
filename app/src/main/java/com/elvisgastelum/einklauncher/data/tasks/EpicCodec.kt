@@ -50,10 +50,14 @@ internal object EpicCodec {
         return Epic(id = id, name = name, goal = EpicRules.normalizeGoal(entry.opt("goal") as? String))
     }
 
-    private fun toJson(epic: Epic): JSONObject = JSONObject()
-        .put("id", epic.id)
-        .put("name", epic.name)
-        .apply { epic.goal?.let { put("goal", it) } }
+    /** [epic]'s entry; a goal that is not text in the [stored] one it replaces stays until the epic has a goal of its own. */
+    private fun toJson(epic: Epic, stored: JSONObject? = null): JSONObject {
+        val goal: Any? = epic.goal ?: stored?.opt("goal")?.takeIf { it !is String }
+        return JSONObject()
+            .put("id", epic.id)
+            .put("name", epic.name)
+            .apply { goal?.let { put("goal", it) } }
+    }
 
     /**
      * [epics] written over the [stored] value as [ProjectCodec.encodeOver] writes projects: a readable entry takes its new
@@ -71,7 +75,7 @@ internal object EpicCodec {
                 val raw = stored.opt(index)
                 if (storedId(raw) in removed) continue
                 val epic = readEpic(raw)?.let { next[it.id] }
-                array.put(if (epic != null && written.add(epic.id)) toJson(epic) else raw)
+                array.put(if (epic != null && written.add(epic.id)) toJson(epic, raw as? JSONObject) else raw)
             }
             if (stored.length() == 0 && epics.isEmpty()) return stored
         } else if (epics.isEmpty()) {

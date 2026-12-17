@@ -67,7 +67,7 @@ internal fun listEntries(
     subtitle: (Task) -> String?,
     timerTag: (Task) -> String? = { null },
     backlogCount: Int = DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG).size,
-): List<DevelopmentEntry> = sectionEntries(tasks, title, subtitle, timerTag)
+): List<DevelopmentEntry> = sectionEntries(tasks, title = title, subtitle = subtitle, timerTag = timerTag)
     .ifEmpty { listOf(DevelopmentEntry.Note("Nothing to do.", "Type above to add a task.")) } +
     DevelopmentEntry.BacklogLink(backlogCount)
 
@@ -83,7 +83,8 @@ private fun sectionEntries(
         if (inState.isEmpty()) {
             emptyList()
         } else {
-            listOf(DevelopmentEntry.Header(state.label())) + inState.map { item(it, state, title, subtitle, timerTag) }
+            listOf(DevelopmentEntry.Header(state.label())) +
+                inState.map { item(it, state, title = title, subtitle = subtitle, timerTag = timerTag) }
         }
     }
 }
@@ -116,7 +117,7 @@ internal fun epicPageEntries(
 ): List<DevelopmentEntry> =
     listOfNotNull(epic.goal?.let { DevelopmentEntry.Goal("Goal: $it") }, progress(totals)) +
         epicValues(totals).map { (label, value) -> DevelopmentEntry.Value(label = label, value = value) } +
-        sectionEntries(tasks, title, subtitle, timerTag).ifEmpty {
+        sectionEntries(tasks, title = title, subtitle = subtitle, timerTag = timerTag).ifEmpty {
             listOf(DevelopmentEntry.Note("Nothing to do.", "Pick this epic in a task's menu, under $EPIC_TITLE…"))
         } +
         DevelopmentEntry.BacklogLink(DevelopmentStateRules.section(tasks, DevelopmentState.BACKLOG).size)
@@ -142,7 +143,7 @@ internal fun backlogEntries(
         val inEpic = groups.getValue(epic)
         val points = EpicRules.points(inEpic).takeIf { it > 0 }?.let(::effortLabel)
         listOf(DevelopmentEntry.Header(epic?.name ?: NO_EPIC, points)) +
-            inEpic.map { item(it, DevelopmentState.BACKLOG, title, subtitle, timerTag) }
+            inEpic.map { item(it, DevelopmentState.BACKLOG, title = title, subtitle = subtitle, timerTag = timerTag) }
     }
 }
 

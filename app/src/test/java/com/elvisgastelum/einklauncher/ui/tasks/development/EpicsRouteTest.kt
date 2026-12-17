@@ -3,9 +3,11 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -640,5 +642,77 @@ class EpicsRouteTest {
         compose.waitForIdle()
         waitForText("New epic")
         assertEquals("Half typed", fieldText(PROJECT_NAME_FIELD_TAG))
+    }
+
+    @Test
+    fun aSecondTapOnCreateMakesOneEpicAndLeavesTheEpicWithTheTasksIdAlone() {
+        repeat(3) { runBlocking { repository.createEpic(work, "Epic ${it + 1}", "Goal ${it + 1}") } }
+        val task = add("Plan rollout", DevelopmentState.TO_DO)
+        assertTrue("an epic has the task's id", task in 1L..3L)
+        show()
+        longPressText("Plan rollout")
+        popUpAction("Epic…").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { popUpExists("New epic…") }
+        popUpAction("New epic…").performClick()
+        waitForText("Create")
+        compose.onNodeWithTag(PROJECT_NAME_FIELD_TAG).performTextInput("Hub launch")
+        val create = action("Create").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        // Both taps land before the page is drawn again.
+        compose.runOnUiThread { repeat(2) { create() } }
+        waitForStored("Plan rollout") { it.epicId == 4L }
+        compose.waitForIdle()
+        val epics = runBlocking { repository.projects.first() }.single { it.id == work }.epics
+        assertEquals(listOf("Epic 1", "Epic 2", "Epic 3", "Hub launch"), epics.map { it.name })
+        assertEquals(listOf("Goal 1", "Goal 2", "Goal 3", null), epics.map { it.goal })
+    }
+
+    /** Edit a task of the open epic's page, with the keyboard closed so the tabs show. */
+    private fun editFromHubPageWithTheTabsShown() {
+        hub = runBlocking { repository.createEpic(work, "Hub launch", "Ship the hub")!! }
+        add("Plan rollout", DevelopmentState.TO_DO, hub)
+        add("Later A", DevelopmentState.BACKLOG, hub)
+        add("Loose idea", DevelopmentState.BACKLOG)
+        show()
+        openHubPage()
+        longPressText("Plan rollout")
+        popUpAction("Edit").performClick()
+        waitForText("Save")
+        compose.onNodeWithTag(TASK_FIELD_TAG).performTextReplacement("")
+        compose.onNodeWithTag(TASK_FIELD_TAG).performImeAction()
+        waitForText("This week")
+    }
+
+    @Test
+    fun anotherTabTakenDuringAnEditLeavesTheEpicSoItsBacklogShowsEveryTask() {
+        editFromHubPageWithTheTabsShown()
+        tab("Today").performClick()
+        pressSystemBack()
+        waitForText("Add")
+        tab("Today").assert(isSelected())
+        waitForText("Backlog · 2")
+        compose.onNodeWithTag(BACKLOG_LINK_TAG).performClick()
+        waitForText("Add to Backlog")
+        assertTrue(exists("Later A") && exists("Loose idea"))
+        type("New idea")
+        action("Add").performClick()
+        waitForStored("New idea") { it.epicId == null }
+    }
+
+    @Test
+    fun theBacklogOpenedFromTheListDuringAnEditShowsEveryTask() {
+        editFromHubPageWithTheTabsShown()
+        waitForText("Backlog · 2")
+        compose.onNodeWithTag(BACKLOG_LINK_TAG).performClick()
+        waitForText("Later A")
+        assertTrue(exists("Loose idea"))
+    }
+
+    @Test
+    fun epicsTappedDuringAnEditEndsItAndShowsTheEpics() {
+        editFromHubPageWithTheTabsShown()
+        tab("Epics").performClick()
+        waitForText("+ New epic")
+        assertFalse(exists("Goal: Ship the hub"))
+        assertTrue(tasks().any { it.text == "Plan rollout" })
     }
 }

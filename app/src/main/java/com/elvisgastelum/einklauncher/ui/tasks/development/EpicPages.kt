@@ -60,8 +60,11 @@ internal class EpicPagesState(
 
     val editor: EpicEditor get() = EpicEditor.entries[editorState.intValue]
 
-    /** What the editor is for: the epic Edit epic edits, or the task that joins the new epic (null for none). */
-    val editorFor: Long? get() = editorForState.value
+    /** The epic Edit epic edits; null while it is not open. */
+    val editedEpicId: Long? get() = editorForState.value.takeIf { editor == EpicEditor.EDIT }
+
+    /** The task that joins the epic New epic makes; null for none, and while it is not open. */
+    val joiningTaskId: Long? get() = editorForState.value.takeIf { editor == EpicEditor.NEW }
 
     var name: String
         get() = nameState.value
@@ -73,7 +76,9 @@ internal class EpicPagesState(
 
     val isOpen: Boolean get() = tab != DevelopmentTab.ALL || openId != null || editor != EpicEditor.NONE
 
+    /** Shows the tab [next], leaving the open epic's page. */
     fun showTab(next: DevelopmentTab) {
+        openState.value = null
         shownState.value = null
         tabState.intValue = next.ordinal
     }
@@ -115,7 +120,6 @@ internal class EpicPagesState(
     /** Back to the All tab with nothing open, as another project starts. */
     fun close() {
         closeEditor()
-        openState.value = null
         showTab(DevelopmentTab.ALL)
     }
 }
