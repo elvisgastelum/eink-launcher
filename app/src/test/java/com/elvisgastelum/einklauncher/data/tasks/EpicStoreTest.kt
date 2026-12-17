@@ -283,6 +283,23 @@ class EpicStoreTest {
     }
 
     @Test
+    fun aDeletedIdIsNotReusedWhenTheStoredNextEpicIsMissingMalformedOrTooLow() = test {
+        val handle = open()
+        listOf("", ""","nextEpic":"x"""", ""","nextEpic":2""").forEach { next ->
+            storeMainFile(
+                handle.store,
+                projects = """[{"id":6,"name":"Work","type":"development","order":1,"createdAt":"2026-12-10T10:00:00Z",""" +
+                    """"epics":[{"id":1,"name":"One"},{"id":3,"name":"Three"}]$next}]""",
+            )
+            assertEquals(2, handle.epics(6L).size)
+
+            handle.repo.deleteEpic(projectId = 6L, id = 3L)
+
+            assertEquals(next, 4L, handle.repo.createEpic(6L, name = "Four", goal = null))
+        }
+    }
+
+    @Test
     fun aTaskNamingAnEpicThatDoesNotExistKeepsItAndTheNextEpicGetsAnIdAboveIt() = test {
         val handle = open()
         val entries = mainTaskEntries.toMutableList().also { it[2] = it[2].dropLast(1) + ""","epic":9}""" }

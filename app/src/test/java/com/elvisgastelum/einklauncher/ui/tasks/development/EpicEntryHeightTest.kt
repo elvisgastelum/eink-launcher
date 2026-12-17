@@ -16,6 +16,7 @@ import com.elvisgastelum.einklauncher.data.settings.TextSize
 import com.elvisgastelum.einklauncher.domain.tasks.Epic
 import com.elvisgastelum.einklauncher.ui.theme.EInkTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +75,30 @@ class EpicEntryHeightTest {
     @Test fun epicEntriesAreDrawnAsTallAsMeasuredAtSizeM() = heightsMatch(TextSize.M)
     @Test fun epicEntriesAreDrawnAsTallAsMeasuredAtSizeL() = heightsMatch(TextSize.L)
     @Test fun epicEntriesAreDrawnAsTallAsMeasuredAtSizeXL() = heightsMatch(TextSize.XL)
+
+    @Test
+    fun aHeaderWithoutPointsTakesAtMostTwoLines() {
+        val header = DevelopmentEntry.Header("$longName ".repeat(20))
+        val heights = mutableListOf<Int>()
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                val density = LocalDensity.current
+                val measurer = rememberTextMeasurer()
+                val styles = entryStyles()
+                val widthPx = with(density) { 312.dp.roundToPx() }
+                val line = measurer.measure("HUB", styles.header, density = density).size.height
+                val padding = with(density) { styles.padding.roundToPx() + styles.small.roundToPx() }
+                heights += entryHeightPx(header, measurer, density, styles, widthPx)
+                heights += 3 * line + padding
+                Box(Modifier.width(312.dp).testTag("header")) {
+                    Entry(header, { _, _ -> }, {}, {}, {}, onOpenBacklog = {}, onOpenEpic = {}, onNewEpic = {})
+                }
+            }
+        }
+        val drawn = compose.onNodeWithTag("header").fetchSemanticsNode().size.height
+        assertEquals(heights[0], drawn)
+        assertTrue("$heights", drawn < heights[1])
+    }
 
     @Test
     fun theEpicPopUpPagesWhenTheEpicsDoNotFitBesideNoEpicAndNewEpic() {

@@ -134,6 +134,9 @@ internal fun DevelopmentPagedList(
     }
 }
 
+/** How many lines a group's name (an epic's) may take over its rows, so a long one never fills the page. */
+internal const val GROUP_NAME_LINES = 2
+
 /** One entry as the list draws it (internal so a test can compare it with [entryHeightPx]). */
 @Composable
 internal fun Entry(
@@ -154,6 +157,8 @@ internal fun Entry(
                 text = entry.label.uppercase(),
                 style = EInkTheme.typography.sectionHeader,
                 color = content,
+                maxLines = GROUP_NAME_LINES,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { heading() }
@@ -334,7 +339,7 @@ internal fun entryHeightPx(
     when (entry) {
         is DevelopmentEntry.Header -> {
             val text = if (entry.value == null) {
-                textHeight(entry.label.uppercase(), styles.header)
+                textHeight(entry.label.uppercase(), styles.header, maxLines = GROUP_NAME_LINES)
             } else {
                 // One line, as drawn: the points whole, and the name in the width they leave.
                 val points = measurer.measure(entry.value, styles.header, maxLines = 1, softWrap = false, density = density).size

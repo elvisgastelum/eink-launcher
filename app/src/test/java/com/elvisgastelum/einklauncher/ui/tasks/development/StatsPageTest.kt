@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,27 @@ class StatsPageTest {
     @Test fun measuredHeightsMatchTheDrawnRowsAtSizeMInANarrowColumn() = heightsMatch(TextSize.M, 220.dp)
     @Test fun measuredHeightsMatchTheDrawnRowsAtSizeXLInAWideColumn() = heightsMatch(TextSize.XL, 360.dp)
     @Test fun measuredHeightsMatchTheDrawnRowsAtSizeXLInANarrowColumn() = heightsMatch(TextSize.XL, 220.dp)
+
+    @Test
+    fun aGroupsNameTakesAtMostTwoLines() {
+        val heights = mutableListOf<Int>()
+        compose.setContent {
+            EInkTheme(textSize = TextSize.XL) {
+                val density = LocalDensity.current
+                val measurer = rememberTextMeasurer()
+                val styles = statsStyles()
+                val widthPx = with(density) { 360.dp.roundToPx() }
+                val line = measurer.measure("HUB", styles.header, density = density).size.height
+                val padding = with(density) { styles.padding.roundToPx() + styles.small.roundToPx() }
+                heights += statsHeightPx(StatsEntry.Group(long.repeat(20)), measurer, density, styles, widthPx)
+                heights += 3 * line + padding
+                Column(Modifier.width(360.dp).verticalScroll(rememberScrollState())) { StatsRow(StatsEntry.Group(long.repeat(20))) }
+            }
+        }
+        val drawn = compose.onNodeWithTag(STATS_ROW_TAG).fetchSemanticsNode().size.height
+        assertEquals(heights[0], drawn)
+        assertTrue("$heights", drawn < heights[1])
+    }
 
     @Test
     fun theFinishedHeaderTakesTwoLinesOnlyWhereBothTextsDoNotFitOneRow() {
