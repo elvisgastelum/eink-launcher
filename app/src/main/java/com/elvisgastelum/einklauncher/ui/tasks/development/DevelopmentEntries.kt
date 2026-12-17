@@ -67,11 +67,19 @@ internal fun backlogEntries(
 }
 
 /** The entries' indexes in blocks that stay on one page: a header goes with the entry under it. */
-internal fun entryBlocks(entries: List<DevelopmentEntry>): List<List<Int>> {
+internal fun entryBlocks(entries: List<DevelopmentEntry>): List<List<Int>> =
+    headerBlocks(entries) { it is DevelopmentEntry.Header }
+
+/**
+ * The indexes of [entries] in blocks that stay on one page: each entry [isHeader] takes goes with the entry right under
+ * it (a header with nothing under it is a block of its own); every other entry is a block of its own. Used by the
+ * Development list and by the Stats page.
+ */
+internal fun <T> headerBlocks(entries: List<T>, isHeader: (T) -> Boolean): List<List<Int>> {
     val blocks = mutableListOf<List<Int>>()
     var index = 0
     while (index < entries.size) {
-        val end = if (entries[index] is DevelopmentEntry.Header && index + 1 < entries.size) index + 2 else index + 1
+        val end = if (isHeader(entries[index]) && index + 1 < entries.size) index + 2 else index + 1
         blocks += (index until end).toList()
         index = end
     }
