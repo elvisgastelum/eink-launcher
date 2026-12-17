@@ -108,7 +108,8 @@ class LanBoardTest {
         query: String = "",
         project: Long = work,
     ): HttpResponse = site.post(
-        "/tasks/move?project=$project&task=$task$query",
+        // As the board's own forms, which always name their view; a project of another type has none.
+        "/tasks/move?project=$project&task=$task$query" + if (project == work && "view=" !in query) "&view=board" else "",
         cookie,
         "from" to from.storageId,
         "state" to to.storageId,
@@ -423,14 +424,14 @@ class LanBoardTest {
         val html = page("/tasks?project=$work")
         assertEquals(1, Regex("<form class=\"add\"").findAll(html).count())
         assertTrue(columnHtml(html, TO_DO).contains("""<form class="add" method="post" action="/tasks/add?project=$work&amp;view=board">"""))
-        assertMoved(site.post("/tasks/add?project=$work", cookie, "text" to "  Milk  "))
+        assertMoved(site.post("/tasks/add?project=$work&view=board", cookie, "text" to "  Milk  "))
         val milk = site.tasks().last()
         assertEquals(listOf("Milk", TO_DO, null, work, null), listOf(milk.text, milk.state, milk.epicId, milk.projectId, milk.dueDate))
 
         assertTrue(page("/tasks?project=$work&epic=$hub").contains("""action="/tasks/add?project=$work&amp;view=board&amp;epic=$hub""""))
-        assertMoved(site.post("/tasks/add?project=$work&epic=$hub", cookie, "text" to "Copy"), "/tasks?project=$work&epic=$hub")
+        assertMoved(site.post("/tasks/add?project=$work&view=board&epic=$hub", cookie, "text" to "Copy"), "/tasks?project=$work&epic=$hub")
         assertEquals(hub, site.tasks().last().epicId)
-        assertEquals(400, site.post("/tasks/add?project=$work", cookie, "text" to "  ").status)
+        assertEquals(400, site.post("/tasks/add?project=$work&view=board", cookie, "text" to "  ").status)
         assertEquals(2, site.tasks().size)
         assertFalse(page("/tasks?project=$work&view=backlog").contains("class=\"add\""))
     }
@@ -445,15 +446,15 @@ class LanBoardTest {
         val editing = page("/tasks/edit?$q")
         assertTrue(card(editing, id).contains("""value="Invoise" autocomplete="off" required autofocus"""))
         assertTrue(card(editing, id).contains("""href="/tasks?project=$work&amp;epic=$hub">Cancel"""))
-        val blank = site.post("/tasks/edit?$q", cookie, "text" to " ")
+        val blank = site.post("/tasks/edit?$q&view=board", cookie, "text" to " ")
         assertEquals(400, blank.status)
         assertTrue(card(blank.bodyText(), id).contains("Type the task first."))
-        assertMoved(site.post("/tasks/edit?$q", cookie, "text" to "Invoice"), back)
+        assertMoved(site.post("/tasks/edit?$q&view=board", cookie, "text" to "Invoice"), back)
 
         assertTrue(page("/tasks/date?$q").contains("""<h2 id="dialog-title">Due date</h2>"""))
-        assertMoved(site.post("/tasks/date?$q", cookie, "date" to "2026-12-12"), back)
+        assertMoved(site.post("/tasks/date?$q&view=board", cookie, "date" to "2026-12-12"), back)
         assertTrue(page("/tasks/priority?$q").contains("""<h2 id="dialog-title">Priority</h2>"""))
-        assertMoved(site.post("/tasks/priority?$q", cookie, "priority" to "high"), back)
+        assertMoved(site.post("/tasks/priority?$q&view=board", cookie, "priority" to "high"), back)
         val stored = site.task(id)!!
         assertEquals("Invoice", stored.text)
         assertEquals(LocalDate.of(2026, 12, 12), stored.dueDate)
@@ -465,7 +466,7 @@ class LanBoardTest {
         val dialog = page("/tasks/delete?$q")
         assertTrue(dialog.contains("inert") && dialog.contains("Delete this task?"))
         assertFalse("No drag and drop behind a dialog", dialog.contains("<script>"))
-        assertMoved(site.post("/tasks/delete?$q", cookie, "confirm" to "1"), back)
+        assertMoved(site.post("/tasks/delete?$q&view=board", cookie, "confirm" to "1"), back)
         assertNull(site.task(id))
         assertNotNull(site.task(other))
     }
@@ -493,17 +494,17 @@ class LanBoardTest {
 
         val gone = "This task is no longer on the phone."
         assertRefused(move(theirs, TO_DO, DONE), 404, gone)
-        assertRefused(site.post("/tasks/edit?project=$work&task=$theirs", cookie, "text" to "x"), 404, gone)
-        assertRefused(site.post("/tasks/delete?project=$work&task=$theirs", cookie), 404, gone)
+        assertRefused(site.post("/tasks/edit?project=$work&view=board&task=$theirs", cookie, "text" to "x"), 404, gone)
+        assertRefused(site.post("/tasks/delete?project=$work&view=board&task=$theirs", cookie), 404, gone)
         assertRefused(move(99, TO_DO, DONE), 404, gone)
         assertRefused(move(id, TO_DO, DONE, project = 99), 404, "This project is no longer on the phone.")
         assertRefused(move(rent, TO_DO, DONE, project = inbox), 400, "Only Development tasks move between states.")
-        assertRefused(site.post("/tasks/done?project=$work&task=$id", cookie, "done" to "1"), 400, "Move a Development task to another state instead.")
-        assertEquals(400, site.post("/tasks/clear-checked?project=$work", cookie).status)
-        assertEquals(400, site.post("/tasks/reset?project=$work", cookie).status)
-        assertEquals(400, site.post("/tasks/date?project=$work", cookie, "date" to "2026-12-12").status)
+        assertRefused(site.post("/tasks/done?project=$work&view=board&task=$id", cookie, "done" to "1"), 400, "Move a Development task to another state instead.")
+        assertEquals(400, site.post("/tasks/clear-checked?project=$work&view=board", cookie).status)
+        assertEquals(400, site.post("/tasks/reset?project=$work&view=board", cookie).status)
+        assertEquals(400, site.post("/tasks/date?project=$work&view=board", cookie, "date" to "2026-12-12").status)
 
-        val target = "/tasks/move?project=$work&task=$id"
+        val target = "/tasks/move?project=$work&task=$id&view=board"
         assertEquals(400, site.post(target, cookie, "from" to "to_do", "state" to "blocked").status)
         assertEquals(400, site.post(target, cookie, "from" to "to_do").status)
         assertEquals(400, site.post(target, cookie, "state" to "done").status)
@@ -520,7 +521,7 @@ class LanBoardTest {
             assertRefused(site.get("/tasks?project=$work&epic=$epic", cookie), 404, "This epic is no longer on the phone.")
         }
         val before = site.tasks()
-        assertEquals(404, site.post("/tasks/add?project=$work&epic=99", cookie, "text" to "Lost").status)
+        assertEquals(404, site.post("/tasks/add?project=$work&view=board&epic=99", cookie, "text" to "Lost").status)
         assertEquals(before, site.tasks())
     }
 
@@ -531,11 +532,11 @@ class LanBoardTest {
         val id = add("Task")
         val writes: List<() -> HttpResponse> = listOf(
             { move(id, TO_DO, DONE) },
-            { site.post("/tasks/add?project=$work", cookie, "text" to "Late") },
-            { site.post("/tasks/edit?project=$work&task=$id", cookie, "text" to "Late") },
-            { site.post("/tasks/date?project=$work&task=$id", cookie, "date" to "2026-12-12") },
-            { site.post("/tasks/priority?project=$work&task=$id", cookie, "priority" to "low") },
-            { site.post("/tasks/delete?project=$work&task=$id", cookie) },
+            { site.post("/tasks/add?project=$work&view=board", cookie, "text" to "Late") },
+            { site.post("/tasks/edit?project=$work&view=board&task=$id", cookie, "text" to "Late") },
+            { site.post("/tasks/date?project=$work&view=board&task=$id", cookie, "date" to "2026-12-12") },
+            { site.post("/tasks/priority?project=$work&view=board&task=$id", cookie, "priority" to "low") },
+            { site.post("/tasks/delete?project=$work&view=board&task=$id", cookie) },
         )
         val before = site.tasks()
         writes.forEach { write ->
@@ -582,13 +583,34 @@ class LanBoardTest {
     }
 
     @Test
+    fun aListLeftOpenWhileThePhoneMadeTheProjectADevelopmentOneStoresNothingAndSaysSo() {
+        val id = add("Task")
+        val before = site.tasks()
+        // The forms of every list type name no view; a To-do list's name its tab.
+        listOf("", "&tab=today").forEach { tab ->
+            val query = "project=$work&task=$id$tab"
+            listOf(
+                site.post("/tasks/add?project=$work$tab", cookie, "text" to "Late", "amount" to "2"),
+                site.post("/tasks/done?$query", cookie, "done" to "1"),
+                site.post("/tasks/edit?$query", cookie, "text" to "Late"),
+                site.post("/tasks/date?$query", cookie, "date" to "2026-12-12"),
+                site.post("/tasks/priority?$query", cookie, "priority" to "low"),
+                site.post("/tasks/delete?$query", cookie),
+                site.post("/tasks/clear-checked?project=$work$tab", cookie),
+                site.post("/tasks/reset?project=$work$tab", cookie),
+            ).forEach { assertRefused(it, 409, "This project's type changed on the phone, so nothing was changed.") }
+        }
+        assertEquals(before, site.tasks())
+    }
+
+    @Test
     fun aChangeLandingAfterThePhoneDeletedTheTaskProjectOrEpicStoresNothing() {
         val id = add("Task", epic = hub)
         val keep = add("Keep")
         val writes: List<(Long) -> HttpResponse> = listOf(
             { move(it, TO_DO, DONE) },
-            { site.post("/tasks/edit?project=$work&task=$it", cookie, "text" to "Late") },
-            { site.post("/tasks/delete?project=$work&task=$it", cookie) },
+            { site.post("/tasks/edit?project=$work&view=board&task=$it", cookie, "text" to "Late") },
+            { site.post("/tasks/delete?project=$work&view=board&task=$it", cookie) },
         )
         writes.forEach { write ->
             val task = add("Going")
@@ -598,7 +620,7 @@ class LanBoardTest {
             assertEquals(before, site.tasks())
         }
         store.phoneEdit = { phone.deleteEpic(work, hub) }
-        assertRefused(site.post("/tasks/add?project=$work&epic=$hub", cookie, "text" to "Late"), 404, "This epic is no longer on the phone.")
+        assertRefused(site.post("/tasks/add?project=$work&view=board&epic=$hub", cookie, "text" to "Late"), 404, "This epic is no longer on the phone.")
         assertEquals(listOf(id, keep), site.tasks().map { it.id })
         store.phoneEdit = { phone.deleteProject(work) }
         assertRefused(move(id, TO_DO, DONE), 404, "This project is no longer on the phone.")
