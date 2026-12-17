@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -228,6 +229,7 @@ class TimerRouteTest {
         assertEquals(tops.size, tops.toSet().size)
         assertTrue(!popUpExists("Pause"))
         popUpAction("Cancel").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { !popUpOpen() }
         runBlocking { repository.startTimer(plan) }
         waitForTag("0m")
         longPressText("Plan")
@@ -365,12 +367,70 @@ class TimerRouteTest {
         popUpAction("In review").performClick()
         waitForStored("Plan") { it.state == DevelopmentState.IN_REVIEW && it.startedAt == null }
         compose.waitUntil(timeoutMillis = 5_000) { tagNodes().isEmpty() }
+        // The hour before the Undo is not counted: its 7 minutes run again from the Undo, at 11:07.
+        waitForText("Undo")
+        minutesLater(60)
+        tick()
         action("Undo").performClick()
         waitForStored("Plan") { it.state == DevelopmentState.IN_PROGRESS && it.startedAt != null }
         waitForTag("7m")
-        // Back as before the move: the start it had, so "Running since" still reads 10:00.
-        assertEquals(Instant.parse("2026-12-10T10:00:00Z"), stored("Plan").startedAt)
+        assertEquals(Instant.parse("2026-12-10T11:07:00Z"), stored("Plan").startedAt)
+        assertEquals(7, stored("Plan").spentMinutes)
+        minutesLater(3)
+        tick()
+        waitForTag("10m")
+        openPage("Plan")
+        reach("10 min")
+        assertTrue(onPageExists("Running since 11:07", substring = true))
+    }
+
+    @Test
+    fun aTapOnABoxMovesATaskToInProgressAndStartsNoMinutes() {
+        val running = seed("Alpha")
+        seed("Plan")
+        runBlocking { repository.startTimer(running) }
+        show()
+        waitForText("Plan")
+        waitForTag("0m")
+        compose.onNode(
+            hasTestTag(STATE_BOX_TAG) and
+                hasContentDescription(stateBoxDescription("Plan", DevelopmentState.TO_DO)),
+        ).performClick()
+        waitForStored("Plan") { it.state == DevelopmentState.IN_PROGRESS }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasContentDescription(stateBoxDescription("Plan", DevelopmentState.IN_PROGRESS)))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        minutesLater(4)
+        tick()
+        waitForTag("4m")
+        // Only the task that was running counts, and only its row has a tag.
+        assertEquals(listOf("4m"), tagTexts())
+        assertNull(stored("Plan").startedAt)
         assertEquals(0, stored("Plan").spentMinutes)
+        assertEquals(Instant.parse("2026-12-10T10:00:00Z"), stored("Alpha").startedAt)
+    }
+
+    @Test
+    fun theSystemBackOnTheTimeSpentPageReturnsToTheTaskPageAndChangesNothing() {
+        val plan = seed("Plan")
+        runBlocking {
+            repository.setMinutes(plan, 12)
+            repository.startTimer(plan)
+        }
+        val before = tasks()
+        show()
+        waitForText("Plan")
+        openPage("Plan")
+        reach("Set…")
+        onPageButton("Set…").performClick()
+        waitForText("Time spent")
+        compose.onNode(hasSetTextAction()).performTextReplacement("90")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForGone("Time spent")
+        compose.waitUntil(timeoutMillis = 5_000) { pageExists() }
+        reach("12 min")
+        assertEquals(before, tasks())
     }
 
     @Test
@@ -403,5 +463,30 @@ class TimerRouteTest {
             assertTrue("$label is ${bounds.width} x ${bounds.height}", bounds.width >= min && bounds.height >= min)
         }
         assertTrue(compose.onRoot().fetchSemanticsNode().boundsInRoot.width > 0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun atTheLargestFontEveryControlOnTheTimeSpentPageIsA48DpTarget() {
+        // Two lines, the most the page shows of a name.
+        val name = "Write the hub copy for the Tasks pages and check it on the phone"
+        seed(name)
+        show(TextSize.XL)
+        waitForText(name)
+        openPage(name)
+        reach("Set…")
+        onPageButton("Set…").performClick()
+        waitForText("Time spent")
+        val min = with(compose.density) { 48.dp.toPx() }
+        val controls = mapOf(
+            "Back" to action("Back"),
+            "Save" to action("Save"),
+            "the minutes field" to compose.onNode(hasSetTextAction()),
+        )
+        controls.forEach { (label, control) ->
+            // Clipped to the screen, so a control pushed off it is too small as well.
+            val bounds = control.fetchSemanticsNode().boundsInRoot
+            assertTrue("$label is ${bounds.width} x ${bounds.height}", bounds.width >= min && bounds.height >= min)
+        }
     }
 }

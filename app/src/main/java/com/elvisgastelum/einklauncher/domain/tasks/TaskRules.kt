@@ -115,12 +115,11 @@ object TaskRules {
 
     /**
      * Marking done keeps an existing doneAt and stops running minutes at [now] ([TimerRules.stop]); restoring clears it
-     * and keeps priority, date and order.
+     * ([TimerRules.reopen]: stopped) and keeps priority, date and order.
      */
     fun setDone(tasks: List<Task>, id: Long, done: Boolean, now: Instant): List<Task> =
         update(tasks, id) { task ->
-            val stopped = if (done) TimerRules.stop(task, now) else task
-            stopped.copy(doneAt = if (done) task.doneAt ?: now else null)
+            if (done) TimerRules.stop(task, now).copy(doneAt = task.doneAt ?: now) else TimerRules.reopen(task)
         }
 
     /** A new priority sends the task to the end of its new group. */

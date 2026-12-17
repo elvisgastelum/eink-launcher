@@ -28,8 +28,9 @@ internal object TaskCodec {
      * `group` (a Checklist step's group, MVP-133) is written only when set, and a missing or unreadable one reads as none;
      * a Shopping item's `amount` and `aisle` (MVP-132) are written only when set, and a missing or malformed one reads as
      * none; a Development task's planned `effort` (MVP-128) is written only when set, and a missing one, or a value off
-     * [EffortRules.SCALE], reads as none; its time spent (MVP-129), `minutes` (a whole number above 0) and `startedAt`
-     * (an instant, while it runs), is written only when set, and a missing or malformed one reads as none.
+     * [EffortRules.SCALE], reads as none; its time spent (MVP-129), `minutes` (a whole number from 1 to
+     * [TimerRules.MAX_MINUTES]) and `startedAt` (an instant, while it runs), is written only when set, and a missing,
+     * malformed or out of range one reads as none.
      */
     const val FORMAT_VERSION = 2
 
@@ -139,8 +140,8 @@ internal object TaskCodec {
             effort = (entry.opt("effort") as? Number)?.toDouble()?.let { stored ->
                 EffortRules.SCALE.firstOrNull { it.toDouble() == stored }
             },
-            // Time spent (MVP-129): minutes that are not a whole number in range, or a start that is not an instant, read
-            // as none.
+            // Time spent (MVP-129): minutes that are not a whole number from 0 to MAX_MINUTES (a larger one included),
+            // or a start that is not an instant, read as none.
             spentMinutes = (entry.opt("minutes") as? Number)?.toDouble()
                 ?.takeIf { it == Math.floor(it) && it >= 0 && it <= TimerRules.MAX_MINUTES }?.toInt() ?: 0,
             startedAt = try {

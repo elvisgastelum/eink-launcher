@@ -107,40 +107,37 @@ class DevelopmentStateRulesTest {
     fun anUnknownIdChangesNothing() {
         val tasks = listOf(task(1, TO_DO))
         assertEquals(tasks, DevelopmentStateRules.setState(tasks, 9, DONE, now))
-        assertNull(DevelopmentStateRules.change(tasks, 9, DONE, now = now))
+        assertNull(DevelopmentStateRules.change(tasks, 9, DONE))
     }
 
     @Test
     fun aChangeRemembersWhatTheTaskHeldAndNoChangeIsMadeToTheStateItAlreadyShows() {
         val tasks = listOf(task(1), task(2, DONE, doneAt = earlier), task(3, IN_REVIEW))
-        assertEquals(
-            StateChange(1, null, null, IN_PROGRESS),
-            DevelopmentStateRules.change(tasks, 1, IN_PROGRESS, now = now),
-        )
-        assertEquals(StateChange(2, DONE, earlier, TO_DO), DevelopmentStateRules.change(tasks, 2, TO_DO, now = now))
-        assertNull(DevelopmentStateRules.change(tasks, 1, TO_DO, now = now))
-        assertNull(DevelopmentStateRules.change(tasks, 3, IN_REVIEW, now = now))
+        assertEquals(StateChange(1, null, null, IN_PROGRESS), DevelopmentStateRules.change(tasks, 1, IN_PROGRESS))
+        assertEquals(StateChange(2, DONE, earlier, TO_DO), DevelopmentStateRules.change(tasks, 2, TO_DO))
+        assertNull(DevelopmentStateRules.change(tasks, 1, TO_DO))
+        assertNull(DevelopmentStateRules.change(tasks, 3, IN_REVIEW))
     }
 
     @Test
     fun undoPutsBackExactlyWhatTheTaskHeld() {
         val before = listOf(task(1, DONE, doneAt = earlier), task(2))
-        val change = DevelopmentStateRules.change(before, 1, TO_DO, now = now)!!
+        val change = DevelopmentStateRules.change(before, 1, TO_DO)!!
         val after = DevelopmentStateRules.setState(before, 1, TO_DO, now)
-        assertEquals(before, DevelopmentStateRules.undo(after, change))
+        assertEquals(before, DevelopmentStateRules.undo(after, change, now))
 
-        val fromNone = DevelopmentStateRules.change(before, 2, DONE, now = now)!!
+        val fromNone = DevelopmentStateRules.change(before, 2, DONE)!!
         val done = DevelopmentStateRules.setState(before, 2, DONE, now)
-        assertEquals(before, DevelopmentStateRules.undo(done, fromNone))
+        assertEquals(before, DevelopmentStateRules.undo(done, fromNone, now))
     }
 
     @Test
     fun undoChangesNothingOnceTheTaskShowsAnotherStateOrIsGone() {
         val before = listOf(task(1, TO_DO))
-        val change = DevelopmentStateRules.change(before, 1, IN_PROGRESS, now = now)!!
+        val change = DevelopmentStateRules.change(before, 1, IN_PROGRESS)!!
         val movedAgain = DevelopmentStateRules.setState(before, 1, IN_REVIEW, now)
-        assertEquals(movedAgain, DevelopmentStateRules.undo(movedAgain, change))
-        assertEquals(emptyList<Task>(), DevelopmentStateRules.undo(emptyList(), change))
+        assertEquals(movedAgain, DevelopmentStateRules.undo(movedAgain, change, now))
+        assertEquals(emptyList<Task>(), DevelopmentStateRules.undo(emptyList(), change, now))
     }
 
     @Test

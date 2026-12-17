@@ -260,14 +260,18 @@ class TasksRepository(
         var change: StateChange? = null
         dataStore.edit { prefs ->
             val current = readTasks(prefs)
-            change = DevelopmentStateRules.change(current, id, state, now = now) ?: return@edit
+            change = DevelopmentStateRules.change(current, id, state) ?: return@edit
             writeTasks(prefs, DevelopmentStateRules.setState(current, id, state, now))
         }
         return change
     }
 
-    /** Undo: puts back the stored state and done time [change] replaced, while the task still shows its new state. */
-    suspend fun undoState(change: StateChange) = update { DevelopmentStateRules.undo(it, change) }
+    /**
+     * Undo: puts back the stored state and done time [change] replaced, while the task still shows its new state, and
+     * runs the minutes it stopped again from the clock's instant, all in one edit ([DevelopmentStateRules.undo]).
+     */
+    suspend fun undoState(change: StateChange) =
+        clock.instant().let { now -> update { DevelopmentStateRules.undo(it, change, now) } }
 
     suspend fun delete(id: Long) = update { TaskRules.delete(it, id) }
 

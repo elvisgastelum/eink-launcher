@@ -1,6 +1,5 @@
 package com.elvisgastelum.einklauncher.domain.tasks
 
-import java.time.Duration
 import java.time.Instant
 
 /** A state change the Undo bar can take back: the task, what it held before ([fromState], [fromDoneAt]) and its new state. */
@@ -9,13 +8,8 @@ data class StateChange(
     val fromState: DevelopmentState?,
     val fromDoneAt: Instant?,
     val to: DevelopmentState,
-    /**
-     * When the move stopped the task's running minutes (MVP-129), the start of that run ([TimerRules.runStart]), which
-     * Undo puts back. Null when the move stopped none.
-     */
-    val resumeFrom: Instant? = null,
-    /** The whole minutes of that run the stop added to the total, which Undo takes off again. */
-    val foldedMinutes: Int = 0,
+    /** True when the move stopped the task's running minutes (MVP-129), which Undo then starts again. */
+    val stoppedTimer: Boolean = false,
 )
 
 /**
@@ -50,21 +44,16 @@ object DevelopmentStateRules {
         tasks.filter { stateOf(it) == state }
             .sortedWith(compareBy<Task> { !TimerRules.isRunning(it) }.then(TaskRules.priorityOrder))
 
-    /**
-     * What moving task [id] to [state] at [now] would replace; null when there is no such task or it already shows
-     * [state].
-     */
-    fun change(tasks: List<Task>, id: Long, state: DevelopmentState, now: Instant): StateChange? {
+    /** What moving task [id] to [state] would replace; null when there is no such task or it already shows [state]. */
+    fun change(tasks: List<Task>, id: Long, state: DevelopmentState): StateChange? {
         val task = tasks.firstOrNull { it.id == id } ?: return null
         if (stateOf(task) == state) return null
-        val stops = TimerRules.isRunning(task) && state in TimerRules.STOPPING_STATES
         return StateChange(
             taskId = id,
             fromState = task.state,
             fromDoneAt = task.doneAt,
             to = state,
-            resumeFrom = if (stops) TimerRules.runStart(task, now) else null,
-            foldedMinutes = if (stops) TimerRules.minutes(task, now) - task.spentMinutes else 0,
+            stoppedTimer = TimerRules.isRunning(task) && state in TimerRules.STOPPING_STATES,
         )
     }
 
@@ -84,26 +73,17 @@ object DevelopmentStateRules {
 
     /**
      * Puts back exactly what [change] replaced (the stored state and done time) while the task still shows
-     * [StateChange.to]; once it shows another state, or is gone, nothing changes. Minutes the move stopped run again,
-     * as if they never stopped, unless another task runs now (one at a time): from [StateChange.resumeFrom] with the
-     * minutes the stop added taken off the total again ([StateChange.foldedMinutes]), so a change made to the total
-     * since is kept. A total now below those minutes moves the start on by the difference instead.
+     * [StateChange.to]; once it shows another state, or is gone, nothing changes. Minutes the move stopped run again
+     * from [now], the moment of the Undo, so the time between the move and the Undo is not counted; the total stays as
+     * it is, a change made to it since included. They stay stopped while another task runs (one at a time).
      */
-    fun undo(tasks: List<Task>, change: StateChange): List<Task> {
+    fun undo(tasks: List<Task>, change: StateChange, now: Instant): List<Task> {
         val othersRun = tasks.any { it.id != change.taskId && TimerRules.isRunning(it) }
         return tasks.map {
             if (it.id == change.taskId && stateOf(it) == change.to) {
-                val back = it.copy(state = change.fromState, doneAt = change.fromDoneAt)
-                val resume = change.resumeFrom?.takeIf { back.startedAt == null && !othersRun }
-                if (resume == null) {
-                    back
-                } else {
-                    val shift = (change.foldedMinutes - back.spentMinutes).coerceAtLeast(0)
-                    back.copy(
-                        spentMinutes = (back.spentMinutes - change.foldedMinutes).coerceAtLeast(0),
-                        startedAt = resume.plus(Duration.ofMinutes(shift.toLong())),
-                    )
-                }
+                val open = if (change.fromDoneAt == null) TimerRules.reopen(it) else it
+                val back = open.copy(state = change.fromState, doneAt = change.fromDoneAt)
+                if (change.stoppedTimer && !othersRun) back.copy(startedAt = now) else back
             } else {
                 it
             }
