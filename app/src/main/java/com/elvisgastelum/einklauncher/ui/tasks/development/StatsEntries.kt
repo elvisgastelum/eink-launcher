@@ -3,6 +3,7 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRate
 import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
 import com.elvisgastelum.einklauncher.domain.tasks.EffortSummary
+import com.elvisgastelum.einklauncher.domain.tasks.Epic
 import com.elvisgastelum.einklauncher.domain.tasks.GroupSummary
 import com.elvisgastelum.einklauncher.ui.tasks.taskTitle
 import com.elvisgastelum.einklauncher.ui.tasks.timer.spentText
@@ -10,7 +11,7 @@ import kotlin.math.abs
 
 /** One row of the Stats page (MVP-130), already worded: the page only draws them. */
 internal sealed interface StatsEntry {
-    /** A group's name over its numbers, drawn uppercase: an epic (today only [NO_EPIC]) on the By epic tab. */
+    /** A group's name over its numbers, drawn uppercase: an epic, or [NO_EPIC], on the By epic tab. */
     data class Group(val name: String) : StatsEntry
 
     /** A [label] at the left with its [value] at the right. */
@@ -44,10 +45,10 @@ internal fun monthEntries(summary: EffortSummary, rate: EffortRate): List<StatsE
  * The By epic tab: the project's [rate] first, then each of [groups] in order with its Planned, Spent and Difference and
  * its finished tasks, or a note that there are none; a null group is [NO_EPIC]. The note on the rate ends it.
  */
-internal fun epicEntries(groups: List<GroupSummary<String?>>, rate: EffortRate): List<StatsEntry> =
+internal fun epicEntries(groups: List<GroupSummary<Epic?>>, rate: EffortRate): List<StatsEntry> =
     listOf(rateEntry(rate)) +
         groups.flatMap { group ->
-            listOf<StatsEntry>(StatsEntry.Group(group.group ?: NO_EPIC)) +
+            listOf<StatsEntry>(StatsEntry.Group(group.group?.name ?: NO_EPIC)) +
                 summaryEntries(group.summary, "No finished tasks with effort and time.", withRate = emptyList())
         } +
         StatsEntry.Note(rateNote(rate))

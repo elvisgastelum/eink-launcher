@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import com.elvisgastelum.einklauncher.domain.tasks.EffortRate
 import com.elvisgastelum.einklauncher.domain.tasks.EffortSummary
+import com.elvisgastelum.einklauncher.domain.tasks.Epic
 import com.elvisgastelum.einklauncher.domain.tasks.FinishedEffort
 import com.elvisgastelum.einklauncher.domain.tasks.GroupSummary
 import com.elvisgastelum.einklauncher.domain.tasks.Task
@@ -123,7 +124,7 @@ class StatsEntriesTest {
                 learnedNote,
             ),
             epicEntries(
-                listOf(GroupSummary<String?>(null, design)),
+                listOf(GroupSummary<Epic?>(null, design)),
                 EffortRate(minutes = 40, points = 1, taskCount = 12),
             ),
         )
@@ -132,9 +133,9 @@ class StatsEntriesTest {
     @Test
     fun byEpicListsEachGroupInOrderAndAnEmptyOneSaysSo() {
         val groups = listOf(
-            GroupSummary<String?>("Hub launch", EffortSummary(listOf(finished(1, "Pin", planned = 2, spent = 3)))),
-            GroupSummary<String?>("Gestures", EffortSummary(emptyList())),
-            GroupSummary<String?>(null, EffortSummary(listOf(finished(2, "Loose", planned = 3, spent = 3)))),
+            GroupSummary<Epic?>(Epic(1, "Hub launch"), EffortSummary(listOf(finished(1, "Pin", planned = 2, spent = 3)))),
+            GroupSummary<Epic?>(Epic(2, "Gestures"), EffortSummary(emptyList())),
+            GroupSummary<Epic?>(null, EffortSummary(listOf(finished(2, "Loose", planned = 3, spent = 3)))),
         )
 
         assertEquals(
@@ -165,7 +166,7 @@ class StatsEntriesTest {
 
     @Test
     fun byEpicWithARateNotLearnedEndsWithTheNeedNote() {
-        val entries = epicEntries(listOf(GroupSummary<String?>(null, design)), EffortRate(minutes = 60, points = 1, taskCount = 4))
+        val entries = epicEntries(listOf(GroupSummary<Epic?>(null, design)), EffortRate(minutes = 60, points = 1, taskCount = 4))
 
         assertEquals(
             StatsEntry.Note("1 pt is 1 h until 5 finished tasks have effort and time: 4 so far."),

@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -35,6 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
+import com.elvisgastelum.einklauncher.domain.tasks.Epic
+import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
@@ -59,7 +60,7 @@ private const val PLANNED_SPENT_LABEL = "PLANNED → SPENT"
 
 /**
  * The Stats page of the Development project [projectId] named [projectName] (MVP-130): a crumb with the project's name,
- * "Stats" as the title with Back ([onBack]), the tabs This month and By epic, and under them the numbers of [tasks]
+ * "Stats" as the title with Back ([onBack]), the tabs This month and By epic (a group for each of [epics], then No epic), and under them the numbers of [tasks]
  * ([EffortStats]; the page only reads and writes nothing). The month is the one of [calendar]'s today, in [zone]. The
  * rows are as tall as they are measured ([statsHeightPx]) so as many as fit make a page, and a Group or the finished
  * tasks' header stays with the row under it. The tab and the page are kept across recreation, and a new tab starts at the
@@ -70,6 +71,7 @@ internal fun StatsPage(
     tasks: List<Task>,
     projectId: Long,
     projectName: String,
+    epics: List<Epic>,
     calendar: TaskCalendar,
     zone: ZoneId,
     onBack: () -> Unit,
@@ -79,13 +81,13 @@ internal fun StatsPage(
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     val tab = StatsTab.entries[tabIndex.coerceIn(0, StatsTab.entries.lastIndex)]
-    val entries = remember(tasks, projectId, calendar, zone, tab) {
+    val entries = remember(tasks, projectId, epics, calendar, zone, tab) {
         val rate = EffortStats.rate(tasks, projectId)
         when (tab) {
             StatsTab.THIS_MONTH -> monthEntries(EffortStats.thisMonth(tasks, projectId, calendar, zone), rate)
-            // Epics come later (MVP-131): today every finished task is in the one group, no epic.
+            // The project's epics in the order made, then the tasks with none (MVP-131).
             StatsTab.BY_EPIC -> epicEntries(
-                groups = EffortStats.byGroup<String?>(tasks, projectId, groups = listOf(null), groupOf = { null }),
+                groups = EffortStats.byGroup(tasks, projectId, groups = epics + null, groupOf = { EpicRules.epicOf(it, epics) }),
                 rate = rate,
             )
         }
@@ -108,25 +110,7 @@ internal fun StatsPage(
             .testTag(STATS_PAGE_TAG)
             .padding(top = space, bottom = space),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = space), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = projectName,
-                style = EInkTheme.typography.sectionHeader,
-                color = EInkTheme.colors.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            // The marker is never cut: the name gives way to it.
-            Text(
-                text = " ›",
-                style = EInkTheme.typography.sectionHeader,
-                color = EInkTheme.colors.content,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
+        ProjectCrumb(projectName)
         TasksTitleRow(title = "Stats", actionLabel = "Back", onAction = onBack)
         LabelTabs(
             labels = StatsTab.entries.map { it.label },
