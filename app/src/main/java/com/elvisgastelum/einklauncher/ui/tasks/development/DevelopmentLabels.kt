@@ -17,7 +17,7 @@ internal const val UNDO_BAR_TAG = "undoBar"
 /** Title of the long-press state pop-up and of the task menu item that opens it ("Move to…"). */
 internal const val MOVE_TO_TITLE = "Move to"
 
-/** The Backlog page's group for tasks with no epic; the only group until epics come (MVP-131). */
+/** The group of the tasks with no epic, last on the Backlog page and on the Stats page's By epic tab, and the choice that clears a task's epic. */
 internal const val NO_EPIC = "No epic"
 
 internal fun DevelopmentState.label(): String = when (this) {
