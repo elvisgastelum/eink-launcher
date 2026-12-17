@@ -64,7 +64,7 @@ class EpicRulesTest {
 
         val edited = EpicRules.edit(projects, projectId = 1, id = 1, name = " Hub 2 ", goal = "  ")
 
-        assertEquals(listOf(Epic(1, "Hub 2", null), dots), edited[0].epics)
+        assertEquals(listOf(Epic(1, name = "Hub 2", goal = null), dots), edited[0].epics)
         assertEquals(3L, edited[0].nextEpicId)
         assertEquals(projects[1], edited[1])
         assertEquals(projects, EpicRules.edit(projects, projectId = 1, id = 1, name = " ", goal = "x"))

@@ -192,9 +192,9 @@ class EpicsRouteTest {
      */
     private fun seedHub() {
         hub = runBlocking { repository.createEpic(work, name = "Hub launch", goal = "Ship the hub")!! }
-        listOf(8 to 330, 8 to 330, 5 to 330, 5 to 330, 3 to 300).forEachIndexed { i, (pts, min) -> done("Old $i", pts, min) }
-        done("Ship PIN", 13, 200, hub)
-        done("Fix dots", 8, 180, hub)
+        listOf(8 to 330, 8 to 330, 5 to 330, 5 to 330, 3 to 300).forEachIndexed { i, (pts, min) -> done("Old $i", points = pts, minutes = min) }
+        done("Ship PIN", points = 13, minutes = 200, hub)
+        done("Fix dots", points = 8, minutes = 180, hub)
         val draft = add("Draft copy", DevelopmentState.IN_PROGRESS, hub)
         runBlocking {
             repository.setEffort(draft, 3)
@@ -252,7 +252,7 @@ class EpicsRouteTest {
         add("Next week", DevelopmentState.TO_DO, due = LocalDate.of(2026, 12, 13))
         add("Undated", DevelopmentState.TO_DO)
         add("Backlogged", DevelopmentState.BACKLOG, due = today)
-        done("Finished", 1, 10)
+        done("Finished", points = 1, minutes = 10)
         runBlocking { repository.setDueDate(stored("Finished").id, today) }
         show()
         tab("Today").performClick()
@@ -283,7 +283,7 @@ class EpicsRouteTest {
         runBlocking {
             val docs = repository.createEpic(work, "Docs")!!
             repository.createEpic(work, "Empty")
-            done("Write docs", 13, 495, docs)
+            done("Write docs", points = 13, minutes = 495, docs)
         }
         show()
         openEpicsTab()
@@ -562,7 +562,7 @@ class EpicsRouteTest {
     fun statsByEpicHasAGroupPerEpicInOrderThenNoEpic() {
         seedHub()
         val docs = runBlocking { repository.createEpic(work, "Docs")!! }
-        done("Write docs", 3, 120, docs)
+        done("Write docs", points = 3, minutes = 120, docs)
         show()
         compose.onNodeWithContentDescription("Project menu").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { popUpOpen() }

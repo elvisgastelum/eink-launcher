@@ -146,7 +146,7 @@ class DevelopmentEntriesTest {
                 "# Done", "T1 (Done, null)", "T2 (Done, null)",
                 "Backlog · 2",
             ),
-            describe(epicPageEntries(epic, hubTasks, totals, { it.text }, { null }, { null })),
+            describe(epicPageEntries(epic, hubTasks, totals, { it.text }, subtitle = { null }, timerTag = { null })),
         )
     }
 
@@ -163,9 +163,9 @@ class DevelopmentEntriesTest {
     @Test
     fun tabsShareOneLineWithANarrowerGapAndWrapOnlyWhenEvenTheLeastDoesNotFit() {
         fun places(maxWidth: Int) = tabPlaces(widths = listOf(50, 60, 70), maxWidth = maxWidth, gap = 24, leastGap = 8)
-        assertEquals(listOf(TabPlace(0, 0), TabPlace(74, 0), TabPlace(158, 0)), places(maxWidth = 400))
-        assertEquals(listOf(TabPlace(0, 0), TabPlace(60, 0), TabPlace(130, 0)), places(maxWidth = 200))
-        assertEquals(listOf(TabPlace(0, 0), TabPlace(74, 0), TabPlace(0, 1)), places(maxWidth = 190))
+        assertEquals(listOf(TabPlace(x = 0, line = 0), TabPlace(x = 74, line = 0), TabPlace(x = 158, line = 0)), places(maxWidth = 400))
+        assertEquals(listOf(TabPlace(x = 0, line = 0), TabPlace(x = 60, line = 0), TabPlace(x = 130, line = 0)), places(maxWidth = 200))
+        assertEquals(listOf(TabPlace(x = 0, line = 0), TabPlace(x = 74, line = 0), TabPlace(x = 0, line = 1)), places(maxWidth = 190))
     }
 
     @Test
