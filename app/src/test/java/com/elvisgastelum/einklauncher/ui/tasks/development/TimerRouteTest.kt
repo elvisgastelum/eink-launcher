@@ -189,8 +189,12 @@ class TimerRouteTest {
         compose.waitForIdle()
     }
 
-    /** Turns the task page's pages until [text] is on screen, waiting a little for it to be stored and shown. */
+    /**
+     * Waits a little for [text] to be stored and shown on the page in view, and only then turns the task page's pages
+     * until it is on screen: swiping while a tap is still being saved can fail to inject the touch.
+     */
     private fun reach(text: String) {
+        runCatching { compose.waitUntil(timeoutMillis = 500) { onPageExists(text) } }
         val deadline = System.currentTimeMillis() + 6_000
         do {
             if (onPageExists(text)) return
