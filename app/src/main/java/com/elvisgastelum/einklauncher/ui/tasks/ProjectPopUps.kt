@@ -106,8 +106,8 @@ private fun ColumnScope.ProjectSwitcher(rows: List<SwitcherRow>, onChoose: (Swit
     }
 }
 
-/** How many pages [rows] rows make at [perPage] rows each. */
-private fun pageCount(rows: Int, perPage: Int): Int = ((rows + perPage - 1) / perPage).coerceAtLeast(1)
+/** How many pages [rows] rows make at [perPage] rows each; the task menu pages with it too. */
+internal fun pageCount(rows: Int, perPage: Int): Int = ((rows + perPage - 1) / perPage).coerceAtLeast(1)
 
 /** The page to show: the [chosen] one, else the page holding the [current] row, kept inside [pages]. */
 private fun shownPage(chosen: Int?, current: Int, perPage: Int, pages: Int): Int =

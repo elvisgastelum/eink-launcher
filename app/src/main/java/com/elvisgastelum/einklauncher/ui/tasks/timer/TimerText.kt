@@ -18,6 +18,9 @@ fun spentText(minutes: Int): String = hoursAndMinutes(minutes, hour = " h", minu
 /** Time spent as the running task's row tag writes it: "0m", "38m", "1h", "1h 12m". */
 fun spentTag(minutes: Int): String = hoursAndMinutes(minutes, hour = "h", minute = "m")
 
+/** Time spent as an epic writes it, short enough for its one line of numbers: "0 m", "40 m", "9 h", "9 h 40 m". */
+internal fun spentShort(minutes: Int): String = hoursAndMinutes(minutes, hour = " h", minute = " m")
+
 private fun hoursAndMinutes(minutes: Int, hour: String, minute: String): String {
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR

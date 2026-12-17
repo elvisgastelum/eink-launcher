@@ -51,9 +51,9 @@ internal sealed class GroupChoice(val label: String) {
 
 /**
  * [name] as the Groups pop-up shows it: whole up to [GROUP_LABEL_MAX] characters, else cut with "…". Characters are the
- * ones on screen (a flag or an emoji family is one), so the cut never splits one.
+ * ones on screen (a flag or an emoji family is one), so the cut never splits one. The Epic pop-up cuts names the same way.
  */
-private fun cutGroupName(name: String): String {
+internal fun cutGroupName(name: String): String {
     val characters = BreakIterator.getCharacterInstance().apply { setText(name) }
     val afterMax = characters.next(GROUP_LABEL_MAX)
     if (afterMax == BreakIterator.DONE || afterMax == name.length) return name

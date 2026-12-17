@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
@@ -91,7 +94,7 @@ internal const val COMPLETED_BAR_TAG = "completedBar"
  * A screen title with a plain text action at its end, as the settings screens have. Without [actionLabel] only the
  * title shows, at the same height. The title is one line, cut with an ellipsis. With [onTitleClick] the title is a
  * button (at least 48 dp high, "Switch project" as its click label) that opens the project pop-up. With [onMenu] a plain
- * "⋯" action, which opens the project menu, sits before the end action.
+ * "⋯" action, which opens the menu [menuDescription] names (the project's), sits before the end action.
  */
 @Composable
 internal fun TasksTitleRow(
@@ -101,6 +104,7 @@ internal fun TasksTitleRow(
     modifier: Modifier = Modifier,
     onTitleClick: (() -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
+    menuDescription: String = "Project menu",
 ) {
     Row(
         modifier
@@ -138,7 +142,7 @@ internal fun TasksTitleRow(
             titleText(title, Modifier.weight(1f))
         }
         if (onMenu != null) {
-            TextAction(text = "⋯", onClick = onMenu, modifier = Modifier.semantics { contentDescription = "Project menu" })
+            TextAction(text = "⋯", onClick = onMenu, modifier = Modifier.semantics { contentDescription = menuDescription })
         }
         if (actionLabel != null) TextAction(text = actionLabel, onClick = onAction)
     }
@@ -221,10 +225,12 @@ internal fun TasksScreen(
     hint: String = "Add a task",
     simple: Boolean = false,
     // Another type's own list (MVP-127, Development): [list] replaces the paged tasks, getting the task to follow and
-    // the list's modifier; [bottomBar] shows at the bottom while not adding; [closeLabel] names the title row's action.
+    // the list's modifier; [bottomBar] shows at the bottom while not adding; [closeLabel] names the title row's action;
+    // [tabs] shows where the Tasks tabs do (MVP-131), also only while not adding.
     list: (@Composable (followId: Long?, modifier: Modifier) -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     closeLabel: String = "Close",
+    tabs: (@Composable () -> Unit)? = null,
     statusLine: String? = null,
     header: (Task) -> String? = { null },
     trailing: (Task) -> String? = { null },
@@ -331,6 +337,7 @@ internal fun TasksScreen(
                 modifier = Modifier.padding(horizontal = space),
             )
             if (!adding && tab != null) TaskTabs(tab, onTabChange, Modifier.padding(horizontal = space))
+            if (!adding && tabs != null) tabs()
         } else {
             TasksTitleRow(title, actionLabel = null, onAction = {})
             Text(
@@ -504,31 +511,78 @@ private fun TaskTabs(selected: TaskFilter, onTabChange: (TaskFilter) -> Unit, mo
 
 /**
  * A row of tabs with the given [labels], the one at index [selected] underlined; a tap on a tab calls [onSelect] with its
- * index. Each tab is a 48 dp target. The Tasks tabs and the Stats page's both draw through this.
+ * index. Each tab is a 48 dp target. The Tasks tabs, a Development project's and the Stats page's draw through this. The
+ * gap between tabs narrows when they would not fit the width; where even a small gap does not fit, the tabs go on as
+ * many lines as they need, so every tab stays whole.
  */
 @Composable
 internal fun LabelTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(EInkTheme.spacing.L)) {
-        labels.forEachIndexed { index, label ->
-            val isSelected = index == selected
-            val min = EInkTheme.sizes.MinTouchTarget
+    val gap = EInkTheme.spacing.L
+    val leastGap = EInkTheme.spacing.S
+    Layout(
+        content = {
+            labels.forEachIndexed { index, label -> LabelTab(label, isSelected = index == selected) { onSelect(index) } }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val tabs = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val places = tabPlaces(
+            widths = tabs.map { it.width },
+            maxWidth = constraints.maxWidth,
+            gap = gap.roundToPx(),
+            leastGap = leastGap.roundToPx(),
+        )
+        val lineHeight = tabs.maxOfOrNull { it.height } ?: 0
+        val width = tabs.indices.maxOfOrNull { places[it].x + tabs[it].width } ?: 0
+        val height = ((places.lastOrNull()?.line ?: -1) + 1) * lineHeight
+        layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+            tabs.forEachIndexed { index, tab -> tab.placeRelative(places[index].x, places[index].line * lineHeight) }
+        }
+    }
+}
+
+/** Where a tab goes: [x] pixels from the start of its [line]. */
+internal data class TabPlace(val x: Int, val line: Int)
+
+/**
+ * The places of tabs [widths] wide within [maxWidth]: one line [gap] apart, or as far apart as the width leaves, down to
+ * [leastGap]; when that does not fit either, lines of as many tabs as fit [gap] apart.
+ */
+internal fun tabPlaces(widths: List<Int>, maxWidth: Int, gap: Int, leastGap: Int): List<TabPlace> {
+    val room = if (widths.size > 1) (maxWidth - widths.sum()) / (widths.size - 1) else gap
+    val between = if (room >= leastGap) minOf(gap, room) else gap
+    val places = mutableListOf<TabPlace>()
+    var x = 0
+    var line = 0
+    widths.forEach { width ->
+        if (x > 0 && x + width > maxWidth) {
+            x = 0
+            line++
+        }
+        places += TabPlace(x = x, line = line)
+        x += width + between
+    }
+    return places
+}
+
+@Composable
+private fun LabelTab(label: String, isSelected: Boolean, onSelect: () -> Unit) {
+    val min = EInkTheme.sizes.MinTouchTarget
+    Box(
+        Modifier
+            .sizeIn(minWidth = min, minHeight = min)
+            .noMotionClickable(role = Role.Tab, onClick = onSelect)
+            .semantics { this.selected = isSelected },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            Text(label, style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
             Box(
                 Modifier
-                    .sizeIn(minWidth = min, minHeight = min)
-                    .noMotionClickable(role = Role.Tab) { onSelect(index) }
-                    .semantics { this.selected = isSelected },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(Modifier.width(IntrinsicSize.Max)) {
-                    Text(label, style = EInkTheme.typography.settingName, color = EInkTheme.colors.content)
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(EInkTheme.sizes.FocusBorder)
-                            .background(if (isSelected) EInkTheme.colors.content else Color.Transparent),
-                    )
-                }
-            }
+                    .fillMaxWidth()
+                    .height(EInkTheme.sizes.FocusBorder)
+                    .background(if (isSelected) EInkTheme.colors.content else Color.Transparent),
+            )
         }
     }
 }
