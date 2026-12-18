@@ -8,6 +8,7 @@ import com.elvisgastelum.einklauncher.domain.habits.HabitRules
 import com.elvisgastelum.einklauncher.domain.tasks.BoardMove
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentState
 import com.elvisgastelum.einklauncher.domain.tasks.DevelopmentStateRules
+import com.elvisgastelum.einklauncher.domain.tasks.Epic
 import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
@@ -42,8 +43,10 @@ import java.time.format.DateTimeParseException
  * - A Habit tracker shows its habits' days ([LanHabitPages]); a click on a day of this year up to today ticks or unticks
  *   it as the phone's month page does, and nothing else changes it from here.
  * - A Development project shows its board, its list or its Backlog screen ([LanBoardPages], MVP-137), kept by `view` and
- *   `epic` in every link. Each change to one of its tasks is checked again inside the edit that makes it, so a page the
- *   phone has moved on from changes nothing, or only the task it names. It has no tick box and no timer here.
+ *   `epic` in every link. Its Epics page also makes, edits and deletes epics, and its Stats page only reads
+ *   ([LanEpicPages], [LanStatsPages], MVP-138). Each change to one of its tasks or epics is checked again inside the
+ *   edit that makes it, so a page the phone has moved on from changes nothing, or only the task or epic it names. It
+ *   has no tick box and no timer here.
  * - A file that cannot be read shows a page saying so, never an empty list; a change the file cannot take (a full
  *   disk) shows a page saying so too, and nothing changes.
  */
@@ -101,6 +104,15 @@ internal class LanTasks(
             RESET_PATH -> {
                 requireType(place, ProjectType.CHECKLIST, NO_RESET)
                 TasksDialog.Reset
+            }
+            EPIC_NEW_PATH -> {
+                requireEpics(place)
+                TasksDialog.EpicEditor(epic = null)
+            }
+            EPIC_EDIT_PATH -> epicOf(request, place).let { TasksDialog.EpicEditor(it, name = it.name, goal = it.goal.orEmpty()) }
+            EPIC_DELETE_PATH -> {
+                val epic = epicOf(request, place)
+                TasksDialog.DeleteEpic(epic, taskCount = place.projectTasks.count { EpicRules.epicOf(it, place.project.epics) == epic })
             }
             else -> refuse(message(404, "Page not found.", "Open Tasks", TASKS_PATH))
         }
@@ -175,6 +187,11 @@ internal class LanTasks(
                 requireType(place, ProjectType.CHECKLIST, NO_RESET)
                 store(place) { repository.resetChecklist(place.project.id) }
             }
+            EPIC_NEW_PATH, EPIC_EDIT_PATH -> saveEpic(request, place, form)
+            EPIC_DELETE_PATH -> {
+                val epic = epicOf(request, place)
+                if (!store(place) { repository.deleteDevelopmentEpic(place.project.id, epic.id) }) nothingStored(request, place)
+            }
             else -> refuse(message(404, "Page not found.", "Open Tasks", TASKS_PATH))
         }
         HttpResponse.redirect(place.listHref)
@@ -210,6 +227,31 @@ internal class LanTasks(
             )
         }
         if (added == null) nothingStored(request, place)
+    }
+
+    /**
+     * New epic, or Edit epic of the one in `?epic=`, with the phone's rules: the name is trimmed and may repeat another's,
+     * and a blank goal is none. A blank name shows the dialog again with what was typed.
+     */
+    private fun saveEpic(request: HttpRequest, place: Place, form: LanFileActions.Form) {
+        requireEpics(place)
+        val epic = if (request.path == EPIC_EDIT_PATH) epicOf(request, place) else null
+        val name = form.single("name").orEmpty()
+        // A browser sends a text area's line breaks as two characters; the phone stores one.
+        val goal = form.single("goal").orEmpty().replace("\r\n", "\n")
+        if (EpicRules.normalizeName(name) == null) {
+            val dialog = TasksDialog.EpicEditor(epic, name = name, goal = goal, error = EMPTY_EPIC_NAME)
+            refuse(HttpResponse.html(400, pages.tasksPage(place.view(), dialog)))
+        }
+        val project = place.project.id
+        val saved = store(place) {
+            if (epic == null) {
+                repository.createDevelopmentEpic(project, name = name, goal = goal) != null
+            } else {
+                repository.editDevelopmentEpic(project, id = epic.id, name = name, goal = goal)
+            }
+        }
+        if (!saved) nothingStored(request, place)
     }
 
     /**
@@ -259,6 +301,10 @@ internal class LanTasks(
     private fun nothingStored(request: HttpRequest, place: Place): Nothing {
         val now = this.place(request)
         if (now.project.type != place.project.type) refuse(message(409, TYPE_CHANGED, "Open ${now.project.name}", now.listHref))
+        if (request.path in EPIC_ROUTES) {
+            if (request.path != EPIC_NEW_PATH) epicOf(request, now)
+            refuse(message(409, EPICS_CHANGED, "Open ${now.project.name}", now.listHref))
+        }
         if ("task" in request.query) taskOf(request, now)
         refuse(message(409, BOARD_CHANGED, "Open ${now.project.name}", now.listHref))
     }
@@ -325,14 +371,10 @@ internal class LanTasks(
     /** [project] as the request shows it: on its tab, or for a Development project in its view and epic, which must exist. */
     private fun placeOf(request: HttpRequest, snapshot: TasksSnapshot, project: Project): Place {
         if (project.type != ProjectType.DEVELOPMENT) return Place(snapshot, project, tabOf(request.query["tab"]))
-        val epic = if ("epic" in request.query) {
-            val id = idOf(request.query["epic"])
-            project.epics.firstOrNull { it.id == id }
-                ?: refuse(message(404, "This epic is no longer on the phone.", "Open ${project.name}", listHref(project.id)))
-        } else {
-            null
-        }
-        val board = BoardView(mode = BoardMode.of(request.query["view"]), epic = epic, now = repository.now())
+        // The epic dialogs are over the Epics page, whatever view is named; there `epic` is theirs, not a filter.
+        val mode = if (request.path in EPIC_ROUTES) BoardMode.EPICS else BoardMode.of(request.query["view"])
+        val epic = if (mode.filtered && "epic" in request.query) epicIn(project, request, backTo = listHref(project.id)) else null
+        val board = BoardView(mode = mode, epic = epic, now = repository.now(), stats = LanStatsPages.tabOf(request.query["by"]))
         return Place(snapshot, project, TaskFilter.ALL, board)
     }
 
@@ -340,6 +382,23 @@ internal class LanTasks(
         val id = idOf(raw)
         return snapshot.projects.firstOrNull { it.id == id }
             ?: refuse(message(404, "This project is no longer on the phone.", "Open Tasks", TASKS_PATH))
+    }
+
+    /** The epic in `?epic=`, which must be one of [project]'s own; [backTo] is where the refusal's link goes. */
+    private fun epicIn(project: Project, request: HttpRequest, backTo: String): Epic {
+        val id = idOf(request.query["epic"])
+        return project.epics.firstOrNull { it.id == id }
+            ?: refuse(message(404, "This epic is no longer on the phone.", "Open ${project.name}", backTo))
+    }
+
+    /** The epic an Edit or Delete dialog is about. */
+    private fun epicOf(request: HttpRequest, place: Place): Epic {
+        requireEpics(place)
+        return epicIn(place.project, request, backTo = place.listHref)
+    }
+
+    private fun requireEpics(place: Place) {
+        if (place.board == null) refuse(message(404, NO_EPICS, "Open ${place.project.name}", place.listHref))
     }
 
     /** The task in `?task=`, which must be one of the project's own. */
@@ -423,8 +482,8 @@ internal class LanTasks(
                 val inBacklog = DevelopmentStateRules.stateOf(task) == DevelopmentState.BACKLOG
                 val mode = when {
                     inBacklog -> BoardMode.BACKLOG
-                    it.mode == BoardMode.BACKLOG -> BoardMode.BOARD
-                    else -> it.mode
+                    it.mode == BoardMode.LIST -> BoardMode.LIST
+                    else -> BoardMode.BOARD
                 }
                 it.copy(mode = mode, epic = it.epic?.takeIf { epic -> EpicRules.epicOf(task, project.epics) == epic })
             }
@@ -457,9 +516,15 @@ internal class LanTasks(
         const val RESET_PATH = "/tasks/reset"
         const val HABIT_DAY_PATH = "/tasks/habit-day"
         const val MOVE_PATH = "/tasks/move"
+        const val EPIC_NEW_PATH = "/tasks/epic-new"
+        const val EPIC_EDIT_PATH = "/tasks/epic-edit"
+        const val EPIC_DELETE_PATH = "/tasks/epic-delete"
+
+        /** The dialogs of the Epics page (MVP-138). */
+        private val EPIC_ROUTES = setOf(EPIC_NEW_PATH, EPIC_EDIT_PATH, EPIC_DELETE_PATH)
 
         /** GET pages that only show a dialog (or the edit field); a POST to the same address saves it. */
-        val DIALOG_ROUTES = setOf(EDIT_PATH, DATE_PATH, PRIORITY_PATH, DELETE_PATH, CLEAR_CHECKED_PATH, RESET_PATH)
+        val DIALOG_ROUTES = setOf(EDIT_PATH, DATE_PATH, PRIORITY_PATH, DELETE_PATH, CLEAR_CHECKED_PATH, RESET_PATH) + EPIC_ROUTES
 
         /** Every route that changes tasks: the dialogs' POSTs, Add, the tick box, a habit's day, and a board's moves. */
         val WRITE_ROUTES = DIALOG_ROUTES + ADD_PATH + DONE_PATH + HABIT_DAY_PATH + MOVE_PATH
@@ -485,6 +550,9 @@ internal class LanTasks(
         private const val NO_MOVE = "Only Development tasks move between states."
         private const val TYPE_CHANGED = "This project's type changed on the phone, so nothing was changed."
         private const val BOARD_CHANGED = "The board changed on the phone, so nothing was moved. Open it again."
+        private const val NO_EPICS = "Only Development projects have epics."
+        private const val EMPTY_EPIC_NAME = "Type the name first."
+        private const val EPICS_CHANGED = "The epics changed on the phone, so nothing was changed. Open them again."
         private const val HABIT_GONE = "This habit is no longer on the phone."
 
         /** What the computer says of a project whose tasks it does not change: a Habit tracker changes only by its days. */
@@ -533,6 +601,10 @@ internal class LanTasks(
             board: BoardPlace? = null,
         ): String = "$route?project=$projectId" + taskId?.let { "&task=$it" }.orEmpty() +
             tabParam(tab)?.let { "&tab=$it" }.orEmpty() + board?.actionQuery.orEmpty()
+
+        /** A dialog of the Epics page of [projectId], for [epicId] when it is about one epic; it names its view as a board's do. */
+        fun epicHref(route: String, projectId: Long, epicId: Long? = null): String =
+            actionHref(route, projectId, board = BoardPlace(BoardMode.EPICS)) + epicId?.let { "&epic=$it" }.orEmpty()
 
         /**
          * Where a POST sent after the session ended goes back to: its project's list when `?project=` is an id,

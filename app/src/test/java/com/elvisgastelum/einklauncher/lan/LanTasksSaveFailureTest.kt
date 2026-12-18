@@ -56,6 +56,25 @@ class LanTasksSaveFailureTest {
         task = site.seed { add(text = "Pay rent", projectId = inbox)!! }
     }
 
+    @Test
+    fun anEpicChangeTheFileCannotTakeAnswersAPageAndChangesNothing() {
+        val cookie = site.signIn()
+        val work = site.seed { createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
+        val epic = site.seed { createEpic(work, "Hub")!! }
+        val before = site.projects()
+        store.failWrites = true
+        listOf(
+            site.post("/tasks/epic-new?project=$work&view=epics", cookie, "name" to "Docs"),
+            site.post("/tasks/epic-edit?project=$work&view=epics&epic=$epic", cookie, "name" to "Hub launch"),
+            site.post("/tasks/epic-delete?project=$work&view=epics&epic=$epic", cookie, "confirm" to "1"),
+        ).forEach { response ->
+            assertEquals(503, response.status)
+            assertTrue(response.bodyText().contains("Tasks can&#39;t be saved on the phone right now. Try again in a moment."))
+            assertTrue(response.bodyText().contains("""href="/tasks?project=$work&amp;view=epics""""))
+        }
+        assertEquals(before, site.projects())
+    }
+
     @After
     fun tearDown() {
         site.close()

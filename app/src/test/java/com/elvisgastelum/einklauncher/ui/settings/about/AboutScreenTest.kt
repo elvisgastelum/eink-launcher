@@ -382,7 +382,8 @@ class AboutScreenTest {
             "With the PIN, a computer can browse, download, upload, create folders, rename, move and delete files " +
                 "anywhere in the phone's shared storage, see how many tasks are open and due today and how many " +
                 "habits are left today, read, add, change and delete the tasks of Simple list, Shopping, " +
-                "Checklist, To-do and Development projects, see the epics of Development projects, and see each " +
+                "Checklist, To-do and Development projects, read, add, change and delete the epics of Development " +
+                "projects and see their stats, and see each " +
                 "habit's days and tick or untick its past days, and nothing else. Android's internet permission is there only so " +
                 "the phone can accept these connections.",
             "All files access, which is off until you turn it on",

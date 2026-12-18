@@ -33,6 +33,7 @@ class LanTasksGuardTest {
     private var bought = 0L
     private var work = 0L
     private var card = 0L
+    private var epic = 0L
 
     @Before
     fun setUp() {
@@ -45,6 +46,7 @@ class LanTasksGuardTest {
         site.seed { setDone(bought, true) }
         work = site.seed { createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
         card = site.seed { add(text = "Pay rent too", projectId = work)!! }
+        epic = site.seed { createEpic(work, "Hub", "Goal")!! }
     }
 
     @After
@@ -66,6 +68,9 @@ class LanTasksGuardTest {
             "/tasks/add?project=$work" to arrayOf("text" to "Hacked"),
             "/tasks/edit?project=$work&task=$card" to arrayOf("text" to "Hacked"),
             "/tasks/delete?project=$work&task=$card" to arrayOf("confirm" to "1"),
+            "/tasks/epic-new?project=$work&view=epics" to arrayOf("name" to "Hacked"),
+            "/tasks/epic-edit?project=$work&view=epics&epic=$epic" to arrayOf("name" to "Hacked", "goal" to ""),
+            "/tasks/epic-delete?project=$work&view=epics&epic=$epic" to arrayOf("confirm" to "1"),
         )
 
     /** Every page: the list, and each dialog. */
@@ -83,6 +88,11 @@ class LanTasksGuardTest {
             "/tasks?project=$work&view=list",
             "/tasks?project=$work&view=backlog",
             "/tasks/edit?project=$work&task=$card&view=list",
+            "/tasks?project=$work&view=epics",
+            "/tasks?project=$work&view=stats&by=epic",
+            "/tasks/epic-new?project=$work&view=epics",
+            "/tasks/epic-edit?project=$work&view=epics&epic=$epic",
+            "/tasks/epic-delete?project=$work&view=epics&epic=$epic",
         )
 
     private fun stored(): Pair<List<Task>, String> = site.tasks() to site.projects().toString()
@@ -109,7 +119,8 @@ class LanTasksGuardTest {
             assertEquals(target, 303, response.status)
             val location = response.header("Location")!!
             val project = Regex("project=(\\d+)").find(target)!!.groupValues[1]
-            assertEquals(target, "/tasks?project=$project", location)
+            val view = if ("view=epics" in target) "&view=epics" else ""
+            assertEquals(target, "/tasks?project=$project$view", location)
             val notice = response.headerValues("Set-Cookie").single { it.startsWith("${LanRouter.NOTICE_COOKIE}=") }.substringBefore(';')
             val page = site.get(location, notice)
             assertTrue(target, isPinPage(page))
@@ -198,6 +209,7 @@ class LanTasksGuardTest {
             "/tasks/edit?project=$inbox&task=$task",
             "/tasks/date?project=$inbox&task=$task&month=2026-12&pick=2026-12-19",
             "/tasks/reset?project=$checklist",
+            "/tasks/epic-edit?project=$work&view=epics&epic=$epic",
         ).forEach { assertEquals(it, it, next(it)) }
         listOf(
             "/tasks/add?project=$inbox",

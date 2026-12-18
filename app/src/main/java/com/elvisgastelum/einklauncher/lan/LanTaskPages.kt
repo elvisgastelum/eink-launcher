@@ -1,6 +1,7 @@
 package com.elvisgastelum.einklauncher.lan
 
 import com.elvisgastelum.einklauncher.data.tasks.TasksSnapshot
+import com.elvisgastelum.einklauncher.domain.tasks.Epic
 import com.elvisgastelum.einklauncher.domain.tasks.Project
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectRules
 import com.elvisgastelum.einklauncher.domain.tasks.ProjectType
@@ -21,6 +22,10 @@ import com.elvisgastelum.einklauncher.ui.tasks.choiceLabel
 import com.elvisgastelum.einklauncher.ui.tasks.currentDueDateChoice
 import com.elvisgastelum.einklauncher.ui.tasks.dayDescription
 import com.elvisgastelum.einklauncher.ui.tasks.doneLabel
+import com.elvisgastelum.einklauncher.ui.tasks.development.DELETE_EPIC_QUESTION
+import com.elvisgastelum.einklauncher.ui.tasks.development.EDIT_EPIC_TITLE
+import com.elvisgastelum.einklauncher.ui.tasks.development.NEW_EPIC_TITLE
+import com.elvisgastelum.einklauncher.ui.tasks.development.deleteEpicMessage
 import com.elvisgastelum.einklauncher.ui.tasks.dueLabel
 import com.elvisgastelum.einklauncher.ui.tasks.monthCells
 import com.elvisgastelum.einklauncher.ui.tasks.monthTitle
@@ -67,6 +72,12 @@ internal sealed interface TasksDialog {
     data class ClearChecked(val count: Int) : TasksDialog
 
     data object Reset : TasksDialog
+
+    /** New epic, or Edit epic of [epic], with what is typed; [error] says why it was refused. */
+    data class EpicEditor(val epic: Epic?, val name: String = "", val goal: String = "", val error: String? = null) : TasksDialog
+
+    /** Delete [epic], which holds [taskCount] tasks. */
+    data class DeleteEpic(val epic: Epic, val taskCount: Int) : TasksDialog
 }
 
 /**
@@ -77,7 +88,7 @@ internal sealed interface TasksDialog {
  * - Shopping: the aisles in the list's order, then "In the cart", each item with its amount ("×2").
  * - Checklist: its groups, the line with its date and progress, and Set date and Reset in its ⋯ menu.
  * - To-do: All, Today and This week, the open tasks of the tab (High first with "!", Low grey), and Done last.
- * - Development: its board, its list or its Backlog screen ([LanBoardPages]).
+ * - Development: its board, its list, its Backlog screen, its epics or its stats ([LanBoardPages]).
  * - Habit tracker: its habits' days ([habitsBody], [LanHabitPages]).
  *
  * Plain HTML forms do every change, so nothing needs a script (the board's only adds drag and drop): a tick box is a button that POSTs, each ⋯ menu holds
@@ -311,6 +322,10 @@ ${habitPages.content(view)}
             TasksDialog.Reset -> "Reset this checklist?" to
                 message("Every step of \"${project.name}\" is unticked. Nothing is deleted.") +
                 confirm(view.actionHref(LanTasks.RESET_PATH, project), "Reset", cancel)
+            is TasksDialog.EpicEditor -> (if (dialog.epic == null) NEW_EPIC_TITLE else EDIT_EPIC_TITLE) to
+                LanEpicPages.editor(project, dialog, cancel)
+            is TasksDialog.DeleteEpic -> DELETE_EPIC_QUESTION to message(deleteEpicMessage(dialog.epic.name, dialog.taskCount)) +
+                confirm(LanTasks.epicHref(LanTasks.EPIC_DELETE_PATH, project.id, dialog.epic.id), "Delete", cancel)
         }
         return """<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">""" +
             """<h2 id="dialog-title">${escape(heading)}</h2>$body</div>"""

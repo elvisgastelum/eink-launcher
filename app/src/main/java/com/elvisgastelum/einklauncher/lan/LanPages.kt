@@ -87,13 +87,13 @@ class LanPages(private val title: String, private val clock: Clock) {
     private val taskPages = LanTaskPages(title)
 
     /**
-     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Four styles: every
+     * Allows only this module's own style and scripts, by hash; nothing loads from anywhere else. Five styles: every
      * page's, the Tasks pages', which add [LanAssets.TASKS_STYLE] so the other pages stay as they were, and a Habit
      * tracker's and a Development project's, which add [LanAssets.HABITS_STYLE] and [LanAssets.BOARD_STYLE] to the Tasks
-     * pages' so they stay as they were too.
+     * pages' so they stay as they were too; its Epics and Stats add [LanEpicPages.STYLE] to the board's.
      */
     val contentSecurityPolicy: String =
-        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)} ${sha256(HABITS_PAGE_STYLE)} ${sha256(BOARD_PAGE_STYLE)}; " +
+        "default-src 'none'; style-src ${sha256(PAGE_STYLE)} ${sha256(TASKS_PAGE_STYLE)} ${sha256(HABITS_PAGE_STYLE)} ${sha256(BOARD_PAGE_STYLE)} ${sha256(EPICS_PAGE_STYLE)}; " +
             "script-src ${sha256(PIN_SCRIPT)} ${sha256(LanAssets.FILES_SCRIPT)} ${sha256(LanAssets.BOARD_SCRIPT)}; " +
             "img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
@@ -154,7 +154,11 @@ ${choice("Tasks", TASKS_PATH, tasksLine)}
         return layout(
             pageTitle = "Tasks · ${escape(title)}",
             body = taskPages.body(view, dialog) + script,
-            style = if (view.board != null) BOARD_PAGE_STYLE else TASKS_PAGE_STYLE,
+            style = when (view.board?.mode) {
+                null -> TASKS_PAGE_STYLE
+                BoardMode.EPICS, BoardMode.STATS -> EPICS_PAGE_STYLE
+                else -> BOARD_PAGE_STYLE
+            },
         )
     }
 
@@ -665,5 +669,8 @@ h1{margin:0;font-size:40px;line-height:48px;font-weight:800}
 
         /** A Development project's pages: the Tasks pages' style and the board's ([LanAssets.BOARD_STYLE]). */
         private const val BOARD_PAGE_STYLE = TASKS_PAGE_STYLE + LanAssets.BOARD_STYLE
+
+        /** Its Epics and Stats pages: the board's style and theirs ([LanEpicPages.STYLE]). */
+        private const val EPICS_PAGE_STYLE = BOARD_PAGE_STYLE + LanEpicPages.STYLE
     }
 }
