@@ -214,6 +214,21 @@ class LanLiveServerTest {
     }
 
     @Test
+    fun anEpicChangedOnThePhoneReachesTheOpenEpicsPage() {
+        val work = runBlocking { phone.createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
+        val epic = runBlocking { phone.createEpic(work, "Hub launch")!! }
+        start()
+        val page = OpenPage("/tasks?project=$work&view=epics", signIn())
+        assertTrue(page.html.contains("Hub launch"))
+        val connection = page.wait()
+
+        runBlocking { phone.editEpic(work, epic, "Hub release", goal = "Ship it") }
+
+        assertNotEquals(page.revision, connection.answer())
+        assertTrue(OpenPage("/tasks?project=$work&view=epics", page.cookie).html.contains("Hub release"))
+    }
+
+    @Test
     fun aFolderMadeByOneComputerReachesAnotherPageOfThatFolder() {
         // Without glances or tasks, only the server's own signal can end the connection.
         start(LONG.copy(glanceMillis = HOUR_MILLIS), tasks = null)
