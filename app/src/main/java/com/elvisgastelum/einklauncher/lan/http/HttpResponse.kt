@@ -7,8 +7,8 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * One HTTP response. The writer adds Content-Length (or `Transfer-Encoding: chunked` for a [Body.Stream])
- * and `Connection: close`.
+ * One HTTP response. The writer adds Content-Length (or `Transfer-Encoding: chunked` for a [Body.Stream] or
+ * [Body.Open]) and `Connection: close`.
  */
 class HttpResponse(
     val status: Int,
@@ -28,6 +28,12 @@ class HttpResponse(
          * transfer coding; used for a folder's .zip, built as it is sent and never held in memory.
          */
         class Stream(val writeTo: (OutputStream) -> Unit) : Body
+
+        /**
+         * Sends the head and an empty line now, so the browser knows the request was accepted; whoever keeps the
+         * connection ends the body later with [HttpWriter.lastText]. Until then the browser sees an unfinished answer.
+         */
+        data object Open : Body
     }
 
     fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
@@ -75,7 +81,7 @@ object HttpWriter {
             HttpResponse.Body.Empty -> 0L
             is HttpResponse.Body.Bytes -> body.bytes.size.toLong()
             is HttpResponse.Body.FileContent -> body.length
-            is HttpResponse.Body.Stream -> -1L
+            is HttpResponse.Body.Stream, HttpResponse.Body.Open -> -1L
         }
         val head = StringBuilder()
             .append("HTTP/1.1 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
@@ -103,9 +109,17 @@ object HttpWriter {
                     body.writeTo(chunks)
                     chunks.finish()
                 }
+                HttpResponse.Body.Open -> out.write("1\r\n\n\r\n".toByteArray(Charsets.US_ASCII))
             }
             out.flush()
         }
+    }
+
+    /** What ends a [HttpResponse.Body.Open] body: [text], which must not be empty, as its last chunk. */
+    fun lastText(text: String): ByteArray {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        require(bytes.isNotEmpty()) { "An empty chunk would end the body" }
+        return "${Integer.toHexString(bytes.size)}\r\n".toByteArray(Charsets.US_ASCII) + bytes + "\r\n0\r\n\r\n".toByteArray(Charsets.US_ASCII)
     }
 
     /** Turns writes into HTTP chunks of at most [BUFFER_BYTES]; close() flushes but leaves [target] open. */
