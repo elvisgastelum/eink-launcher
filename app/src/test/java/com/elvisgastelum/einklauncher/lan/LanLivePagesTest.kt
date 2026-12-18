@@ -82,7 +82,9 @@ class LanLivePagesTest {
     fun everyPageHasTheLiveScriptUnderAPolicyThatNamesEveryScriptAndStyleByHash() {
         val work = site.seed { createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
         val habits = site.seed { createProject(name = "Habits", type = ProjectType.HABIT_TRACKER)!! }
-        for (target in listOf("/", "/files", "/tasks", "/tasks?project=$work", "/tasks?project=$work&view=list", "/tasks?project=$habits")) {
+        val pages = listOf("/", "/files", "/tasks", "/tasks?project=$work", "/tasks?project=$work&view=list", "/tasks?project=$habits") +
+            listOf("epics", "stats").map { "/tasks?project=$work&view=$it" }
+        for (target in pages) {
             val page = get(target)
             val html = page.bodyText()
             val policy = page.policy()
@@ -112,8 +114,13 @@ class LanLivePagesTest {
     fun aDialogKeepsItsConnectionButIsNeverRefreshed() {
         val home = site.seed { createProject(name = "Home", type = ProjectType.SIMPLE_LIST)!! }
         val task = site.seed { add(text = "Milk", projectId = home)!! }
-        for (target in listOf("/new-folder?path=", "/tasks/edit?project=$home&task=$task", "/tasks/delete?project=$home&task=$task")) {
+        val work = site.seed { createProject(name = "Work", type = ProjectType.DEVELOPMENT)!! }
+        val epic = site.seed { createEpic(work, "Hub launch")!! }
+        val dialogs = listOf("/new-folder?path=", "/tasks/edit?project=$home&task=$task", "/tasks/delete?project=$home&task=$task") +
+            listOf("epic-new?project=$work", "epic-edit?project=$work&epic=$epic", "epic-delete?project=$work&epic=$epic").map { "/tasks/$it&view=epics" }
+        for (target in dialogs) {
             val html = get(target).bodyText()
+            assertTrue(target, html.contains("role=\"dialog\"") || html.contains("class=\"editing"))
             assertEquals(target, "/live?page=dialog", attribute("data-live", html))
             assertFalse(target, html.contains("data-rev=\"none\" data-refresh"))
         }
