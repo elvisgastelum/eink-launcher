@@ -146,7 +146,19 @@ internal class LanLive(
             lock.notifyAll()
             !isRunning.also { isRunning = true }
         }
-        if (launch) startThread(Runnable(::run))
+        if (launch) {
+            try {
+                startThread(Runnable(::run))
+            } catch (e: Throwable) {
+                // No thread serves them: end every page handed over, so no hold stays open, and let the next page try again.
+                val open = synchronized(lock) {
+                    isRunning = false
+                    places.filter { it.line != null }
+                }
+                open.forEach(Place::close)
+                throw e
+            }
+        }
         return true
     }
 

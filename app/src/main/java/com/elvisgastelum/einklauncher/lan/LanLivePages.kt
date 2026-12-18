@@ -308,10 +308,11 @@ internal class LanLivePages(private val storage: SharedStorage, private val task
       }
       if (!answer.ok) throw new Error("Not connected");
       say("Live", true);
-      retryIn = FIRST_RETRY_MS;
       settle();
       return answer.text().then(function (text) {
         if (request !== mine) return;
+        // Only a whole answer: a phone that cuts off right after the head is not asked again every second.
+        retryIn = FIRST_RETRY_MS;
         latest = text.trim() || latest;
         if (!settle()) connect();
       });

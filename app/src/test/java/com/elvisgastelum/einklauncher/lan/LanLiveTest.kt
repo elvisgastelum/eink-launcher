@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -327,6 +328,31 @@ class LanLiveTest {
 
         assertEquals(TimeUnit.MILLISECONDS.toNanos(limits.lingerMillis), live.step())
     }
+
+    @Test
+    fun aThreadThatCannotStartEndsItsPageAndTheNextPageStillGetsOne() {
+        var refusals = 1
+        var started: Runnable? = null
+        val flaky = LanLive(limits, nanoTime = { now }, startThread = {
+            if (refusals-- > 0) throw OutOfThreads()
+            started = it
+        })
+        val first = Page()
+        try {
+            flaky.start(flaky.admit(laptop, first.watch)!!, first)
+            fail("The failure is not hidden")
+        } catch (e: OutOfThreads) {
+            // As the server's worker sees it.
+        }
+        assertEquals("its hold is closed", 1, first.ended)
+        assertEquals(0, flaky.size)
+
+        val second = Page()
+        assertTrue(flaky.start(flaky.admit(laptop, second.watch)!!, second))
+        assertNotNull("a thread serves it", started)
+    }
+
+    private class OutOfThreads : RuntimeException("unable to create native thread")
 
     @Test
     fun aBrokenListenerEndsTheConnectionsInsteadOfHoldingThemOpen() {
