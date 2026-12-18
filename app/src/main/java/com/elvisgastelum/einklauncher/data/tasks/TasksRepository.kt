@@ -401,22 +401,25 @@ class TasksRepository(
     suspend fun createEpic(projectId: Long, name: String, goal: String? = null, taskId: Long? = null): Long? {
         if (EpicRules.normalizeName(name) == null) return null
         var created: Long? = null
-        dataStore.edit { prefs ->
-            val stored = prefs[TasksKeys.PROJECTS]
-            val projects = readProjects(prefs)
-            val project = projects.firstOrNull { it.id == projectId } ?: return@edit
-            val tasks = readTasks(prefs)
-            val id = EpicRules.nextId(project, tasks, ProjectCodec.storedEpicIds(stored, projectId))
-            if (id > EpicRules.MAX_ID) return@edit
-            val next = EpicRules.create(projects, projectId = projectId, id = id, name = name, goal = goal)
-            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(stored, next)
-            if (taskId != null) {
-                val joined = EpicRules.setEpic(tasks, next, id = taskId, epicId = id)
-                if (joined != tasks) writeTasks(prefs, joined)
-            }
-            created = id
-        }
+        dataStore.edit { created = createEpicIn(it, projectId = projectId, name = name, goal = goal, taskId = taskId) }
         return created
+    }
+
+    /** [createEpic] inside an edit already open on [prefs]. */
+    private fun createEpicIn(prefs: MutablePreferences, projectId: Long, name: String, goal: String?, taskId: Long? = null): Long? {
+        val stored = prefs[TasksKeys.PROJECTS]
+        val projects = readProjects(prefs)
+        val project = projects.firstOrNull { it.id == projectId } ?: return null
+        val tasks = readTasks(prefs)
+        val id = EpicRules.nextId(project, tasks, ProjectCodec.storedEpicIds(stored, projectId))
+        if (id > EpicRules.MAX_ID) return null
+        val next = EpicRules.create(projects, projectId = projectId, id = id, name = name, goal = goal)
+        prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(stored, next)
+        if (taskId != null) {
+            val joined = EpicRules.setEpic(tasks, next, id = taskId, epicId = id)
+            if (joined != tasks) writeTasks(prefs, joined)
+        }
+        return id
     }
 
     /** Gives epic [id] of project [projectId] a new [name] and [goal] (blank is none); a blank name changes nothing. */
@@ -425,15 +428,18 @@ class TasksRepository(
 
     /** Deletes epic [id] of project [projectId] and takes its tasks out of it, in one edit; the tasks stay. */
     suspend fun deleteEpic(projectId: Long, id: Long) {
-        dataStore.edit { prefs ->
-            val projects = readProjects(prefs)
-            val next = EpicRules.delete(projects, projectId = projectId, id = id)
-            if (next == projects) return@edit
-            prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
-            val tasks = readTasks(prefs)
-            val cleared = EpicRules.clear(tasks, projectId = projectId, epicId = id)
-            if (cleared != tasks) writeTasks(prefs, cleared)
-        }
+        dataStore.edit { deleteEpicIn(it, projectId = projectId, id = id) }
+    }
+
+    /** [deleteEpic] inside an edit already open on [prefs]. */
+    private fun deleteEpicIn(prefs: MutablePreferences, projectId: Long, id: Long) {
+        val projects = readProjects(prefs)
+        val next = EpicRules.delete(projects, projectId = projectId, id = id)
+        if (next == projects) return
+        prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
+        val tasks = readTasks(prefs)
+        val cleared = EpicRules.clear(tasks, projectId = projectId, epicId = id)
+        if (cleared != tasks) writeTasks(prefs, cleared)
     }
 
     /**
@@ -571,11 +577,13 @@ class TasksRepository(
     }
 
     private suspend fun updateProjects(transform: (List<Project>) -> List<Project>) {
-        dataStore.edit { prefs ->
-            val current = readProjects(prefs)
-            val next = transform(current)
-            if (next != current) prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
-        }
+        dataStore.edit { updateProjectsIn(it, transform) }
+    }
+
+    private fun updateProjectsIn(prefs: MutablePreferences, transform: (List<Project>) -> List<Project>) {
+        val current = readProjects(prefs)
+        val next = transform(current)
+        if (next != current) prefs[TasksKeys.PROJECTS] = ProjectCodec.encodeOver(prefs[TasksKeys.PROJECTS], next)
     }
 
     private fun readProjects(prefs: Preferences): List<Project> = ProjectCodec.decode(prefs[TasksKeys.PROJECTS])
@@ -766,12 +774,58 @@ class TasksRepository(
         var made = false
         dataStore.edit { prefs ->
             made = false
-            if (readProjects(prefs).none { it.id == projectId && it.type == ProjectType.DEVELOPMENT }) return@edit
+            if (developmentProject(prefs, projectId) == null) return@edit
             val tasks = readTasks(prefs)
             if (tasks.none { it.id == id && it.projectId == projectId }) return@edit
             val next = change(tasks) ?: return@edit
             if (next != tasks) writeTasks(prefs, next)
             made = true
+        }
+        return made
+    }
+
+    private fun developmentProject(prefs: Preferences, id: Long): Project? =
+        readProjects(prefs).firstOrNull { it.id == id && it.type == ProjectType.DEVELOPMENT }
+
+    // The computer's Epics page (MVP-138): the phone's epic writes, each made only while its project is still a
+    // Development one, and still lists the epic, when the edit runs.
+
+    /**
+     * [createEpic] for the computer. Returns the new epic's id, or null, with nothing stored, for a blank name or when
+     * [projectId] is gone or no longer a Development project.
+     */
+    suspend fun createDevelopmentEpic(projectId: Long, name: String, goal: String?): Long? {
+        if (EpicRules.normalizeName(name) == null) return null
+        var created: Long? = null
+        dataStore.edit { prefs ->
+            created = developmentProject(prefs, projectId)?.let {
+                createEpicIn(prefs, projectId = projectId, name = name, goal = goal)
+            }
+        }
+        return created
+    }
+
+    /**
+     * [editEpic] for the computer. Returns false, with nothing stored, for a blank name or when [projectId] is gone, no
+     * longer a Development project or without epic [id]. An edit that changes nothing is true.
+     */
+    suspend fun editDevelopmentEpic(projectId: Long, id: Long, name: String, goal: String?): Boolean {
+        if (EpicRules.normalizeName(name) == null) return false
+        return changeDevelopmentEpic(projectId = projectId, id = id) { prefs ->
+            updateProjectsIn(prefs) { EpicRules.edit(it, projectId = projectId, id = id, name = name, goal = goal) }
+        }
+    }
+
+    /** [deleteEpic] for the computer, under the checks of [editDevelopmentEpic]. Returns false when nothing was deleted. */
+    suspend fun deleteDevelopmentEpic(projectId: Long, id: Long): Boolean =
+        changeDevelopmentEpic(projectId = projectId, id = id) { deleteEpicIn(it, projectId = projectId, id = id) }
+
+    /** One edit that makes [change] only if [projectId] is still a Development project that lists epic [id]. */
+    private suspend fun changeDevelopmentEpic(projectId: Long, id: Long, change: (MutablePreferences) -> Unit): Boolean {
+        var made = false
+        dataStore.edit { prefs ->
+            made = developmentProject(prefs, projectId)?.epics.orEmpty().any { it.id == id }
+            if (made) change(prefs)
         }
         return made
     }

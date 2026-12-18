@@ -2,6 +2,7 @@ package com.elvisgastelum.einklauncher.ui.tasks.development
 
 import com.elvisgastelum.einklauncher.domain.tasks.EpicTotals
 import com.elvisgastelum.einklauncher.domain.tasks.TaskFilter
+import com.elvisgastelum.einklauncher.ui.tasks.checklist.cutGroupName
 import com.elvisgastelum.einklauncher.ui.tasks.tabLabel
 import com.elvisgastelum.einklauncher.ui.tasks.timer.spentShort
 
@@ -28,6 +29,18 @@ internal const val EPIC_TITLE = "Epic"
 /** The row that opens the New epic page. */
 internal const val NEW_EPIC_LABEL = "+ New epic"
 
+/** What the Epics tab, and the computer's Epics page, say while a project has no epics, and the line under it. */
+internal const val NO_EPICS_NOTE = "No epics yet."
+internal const val NO_EPICS_PROMPT = "An epic groups tasks toward one goal."
+
+/** The titles of the epic editor, on the phone and on the computer, and the label of its goal field. */
+internal const val NEW_EPIC_TITLE = "New epic"
+internal const val EDIT_EPIC_TITLE = "Edit epic"
+internal const val EPIC_GOAL_LABEL = "Goal (optional)"
+
+/** The question asked before an epic is deleted; [deleteEpicMessage] says what happens. */
+internal const val DELETE_EPIC_QUESTION = "Delete this epic?"
+
 /** What an amount that cannot be estimated reads, as the Stats page's difference does. */
 private const val NO_ESTIMATE = "–"
 
@@ -43,6 +56,19 @@ internal enum class DevelopmentTab(val filter: TaskFilter?) {
     ;
 
     fun label(): String = filter?.tabLabel() ?: "Epics"
+}
+
+/** An epic's goal over its numbers: "Goal: edit files and tasks from a computer". */
+internal fun goalLine(goal: String): String = "Goal: $goal"
+
+/** Under [DELETE_EPIC_QUESTION]: the epic's [name], cut so what happens to its [taskCount] tasks always shows. */
+internal fun deleteEpicMessage(name: String, taskCount: Int): String {
+    val shown = cutGroupName(name)
+    return when (taskCount) {
+        0 -> "\"$shown\" is deleted from the phone. It holds no tasks."
+        1 -> "\"$shown\" is deleted from the phone. Its 1 task stays, with no epic."
+        else -> "\"$shown\" is deleted from the phone. Its $taskCount tasks stay, with no epic."
+    }
 }
 
 /**

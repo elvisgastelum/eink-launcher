@@ -76,17 +76,10 @@ internal fun PopUpState.showEpicMenu(epic: Epic, taskCount: Int, onEdit: () -> U
     ),
 )
 
-/** Asks before [epic] is deleted; the question cuts its name, so what happens to its [taskCount] tasks always shows. */
-private fun PopUpState.showDeleteEpic(epic: Epic, taskCount: Int, onDelete: () -> Unit) {
-    val name = cutGroupName(epic.name)
-    showConfirmation(
-        question = "Delete this epic?",
-        message = when (taskCount) {
-            0 -> "\"$name\" is deleted from the phone. It holds no tasks."
-            1 -> "\"$name\" is deleted from the phone. Its 1 task stays, with no epic."
-            else -> "\"$name\" is deleted from the phone. Its $taskCount tasks stay, with no epic."
-        },
-        action = "Delete",
-        onConfirm = onDelete,
-    )
-}
+/** Asks before [epic] is deleted, saying what happens to its [taskCount] tasks. */
+private fun PopUpState.showDeleteEpic(epic: Epic, taskCount: Int, onDelete: () -> Unit) = showConfirmation(
+    question = DELETE_EPIC_QUESTION,
+    message = deleteEpicMessage(epic.name, taskCount),
+    action = "Delete",
+    onConfirm = onDelete,
+)

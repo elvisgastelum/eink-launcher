@@ -364,6 +364,86 @@ class EpicStoreTest {
         assertEquals(emptyList<Long>(), repo.tasks.first().map { it.id })
     }
 
+    // The computer's epic writes (MVP-138): as the phone's, made only while the project is a Development one.
+
+    @Test
+    fun theComputersEpicWritesStoreWhatThePhonesDoEachInOneEdit() = test {
+        val store = CountingStore()
+        val repo = TasksRepository(store, clock, { ZoneOffset.UTC }, { Locale.UK })
+        val work = repo.createProject("Work", ProjectType.DEVELOPMENT)!!
+        var edits = store.edits
+        fun assertOneEdit() = assertEquals(++edits, store.edits)
+
+        assertEquals(1L, repo.createDevelopmentEpic(work, name = " Hub ", goal = " Edit files "))
+        assertOneEdit()
+        // The phone has no rule against a repeated name, so neither has the computer.
+        assertEquals(2L, repo.createDevelopmentEpic(work, name = "Hub", goal = " "))
+        assertOneEdit()
+        assertEquals(listOf(Epic(1, name = "Hub", goal = "Edit files"), Epic(2, "Hub")), repo.projects.first().single { it.id == work }.epics)
+
+        val task = repo.add(text = "A", projectId = work, epicId = 2L)!!
+        repo.setEffort(task, 5)
+        val before = repo.tasks.first()
+        edits = store.edits
+        assertEquals(true, repo.editDevelopmentEpic(work, id = 2L, name = " Dots ", goal = "Round"))
+        assertOneEdit()
+        assertEquals(Epic(2, name = "Dots", goal = "Round"), repo.projects.first().single { it.id == work }.epics.last())
+        assertEquals(before, repo.tasks.first())
+
+        assertEquals(true, repo.deleteDevelopmentEpic(work, id = 2L))
+        assertOneEdit()
+        assertEquals(before.map { it.copy(epicId = null) }, repo.tasks.first())
+        assertEquals("A deleted id is never given again", 3L, repo.createDevelopmentEpic(work, name = "Next", goal = null))
+    }
+
+    @Test
+    fun theComputersEpicWritesStoreNothingOutsideADevelopmentProjectOrForAnEpicThatIsGone() = test {
+        val handle = open()
+        storeMainFile(handle.store)
+        handle.repo.createEpic(6L, name = "Hub", goal = "Edit files")
+        handle.repo.createEpic(7L, name = "One", goal = null)
+        handle.repo.createEpic(7L, name = "Only here", goal = null)
+        handle.repo.setEpic(taskId = 3L, epicId = 1L)
+
+        suspend fun assertNothingStored(project: Long, id: Long, name: String = "New", create: Boolean = true) {
+            val before = handle.stored().asMap()
+            if (create) assertNull(handle.repo.createDevelopmentEpic(project, name = name, goal = null))
+            assertEquals(false, handle.repo.editDevelopmentEpic(project, id = id, name = name, goal = null))
+            if (name.isNotBlank()) assertEquals(false, handle.repo.deleteDevelopmentEpic(project, id = id))
+            assertEquals(before, handle.stored().asMap())
+        }
+        assertNothingStored(project = 99L, id = 1L)
+        assertNothingStored(project = 6L, id = 1L, name = "  ")
+        // Another project's epic, by an id this one does not have.
+        assertNothingStored(project = 6L, id = 2L, create = false)
+        ProjectType.entries.filter { it != ProjectType.DEVELOPMENT }.forEach { type ->
+            handle.repo.setProjectType(6L, type)
+            assertNothingStored(project = 6L, id = 1L)
+        }
+    }
+
+    @Test
+    fun theComputersEpicWritesKeepStoredEpicsThisBuildCannotRead() = test {
+        val handle = open()
+        val unreadable = """{"id":4,"name":7,"later":true}"""
+        val projects = mainProjects.replace(
+            """"createdAt":"2026-12-06T08:00:00Z"}""",
+            """"createdAt":"2026-12-06T08:00:00Z","epics":[{"id":1,"name":"Hub"},$unreadable]}""",
+        )
+        storeMainFile(handle.store, projects = projects)
+
+        assertEquals(5L, handle.repo.createDevelopmentEpic(6L, name = "Dots", goal = null))
+        assertEquals(true, handle.repo.editDevelopmentEpic(6L, id = 1L, name = "Hub launch", goal = null))
+        assertEquals("One it cannot read is not there to edit", false, handle.repo.editDevelopmentEpic(6L, id = 4L, name = "X", goal = null))
+        assertEquals(true, handle.repo.deleteDevelopmentEpic(6L, id = 5L))
+
+        assertEquals(
+            """[{"id":1,"name":"Hub launch"},$unreadable]""",
+            JSONArray(handle.stored()[projectsKey]!!).getJSONObject(1).getJSONArray("epics").toString(),
+        )
+        assertOtherKeysUnchanged(handle)
+    }
+
     /** An in-memory store, with no Inbox move, that counts its edits. */
     private class CountingStore : DataStore<Preferences> {
         private val state = MutableStateFlow(emptyPreferences())

@@ -224,7 +224,7 @@ internal fun EpicEditorPage(state: EpicPagesState, onSubmit: () -> Unit, onBack:
     val creating = state.editor == EpicEditor.NEW
     val focusManager = LocalFocusManager.current
     ProjectPage(
-        title = if (creating) "New epic" else "Edit epic",
+        title = if (creating) NEW_EPIC_TITLE else EDIT_EPIC_TITLE,
         name = state.name,
         onNameChange = { state.name = it },
         type = null,
@@ -234,7 +234,7 @@ internal fun EpicEditorPage(state: EpicPagesState, onSubmit: () -> Unit, onBack:
         onBack = onBack,
         modifier = modifier,
         extra = {
-            SectionLabel("Goal (optional)")
+            SectionLabel(EPIC_GOAL_LABEL)
             NoMotionTextField(
                 value = state.goal,
                 onValueChange = { state.goal = it },

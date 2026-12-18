@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.IntSize
 import com.elvisgastelum.einklauncher.domain.paging.Paging
 import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
 import com.elvisgastelum.einklauncher.domain.tasks.Epic
-import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.Task
 import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.ui.paging.PagedScreen
@@ -51,12 +50,6 @@ internal const val STATS_PAGE_TAG = "statsPage"
 
 /** Test tag of each row of the Stats page. */
 internal const val STATS_ROW_TAG = "statsRow"
-
-/** The left text of the finished tasks' header. */
-private const val FINISHED_LABEL = "FINISHED"
-
-/** The right text of the finished tasks' header. */
-private const val PLANNED_SPENT_LABEL = "PLANNED → SPENT"
 
 /**
  * The Stats page of the Development project [projectId] named [projectName] (MVP-130): a crumb with the project's name,
@@ -82,15 +75,7 @@ internal fun StatsPage(
     var page by rememberSaveable { mutableIntStateOf(0) }
     val tab = StatsTab.entries[tabIndex.coerceIn(0, StatsTab.entries.lastIndex)]
     val entries = remember(tasks, projectId, epics, calendar, zone, tab) {
-        val rate = EffortStats.rate(tasks, projectId)
-        when (tab) {
-            StatsTab.THIS_MONTH -> monthEntries(EffortStats.thisMonth(tasks, projectId, calendar, zone), rate)
-            // The project's epics in the order made, then the tasks with none (MVP-131).
-            StatsTab.BY_EPIC -> epicEntries(
-                groups = EffortStats.byGroup(tasks, projectId, groups = epics + null, groupOf = { EpicRules.epicOf(it, epics) }),
-                rate = rate,
-            )
-        }
+        statsEntries(tab, tasks, projectId, epics = epics, calendar = calendar, zone = zone)
     }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
