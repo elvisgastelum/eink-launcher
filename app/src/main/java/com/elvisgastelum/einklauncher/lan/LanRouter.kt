@@ -30,13 +30,17 @@ import java.security.SecureRandom
  * So does `/selection`, the selection bar's POST, which sends a .zip or opens the Move or Delete dialog for
  * the ticked items.
  */
-class LanRouter(
+internal class LanRouter(
     private val storage: SharedStorage,
     private val auth: LanAuth,
     private val pages: LanPages,
     random: SecureRandom = SecureRandom(),
     private val taskCounts: () -> TaskCounts? = { null },
     tasks: TasksRepository? = null,
+    /** Keeps open pages up to date (MVP-113); null leaves every page as it was drawn. */
+    private val live: LanLivePages? = null,
+    /** A file action from a computer has ended, whether or not it changed anything. */
+    private val onFilesChanged: () -> Unit = {},
     private val isAllowedHost: (String) -> Boolean,
 ) {
     private val notices = LanNotices(random)
@@ -55,8 +59,20 @@ class LanRouter(
      * hosts, refused methods) counts, so a device on the Wi-Fi that only probes the port cannot keep sharing from
      * going idle.
      */
-    fun handle(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse {
-        val response = route(request, keepAlive, onActive)
+    fun handle(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse =
+        handle(request, keepAlive, onActive, onLive = { false })
+
+    /**
+     * [handle] for a server that can keep a page's live connection: [onLive] takes a place for what the page waits for,
+     * or returns false when there is none, and the answer is then left open ([HttpResponse.Body.Open]).
+     */
+    internal fun handle(
+        request: HttpRequest,
+        keepAlive: () -> Unit,
+        onActive: () -> Unit,
+        onLive: (LiveWatch) -> Boolean,
+    ): HttpResponse {
+        val response = route(request, keepAlive, onActive, onLive)
         // A notice is shown once: whatever page the browser gets next clears it.
         val clearNotice = request.cookieValues(NOTICE_COOKIE).isNotEmpty() &&
             response.headerValues("Set-Cookie").none { it.startsWith("$NOTICE_COOKIE=") }
@@ -83,7 +99,12 @@ class LanRouter(
         }
     }
 
-    private fun route(request: HttpRequest, keepAlive: () -> Unit, onActive: () -> Unit): HttpResponse {
+    private fun route(
+        request: HttpRequest,
+        keepAlive: () -> Unit,
+        onActive: () -> Unit,
+        onLive: (LiveWatch) -> Boolean,
+    ): HttpResponse {
         val host = request.header("host")
         if (host == null || !isAllowedHost(host)) return HttpResponse.text(400, "Unknown host.")
         if (request.method != "GET" && request.method != "POST") {
@@ -95,8 +116,41 @@ class LanRouter(
         if (request.path == "/signin") {
             return if (request.method == "POST") writeAction(request) { signIn(request, signedIn, onActive) } else HttpResponse.redirect("/")
         }
+        if (request.path == LanLivePages.LIVE_PATH) return live(request, host, signedIn, onActive, onLive)
         if (!signedIn) return signedOut(request)
         onActive()
+        // Read before the page is drawn, so a change made meanwhile makes the page out of date, never missed.
+        val drawn = live?.drawing(request)
+        val response = try {
+            signedInRoute(request, keepAlive)
+        } finally {
+            if (request.method == "POST" && request.path in WRITE_ROUTES) onFilesChanged()
+        }
+        return drawn?.addTo(response, pages.contentSecurityPolicy) ?: response
+    }
+
+    /**
+     * `GET /live`: a page's live connection ([LanLive]). A signed-out one is refused before [onActive], so a forgotten
+     * page asking again and again never keeps sharing from going idle.
+     */
+    private fun live(
+        request: HttpRequest,
+        host: String,
+        signedIn: Boolean,
+        onActive: () -> Unit,
+        onLive: (LiveWatch) -> Boolean,
+    ): HttpResponse {
+        if (request.method != "GET") return getOnly()
+        if (!signedIn) return HttpResponse.text(403, "Signed out.")
+        onActive()
+        val tokens = request.cookieValues(SESSION_COOKIE)
+        val watch = live?.watch(request, isAllowed = { isAllowedHost(host) && auth.isSignedIn(tokens) })
+            ?: return HttpResponse.text(404, "Not found.")
+        if (!onLive(watch)) return HttpResponse.text(503, "Too many live pages.")
+        return HttpResponse(200, listOf("Content-Type" to "text/plain; charset=utf-8"), HttpResponse.Body.Open)
+    }
+
+    private fun signedInRoute(request: HttpRequest, keepAlive: () -> Unit): HttpResponse {
         val isGet = request.method == "GET"
         return when (request.path) {
             LanPages.HUB_PATH -> if (isGet) hub(request) else getOnly()
@@ -295,9 +349,10 @@ class LanRouter(
 
     private fun secured(response: HttpResponse): HttpResponse {
         val isHtml = response.header("Content-Type")?.startsWith("text/html") == true
-        return response.withHeaders(
+        val policy = response.header(POLICY) ?: if (isHtml) pages.contentSecurityPolicy else NO_CONTENT_POLICY
+        return HttpResponse(response.status, response.headers.filter { it.first != POLICY }, response.body).withHeaders(
             listOf(
-                "Content-Security-Policy" to if (isHtml) pages.contentSecurityPolicy else NO_CONTENT_POLICY,
+                POLICY to policy,
                 "Cache-Control" to "no-store",
                 "X-Content-Type-Options" to "nosniff",
                 // Not no-referrer: under that policy browsers send `Origin: null` even on this site's own
@@ -313,6 +368,7 @@ class LanRouter(
     companion object {
         const val SESSION_COOKIE = "lan_session"
         const val NOTICE_COOKIE = "lan_notice"
+        internal const val POLICY = "Content-Security-Policy"
         private const val FORM_TYPE = "application/x-www-form-urlencoded"
         private const val MAX_FORM_BYTES = 1024L
         private const val NOTICE_WRONG = "wrong-"
@@ -327,7 +383,7 @@ class LanRouter(
         private const val HUB_TASKS_READ_TIMEOUT_MS = 2_000L
 
         /** GET pages that only show a dialog; after sign-in the browser returns to them. */
-        private val DIALOG_ROUTES = setOf("/new-folder", "/rename", "/move", "/delete")
+        internal val DIALOG_ROUTES = setOf("/new-folder", "/rename", "/move", "/delete")
         private val WRITE_ROUTES = DIALOG_ROUTES + "/upload" + "/selection"
         private const val CLEAR_NOTICE = "$NOTICE_COOKIE=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
         private const val NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"

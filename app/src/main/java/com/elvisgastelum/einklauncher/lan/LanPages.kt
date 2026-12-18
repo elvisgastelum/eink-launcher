@@ -567,7 +567,8 @@ $link
             }
         }
 
-        private fun sha256(text: String): String {
+        /** How a Content-Security-Policy names an inline style or script. */
+        internal fun sha256(text: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             return "'sha256-" + Base64.getEncoder().encodeToString(digest) + "'"
         }

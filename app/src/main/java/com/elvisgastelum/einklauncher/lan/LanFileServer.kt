@@ -23,6 +23,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
@@ -32,10 +33,14 @@ import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** What the phone's sharing screen shows. */
 sealed interface LanServerState {
@@ -128,6 +133,9 @@ data class LanTimeouts(
  * [state] can be collected from anywhere. Every signed-in request, and every PIN the lockout counts, holds [activity]
  * until its answer has gone out, for the idle stop; by default it is timed by [nanoTime]. [taskCounts] gives the
  * hub its Tasks line, read on a connection thread each time the hub opens.
+ *
+ * An open page keeps one more connection, its live connection ([LanLive]), under limits of its own ([LiveLimits]) and on
+ * no worker thread; it holds [activity] too, so sharing goes idle only once the last page is closed.
  */
 class LanFileServer(
     private val storageRoot: File,
@@ -145,6 +153,7 @@ class LanFileServer(
     private val taskCounts: () -> TaskCounts? = { null },
     /** The tasks the computer's Tasks pages read and change; null serves files only. Visible for tests. */
     internal val tasks: TasksRepository? = null,
+    private val liveLimits: LiveLimits = LiveLimits(),
 ) {
     private val mutableState = MutableStateFlow<LanServerState>(LanServerState.Stopped())
     val state: StateFlow<LanServerState> = mutableState.asStateFlow()
@@ -160,19 +169,28 @@ class LanFileServer(
     internal val openConnections: Int
         get() = synchronized(this) { session?.connections?.size ?: 0 }
 
+    /** How often live pages were compared with what the phone holds now; for tests. */
+    internal val liveLooks: Int
+        get() = synchronized(this) { session?.live?.looks ?: 0 }
+
     /**
      * The router every session answers with, over this server's storage, pages, task counts and [tasks]; [isAllowedHost]
      * is the session's Host check. Tests use it to send requests the way a session does, without a Wi-Fi network.
      */
-    internal fun newRouter(auth: LanAuth, isAllowedHost: (String) -> Boolean): LanRouter = LanRouter(
-        SharedStorage(storageRoot, random),
-        auth,
-        LanPages(pageTitle, clock),
-        random,
-        taskCounts,
-        tasks,
-        isAllowedHost,
-    )
+    internal fun newRouter(auth: LanAuth, onFilesChanged: () -> Unit = {}, isAllowedHost: (String) -> Boolean): LanRouter {
+        val storage = SharedStorage(storageRoot, random)
+        return LanRouter(
+            storage,
+            auth,
+            LanPages(pageTitle, clock),
+            random,
+            taskCounts,
+            tasks,
+            LanLivePages(storage, tasks, clock),
+            onFilesChanged,
+            isAllowedHost,
+        )
+    }
 
     /** Starts sharing and returns the new state. Starting while running changes nothing. */
     @Synchronized
@@ -258,6 +276,10 @@ class LanFileServer(
     private class Connection(val socket: Socket, @Volatile var deadlineNanos: Long) {
         val client: InetAddress? = socket.inetAddress
 
+        /** A page's live connection: kept by [LanLive] under its own limits, so it takes no ordinary connection's place. */
+        @Volatile
+        var isLive = false
+
         fun isPastDeadline(now: Long = System.nanoTime()): Boolean = now - deadlineNanos > 0
     }
 
@@ -278,8 +300,9 @@ class LanFileServer(
         private var announcedHost: String? = localHost
         val connections: MutableSet<Connection> = ConcurrentHashMap.newKeySet()
         private val lockoutStop = AtomicBoolean(false)
-        val auth = LanAuth(random, nanoTime, sleep, onPinRenewed = ::pinRenewed)
-        private val router = newRouter(auth) { host ->
+        val auth = LanAuth(random, nanoTime, sleep, onPinRenewed = ::pinRenewed, onTooManyWrongPins = { live.recheck() })
+        val live: LanLive = LanLive(liveLimits) { signal -> listenForChanges(signal) }
+        private val router = newRouter(auth, onFilesChanged = live::signal) { host ->
             isLanHost(host, serverSocket.inetAddress.hostAddress.orEmpty(), serverSocket.localPort, announcedHost)
         }
         private val workers = ThreadPoolExecutor(
@@ -314,7 +337,7 @@ class LanFileServer(
                     break
                 }
                 // Only this loop adds connections, so the count cannot grow between the check and the add.
-                val fromSameClient = connections.count { it.client == socket.inetAddress }
+                val fromSameClient = connections.count { it.client == socket.inetAddress && !it.isLive }
                 if (fromSameClient >= MAX_CONNECTIONS_PER_CLIENT) {
                     closeQuietly(socket)
                     continue
@@ -337,6 +360,8 @@ class LanFileServer(
 
         private fun serve(connection: Connection) {
             var request: AutoCloseable? = null
+            var place: LanLive.Place? = null
+            var isHandedOver = false
             try {
                 val socket = connection.socket
                 socket.soTimeout = READ_TIMEOUT_MILLIS
@@ -362,6 +387,7 @@ class LanFileServer(
                             parsed.request.withBody(progress),
                             keepAlive = { keepAlive(connection) },
                             onActive = { if (request == null) request = activity.hold() },
+                            onLive = { watch -> live.admit(connection.client, watch).also { place = it } != null },
                         )
                     } catch (e: RuntimeException) {
                         router.rejected(500)
@@ -371,6 +397,8 @@ class LanFileServer(
                 HttpWriter.write(response, output)
                 val unread = bodyLength - (body?.bytesRead ?: 0L)
                 if (unread > 0) linger(connection, input, unread)
+                // The page waits without a worker from here; its hold stays open until the connection ends.
+                place?.let { isHandedOver = keepLive(connection, it, request) }
             } catch (e: IOException) {
                 // The browser went away, or stop() or the watchdog closed the socket.
             } catch (e: InterruptedException) {
@@ -379,8 +407,11 @@ class LanFileServer(
             } catch (e: Exception) {
                 // A bug must cost one connection, never the launcher's process.
             } finally {
-                request?.close()
-                drop(connection)
+                if (!isHandedOver) {
+                    place?.close()
+                    request?.close()
+                    drop(connection)
+                }
                 // After the answer that says so went out: stop sharing for good. Not on this worker: close()
                 // interrupts every worker, which would cut short its wait for the accept thread to free the port.
                 if (auth.isTooManyWrongPins && lockoutStop.compareAndSet(false, true)) {
@@ -412,6 +443,41 @@ class LanFileServer(
             }
         }
 
+        /**
+         * Gives [connection] to [live], with the [hold] that keeps sharing from going idle; false when sharing has just
+         * stopped. The watchdog still closes it if it ever outlives its time.
+         */
+        private fun keepLive(connection: Connection, place: LanLive.Place, hold: AutoCloseable?): Boolean {
+            val socket = connection.socket
+            connection.deadlineNanos = System.nanoTime() + millisToNanos(liveLimits.lifeMillis + timeouts.writeIdleMillis)
+            connection.isLive = true
+            return live.start(
+                place,
+                object : LiveLine {
+                    // A few bytes into an empty send buffer, so this does not wait for the browser.
+                    override fun answer(revision: String) = socket.getOutputStream().write(HttpWriter.lastText(revision))
+
+                    /** The page sends nothing more, so the end of its side is all there is to read. */
+                    override fun isGone(): Boolean = try {
+                        socket.soTimeout = GONE_CHECK_MILLIS
+                        socket.getInputStream().read() < 0
+                    } catch (e: SocketTimeoutException) {
+                        false
+                    } catch (e: IOException) {
+                        true
+                    }
+
+                    override fun end() {
+                        try {
+                            drop(connection)
+                        } finally {
+                            hold?.close()
+                        }
+                    }
+                },
+            )
+        }
+
         private fun keepAlive(connection: Connection) {
             connection.deadlineNanos = System.nanoTime() + millisToNanos(timeouts.requestMillis)
         }
@@ -439,6 +505,7 @@ class LanFileServer(
          */
         fun nameLost(status: LanNameStatus) {
             announcedHost = null
+            live.recheck()
             mutableState.update { current ->
                 if (active && current is LanServerState.Running) current.copy(nameStatus = status) else current
             }
@@ -459,6 +526,7 @@ class LanFileServer(
                 // Walked in place, not copied: connections close on their own threads meanwhile, and this set's iterator
                 // skips one that is gone, where toList() counts first and then fails to read the one it counted.
                 quietly { for (connection in connections) quietly { drop(connection) } }
+                quietly(live::close)
             } finally {
                 // Even after an Error above: once stop() clears the session nothing else can reach these.
                 try {
@@ -489,6 +557,15 @@ class LanFileServer(
         }
     }
 
+    /** Calls [signal] when a task, project, epic or habit may have changed, from the phone or a computer, until closed. */
+    private fun listenForChanges(signal: () -> Unit): AutoCloseable {
+        val changes = tasks?.changes ?: return AutoCloseable {}
+        // An unreadable file is retried by the repository; anything else it throws ends the listening, and each page
+        // still finds a change when its connection is renewed.
+        val job = CoroutineScope(Dispatchers.Default).launch { changes.catch { }.collect { signal() } }
+        return AutoCloseable { job.cancel() }
+    }
+
     /** Sharing ended without stop(): the accept loop failed or too many PINs were wrong. */
     private fun failed(failedSession: Session, failure: LanFailure) {
         synchronized(this) {
@@ -515,6 +592,7 @@ class LanFileServer(
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val IDLE_WORKER_SECONDS = 30L
         private const val OUTPUT_BUFFER_BYTES = 64 * 1024
+        private const val GONE_CHECK_MILLIS = 1
         private const val LINGER_BUFFER_BYTES = 16 * 1024
 
         /**

@@ -16,6 +16,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.Deflater
@@ -176,6 +177,29 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
                 .thenBy { it.name },
         )
     }
+
+    /**
+     * A mark of what [list] shows for the folder at [relativePath]: it changes when an entry is added, removed, renamed,
+     * or gets another size or date. It is a hash, so it holds no name. Over [MAX_COMPARED_ENTRIES] entries it compares
+     * only their number and the folder's own date, which a change inside a file does not touch.
+     */
+    fun revision(relativePath: String): String {
+        val folder = folder(relativePath) ?: return "gone"
+        // Read first: what changes while the folder is listed is then a newer date.
+        val modified = folder.lastModified()
+        val count = if (isHidden(folder)) null else folder.list()?.size
+        if (count == null) return "closed"
+        if (count > MAX_COMPARED_ENTRIES) return "$count-$modified"
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (entry in list(folder) ?: return "closed") {
+            // No name holds a slash, so it ends each one.
+            digest.update("${entry.name}/${entry.isFolder}/${entry.size}/${entry.modifiedMillis}/".toByteArray(Charsets.UTF_8))
+        }
+        return digest.digest().take(REVISION_BYTES).joinToString("") { hex(it) }
+    }
+
+    /** When the folder at [relativePath] last gained, lost or renamed an entry, in one cheap check; -1 when it is not shown. */
+    fun glance(relativePath: String): Long = folder(relativePath)?.takeUnless(::isHidden)?.lastModified() ?: -1
 
     /** Makes the folder [name] in [folder]. */
     fun createFolder(folder: File, name: String): WriteResult {
@@ -573,6 +597,10 @@ class SharedStorage(root: File, private val random: SecureRandom = SecureRandom(
         /** The longest name most Android file systems take, in UTF-8 bytes. */
         const val MAX_NAME_BYTES = 255
         const val MAX_COUNTED_FILES = 100_000
+
+        /** The most entries [revision] compares one by one. */
+        const val MAX_COMPARED_ENTRIES = 1_000
+        private const val REVISION_BYTES = 12
         private const val UPLOAD_PREFIX = ".lan-upload-"
         private const val UPLOAD_SUFFIX = ".part"
         private const val UPLOAD_ID_BYTES = 8
