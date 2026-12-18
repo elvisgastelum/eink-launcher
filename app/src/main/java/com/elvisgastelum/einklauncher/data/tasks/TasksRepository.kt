@@ -717,6 +717,23 @@ class TasksRepository(
     suspend fun snapshot(): TasksSnapshot? = readNow()?.let(::snapshotOf)
 
     /**
+     * Says that something stored here may have changed, never what: once when collected, then after every edit from
+     * anywhere. Collecting it costs nothing while nothing changes. For the computer's open pages (MVP-113).
+     */
+    val changes: Flow<Unit> = preferences.map { }
+
+    /** The [TasksRevision] of what is stored now; null when the file cannot be read. */
+    suspend fun revision(): TasksRevision? {
+        val prefs = readNow() ?: return null
+        lastRevision?.let { (of, revision) -> if (of === prefs) return revision }
+        return TasksRevision.of(prefs, isTimerRunning = readTasks(prefs).any(TimerRules::isRunning)).also { lastRevision = prefs to it }
+    }
+
+    /** The last answer of [revision] and what it was read from, so an unchanged file is not read through again. */
+    @Volatile
+    private var lastRevision: Pair<Preferences, TasksRevision>? = null
+
+    /**
      * [add] for the computer: the same write, made only if [projectId] is still stored, and still of one of [types], when
      * the edit runs. Returns the new task's id, or null when the text is blank or the project is gone or of another type
      * (nothing stored), so a project the phone deleted in between never gets a task. With [epicId] the project must also
