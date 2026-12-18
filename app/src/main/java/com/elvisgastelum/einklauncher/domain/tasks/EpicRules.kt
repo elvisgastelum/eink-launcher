@@ -100,6 +100,12 @@ object EpicRules {
         )
     }
 
+    /** The [totals] of each of [epics], a project's, in that order, over the ones of its [tasks] that are in it. */
+    fun totalsByEpic(epics: List<Epic>, tasks: List<Task>, rate: EffortRate, now: Instant): List<Pair<Epic, EpicTotals>> {
+        val byEpic = tasks.groupBy { epicOf(it, epics)?.id }
+        return epics.map { it to totals(byEpic[it.id].orEmpty(), rate, now) }
+    }
+
     /**
      * About how many minutes [points] take at [rate], as the design shows it: the nearest whole hour (half up) from one
      * hour on, the nearest minute below it, at least 1; 0 for no points. Whole numbers only.

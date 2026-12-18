@@ -4,9 +4,13 @@ import com.elvisgastelum.einklauncher.domain.tasks.EffortRate
 import com.elvisgastelum.einklauncher.domain.tasks.EffortStats
 import com.elvisgastelum.einklauncher.domain.tasks.EffortSummary
 import com.elvisgastelum.einklauncher.domain.tasks.Epic
+import com.elvisgastelum.einklauncher.domain.tasks.EpicRules
 import com.elvisgastelum.einklauncher.domain.tasks.GroupSummary
+import com.elvisgastelum.einklauncher.domain.tasks.Task
+import com.elvisgastelum.einklauncher.domain.tasks.TaskCalendar
 import com.elvisgastelum.einklauncher.ui.tasks.taskTitle
 import com.elvisgastelum.einklauncher.ui.tasks.timer.spentText
+import java.time.ZoneId
 import kotlin.math.abs
 
 /** One row of the Stats page (MVP-130), already worded: the page only draws them. */
@@ -31,6 +35,33 @@ internal sealed interface StatsEntry {
 internal enum class StatsTab(val label: String) {
     THIS_MONTH("This month"),
     BY_EPIC("By epic"),
+}
+
+/** The left and the right text of the finished tasks' header. */
+internal const val FINISHED_LABEL = "FINISHED"
+internal const val PLANNED_SPENT_LABEL = "PLANNED → SPENT"
+
+/**
+ * Every row of [tab] for project [projectId] and its [tasks], on the phone's Stats page and the computer's (MVP-138). The
+ * month is the one of [calendar]'s today, in [zone]; the groups are the project's [epics] in the order made, then the
+ * tasks with none (MVP-131).
+ */
+internal fun statsEntries(
+    tab: StatsTab,
+    tasks: List<Task>,
+    projectId: Long,
+    epics: List<Epic>,
+    calendar: TaskCalendar,
+    zone: ZoneId,
+): List<StatsEntry> {
+    val rate = EffortStats.rate(tasks, projectId)
+    return when (tab) {
+        StatsTab.THIS_MONTH -> monthEntries(EffortStats.thisMonth(tasks, projectId, calendar, zone), rate)
+        StatsTab.BY_EPIC -> epicEntries(
+            groups = EffortStats.byGroup(tasks, projectId, groups = epics + null, groupOf = { EpicRules.epicOf(it, epics) }),
+            rate = rate,
+        )
+    }
 }
 
 /**

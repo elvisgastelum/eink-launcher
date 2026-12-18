@@ -93,15 +93,10 @@ private fun sectionEntries(
  * The Epics tab (MVP-131) of a project with [epics] and [tasks]: each epic, in the order made, with what its tasks add up
  * to at [now] and the project's [rate] ([EpicRules.totals]), or a note that there are none; then "+ New epic".
  */
-internal fun epicListEntries(epics: List<Epic>, tasks: List<Task>, rate: EffortRate, now: Instant): List<DevelopmentEntry> {
-    val byEpic = tasks.groupBy { EpicRules.epicOf(it, epics)?.id }
-    return epics.map { epic ->
-        val totals = EpicRules.totals(byEpic[epic.id].orEmpty(), rate, now)
+internal fun epicListEntries(epics: List<Epic>, tasks: List<Task>, rate: EffortRate, now: Instant): List<DevelopmentEntry> =
+    EpicRules.totalsByEpic(epics, tasks, rate, now).map { (epic, totals) ->
         DevelopmentEntry.EpicRow(epic, epicSummary(totals), progress(totals))
-    }.ifEmpty {
-        listOf(DevelopmentEntry.Note(note = "No epics yet.", prompt = "An epic groups tasks toward one goal."))
-    } + DevelopmentEntry.NewEpic
-}
+    }.ifEmpty { listOf(DevelopmentEntry.Note(note = NO_EPICS_NOTE, prompt = NO_EPICS_PROMPT)) } + DevelopmentEntry.NewEpic
 
 /**
  * The page of [epic] (MVP-131): its goal if it has one, its progress and its [totals], then [tasks], the epic's, by state
@@ -115,7 +110,7 @@ internal fun epicPageEntries(
     subtitle: (Task) -> String?,
     timerTag: (Task) -> String?,
 ): List<DevelopmentEntry> =
-    listOfNotNull(epic.goal?.let { DevelopmentEntry.Goal("Goal: $it") }, progress(totals)) +
+    listOfNotNull(epic.goal?.let { DevelopmentEntry.Goal(goalLine(it)) }, progress(totals)) +
         epicValues(totals).map { (label, value) -> DevelopmentEntry.Value(label = label, value = value) } +
         sectionEntries(tasks, title = title, subtitle = subtitle, timerTag = timerTag).ifEmpty {
             listOf(DevelopmentEntry.Note(note = "Nothing to do.", prompt = "Pick this epic in a task's menu, under $EPIC_TITLE…"))
