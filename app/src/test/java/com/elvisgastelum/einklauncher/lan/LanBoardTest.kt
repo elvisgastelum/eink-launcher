@@ -172,7 +172,7 @@ class LanBoardTest {
         assertFalse(html.contains("CSV"))
         assertTrue(html.contains("""<a href="/tasks?project=$work" aria-current="page">Board</a><a href="/tasks?project=$work&amp;view=list">List</a>"""))
         // Nothing for what other tickets bring.
-        listOf("Stats", "Live", ">Epics<", "Start task").forEach { assertFalse(it, html.contains(it)) }
+        listOf("Live", "Start task").forEach { assertFalse(it, html.contains(it)) }
     }
 
     @Test

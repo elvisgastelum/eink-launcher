@@ -16,10 +16,10 @@ import com.elvisgastelum.einklauncher.lan.LanPages.Companion.escape
 import com.elvisgastelum.einklauncher.lan.LanTasks.Companion.listHref
 import com.elvisgastelum.einklauncher.ui.tasks.development.DevelopmentEntry
 import com.elvisgastelum.einklauncher.ui.tasks.development.MOVE_TO_TITLE
+import com.elvisgastelum.einklauncher.ui.tasks.development.StatsTab
 import com.elvisgastelum.einklauncher.ui.tasks.development.backlogEntries
 import com.elvisgastelum.einklauncher.ui.tasks.development.backlogLinkLabel
 import com.elvisgastelum.einklauncher.ui.tasks.development.effortLabel
-import com.elvisgastelum.einklauncher.ui.tasks.development.epicValues
 import com.elvisgastelum.einklauncher.ui.tasks.development.label
 import com.elvisgastelum.einklauncher.ui.tasks.development.priorityWord
 import com.elvisgastelum.einklauncher.ui.tasks.dueLabel
@@ -27,15 +27,21 @@ import com.elvisgastelum.einklauncher.ui.tasks.timer.spentShort
 import com.elvisgastelum.einklauncher.ui.tasks.timer.spentTag
 import java.time.Instant
 
-/** The pages of a Development project on the computer (`?view=`): its board (the default), the list, or the Backlog screen. */
-internal enum class BoardMode(val param: String?) {
+/**
+ * The pages of a Development project on the computer (`?view=`): its board (the default), the list, the Backlog screen,
+ * Epics ([LanEpicPages]) or Stats ([LanStatsPages]). Those two are the whole project's, so they are never [filtered] to an
+ * epic.
+ */
+internal enum class BoardMode(val param: String?, val filtered: Boolean = true) {
     BOARD(null),
     LIST("list"),
     BACKLOG("backlog"),
+    EPICS("epics", filtered = false),
+    STATS("stats", filtered = false),
     ;
 
     companion object {
-        /** `list` and `backlog`; anything else, or none, is the board. */
+        /** `list`, `backlog`, `epics` and `stats`; anything else, or none, is the board. */
         fun of(raw: String?): BoardMode = entries.firstOrNull { it.param != null && it.param == raw } ?: BOARD
     }
 }
@@ -48,11 +54,14 @@ internal data class BoardPlace(val mode: BoardMode = BoardMode.BOARD, val epicId
     /** [query] for a form, which always names its view, so the server can tell a board's form from a list's. */
     val actionQuery: String get() = "&view=${mode.param ?: "board"}" + epicQuery
 
-    private val epicQuery: String get() = epicId?.let { "&epic=$it" }.orEmpty()
+    private val epicQuery: String get() = epicId?.takeIf { mode.filtered }?.let { "&epic=$it" }.orEmpty()
 }
 
-/** A Development project's page: its [mode], filtered to [epic] when there is one, with minutes worked out at [now]. */
-internal data class BoardView(val mode: BoardMode, val epic: Epic?, val now: Instant) {
+/**
+ * A Development project's page: its [mode], filtered to [epic] when there is one, with minutes worked out at [now]. The
+ * Stats page shows its tab [stats].
+ */
+internal data class BoardView(val mode: BoardMode, val epic: Epic?, val now: Instant, val stats: StatsTab = StatsTab.THIS_MONTH) {
     val place: BoardPlace get() = BoardPlace(mode, epic?.id)
 }
 
@@ -64,6 +73,7 @@ internal data class BoardView(val mode: BoardMode, val epic: Epic?, val now: Ins
  *   effort, priority, due date, epic and time, the running one its minutes, and a finished one "planned → spent".
  * - List: the phone's sections ([DevelopmentStateRules.LIST_SECTIONS]), without Backlog.
  * - Backlog: its own screen, in the order of the phone's Backlog page, where "To do ›" puts a task on the board.
+ * - Epics and Stats: [LanEpicPages] and [LanStatsPages], under the same tabs.
  *
  * `?epic=` shows only that epic's tasks, on the board and the list under its goal and totals.
  *
@@ -79,6 +89,8 @@ internal class LanBoardPages {
             BoardMode.BOARD -> page.head() + "\n" + page.board(add)
             BoardMode.LIST -> page.head() + "\n" + add + "\n" + page.list()
             BoardMode.BACKLOG -> page.backlog()
+            BoardMode.EPICS -> page.title() + "\n" + LanEpicPages.content(view, project, board)
+            BoardMode.STATS -> page.title() + "\n" + LanStatsPages.content(view, project, board)
         }
     }
 
@@ -96,18 +108,23 @@ internal class LanBoardPages {
         private fun href(mode: BoardMode, epicId: Long? = board.epic?.id): String =
             escape(listHref(project.id, board = BoardPlace(mode, epicId)))
 
-        /** The title, Board and List, the epic filter and "Backlog · n ›"; then the epic's goal and totals. */
-        fun head(): String {
-            val tabs = listOf(BoardMode.BOARD to "Board", BoardMode.LIST to "List").joinToString("") { (mode, label) ->
+        /** The title and the tabs: Board, List, Epics and Stats. */
+        fun title(): String {
+            val tabs = TABS.joinToString("") { (mode, label) ->
                 val current = if (mode == board.mode) """ aria-current="page"""" else ""
                 """<a href="${href(mode)}"$current>$label</a>"""
             }
-            val backlog = DevelopmentStateRules.section(shown, DevelopmentState.BACKLOG).size
             return """<header class="bar"><h1 class="trail">${trail(board.epic?.name)}</h1>""" +
-                """<nav class="tabs" aria-label="View">$tabs</nav></header>""" + "\n" +
+                """<nav class="tabs" aria-label="View">$tabs</nav></header>"""
+        }
+
+        /** [title], the epic filter and "Backlog · n ›"; then the epic's goal and totals. */
+        fun head(): String {
+            val backlog = DevelopmentStateRules.section(shown, DevelopmentState.BACKLOG).size
+            return title() + "\n" +
                 """<div class="board-bar">${epicFilter()}<a class="backlog-link" href="${href(BoardMode.BACKLOG)}">""" +
                 """${escape(backlogLinkLabel(backlog))}<span aria-hidden="true"> ›</span></a></div>""" +
-                board.epic?.let { "\n" + epicHead(it) }.orEmpty()
+                board.epic?.let { "\n" + LanEpicPages.numbers(it, EpicRules.totals(shown, rate, board.now)) }.orEmpty()
         }
 
         /** "Work", or "Work › Hub launch" with the project's name back to its whole board. */
@@ -126,17 +143,6 @@ internal class LanBoardPages {
             }
             return """<details class="menu switcher"><summary>Epic: ${escape(board.epic?.name ?: ALL_EPICS)}""" +
                 """<span aria-hidden="true"> ▾</span></summary><div class="menu-list">$links</div></details>"""
-        }
-
-        /** The epic's goal, progress, and Planned, Done, Spent, Left and Total, as on the phone's epic page. */
-        private fun epicHead(epic: Epic): String {
-            val totals = EpicRules.totals(shown, rate, board.now)
-            val goal = epic.goal?.let { """<p class="goal">Goal: ${escape(it)}</p>""" + "\n" }.orEmpty()
-            val values = epicValues(totals).joinToString("") { (label, value) ->
-                """<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>"""
-            }
-            return goal + """<progress class="epic-progress" value="${totals.done}" max="${totals.planned.coerceAtLeast(1)}" """ +
-                """aria-label="Points done"></progress>""" + "\n" + """<dl class="totals">$values</dl>"""
         }
 
         fun board(add: String): String {
@@ -297,6 +303,8 @@ internal class LanBoardPages {
 
     private companion object {
         const val ALL_EPICS = "All"
+
+        val TABS = listOf(BoardMode.BOARD to "Board", BoardMode.LIST to "List", BoardMode.EPICS to "Epics", BoardMode.STATS to "Stats")
 
         /** What a task with no epic, or no effort, shows in the Backlog table (design 03). */
         const val NONE = "–"
